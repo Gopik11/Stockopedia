@@ -1,0 +1,830 @@
+export type TradeType = "BUY" | "SELL";
+
+export interface Instrument {
+  id: number;
+  symbol: string;
+  name: string;
+  asset_class: string | null;
+  sector: string | null;
+  currency: string;
+  exchange: string | null;
+}
+
+export interface Account {
+  id: number;
+  name: string;
+  broker: string | null;
+  base_currency: string;
+  created_at: string;
+}
+
+export interface Position {
+  id: number;
+  account_id: number;
+  instrument: Instrument;
+  quantity: number;
+  avg_cost: number;
+  opened_at: string;
+  updated_at: string;
+}
+
+export interface PositionMarketData {
+  id: number;
+  symbol: string;
+  name: string;
+  quantity: number;
+  avg_cost: number;
+  invested_value: number;
+  has_price_data: boolean;
+  last_price: number | null;
+  previous_close: number | null;
+  price_as_of: string | null;
+  current_value: number;
+  unrealized_pnl: number | null;
+  unrealized_pnl_pct: number | null;
+  day_change_pct: number | null;
+  day_pnl: number | null;
+}
+
+export interface PortfolioMarketSummary {
+  invested_value: number;
+  current_value: number;
+  unrealized_pnl: number;
+  unrealized_pnl_pct: number;
+  day_pnl: number;
+  day_pnl_pct: number;
+  positions: PositionMarketData[];
+}
+
+export interface Trade {
+  id: number;
+  account_id: number;
+  instrument: Instrument;
+  trade_type: TradeType;
+  quantity: number;
+  price: number;
+  fee: number;
+  trade_date: string;
+  created_at: string;
+}
+
+export interface CsvIngestRowError {
+  row_number: number;
+  error: string;
+}
+
+export interface CsvIngestResult {
+  total_rows: number;
+  successful: number;
+  failed: number;
+  errors: CsvIngestRowError[];
+}
+
+export interface PriceResponse {
+  symbol: string;
+  price: number;
+  currency: string;
+  as_of: string;
+  source: string;
+}
+
+export interface FxRateResponse {
+  base: string;
+  quote: string;
+  rate: number;
+  as_of: string;
+  source: string;
+}
+
+export interface SectorResponse {
+  symbol: string;
+  sector: string | null;
+  asset_class: string | null;
+  source: string;
+}
+
+export interface VolatilityResponse {
+  volatility: number;
+  annualized: boolean;
+}
+
+export interface DrawdownResponse {
+  max_drawdown: number;
+  drawdown_series: number[];
+  peak_index: number;
+  trough_index: number;
+}
+
+export interface CorrelationResponse {
+  symbols: string[];
+  matrix: number[][];
+}
+
+export interface SummaryResponse {
+  account_id: number;
+  summary: string;
+  generated_at: string;
+}
+
+export interface InstrumentFactorBetas {
+  symbol: string;
+  betas: Record<string, number>;
+}
+
+export interface FactorExposureResponse {
+  instrument_betas: InstrumentFactorBetas[];
+  portfolio_exposures: Record<string, number>;
+  factor_correlation: CorrelationResponse;
+}
+
+export interface AttributionResponse {
+  portfolio_return: number;
+  relative_return: number;
+  position_contributions: Record<string, number>;
+  sector_attribution: Record<string, number>;
+  factor_attribution: Record<string, number> | null;
+}
+
+export interface OptimizationConstraintsInput {
+  max_weight?: number;
+  sector_caps?: Record<string, number>;
+  region_caps?: Record<string, number>;
+}
+
+export type OptimizationObjective = "min_variance" | "max_sharpe" | "risk_parity";
+
+export interface OptimizationResponse {
+  objective: string;
+  weights: Record<string, number>;
+  expected_return: number;
+  expected_volatility: number;
+  sharpe_ratio: number;
+}
+
+export type AlertSeverity = "info" | "warning" | "critical";
+
+export interface Alert {
+  type: string;
+  severity: AlertSeverity;
+  message: string;
+}
+
+export interface HealthCheckResponse {
+  health_score: number;
+  alerts: Alert[];
+}
+
+export interface DailyBriefingResponse {
+  account_id: number;
+  briefing: string;
+  key_insights: string[];
+  generated_at: string;
+}
+
+export interface PriceHistoryPoint {
+  price_date: string;
+  close_price: number;
+}
+
+export interface PriceHistorySeries {
+  symbol: string;
+  points: PriceHistoryPoint[];
+}
+
+export interface PriceHistoryIngestRowError {
+  row_number: number;
+  error: string;
+}
+
+export interface PriceHistoryIngestResult {
+  total_rows: number;
+  successful: number;
+  failed: number;
+  errors: PriceHistoryIngestRowError[];
+}
+
+export interface BrokerCredentialsInput {
+  api_key: string;
+  api_secret: string;
+  base_url?: string;
+}
+
+export interface BrokerConnectResponse {
+  account_id: number;
+  connected: boolean;
+  base_url: string;
+}
+
+export interface SyncedPosition {
+  symbol: string;
+  quantity: number;
+  avg_cost: number;
+}
+
+export interface SyncPositionsResult {
+  account_id: number;
+  synced: SyncedPosition[];
+  errors: string[];
+}
+
+export interface SyncedTrade {
+  symbol: string;
+  trade_type: string;
+  quantity: number;
+  price: number;
+  trade_date: string;
+}
+
+export interface SyncTradesResult {
+  account_id: number;
+  synced: SyncedTrade[];
+  errors: string[];
+}
+
+export interface StreamRiskEvent {
+  type: string;
+  severity: AlertSeverity;
+  message: string;
+  symbol?: string | null;
+  timestamp: string;
+}
+
+export interface LiveMonitorCommentary {
+  commentary: string;
+  key_insights: string[];
+  triggered_by: string | null;
+  timestamp: string;
+}
+
+export interface LiveMonitorResponse {
+  latest_commentary: LiveMonitorCommentary | null;
+  recent_events: StreamRiskEvent[];
+}
+
+// --- Predictive intelligence ---
+
+export interface GarchFitResult {
+  omega: number;
+  alpha: number;
+  beta: number;
+  persistence: number;
+}
+
+export interface EgarchFitResult {
+  omega: number;
+  alpha: number;
+  gamma: number;
+  beta: number;
+}
+
+export interface VolatilityForecastResponse {
+  ewma_series: number[];
+  ewma_current: number;
+  rolling_series: number[];
+  garch: GarchFitResult;
+  garch_forecast: number[];
+  egarch: EgarchFitResult;
+  egarch_forecast: number[];
+  spike_warning: boolean;
+  spike_message: string | null;
+}
+
+export interface RegimeClassification {
+  label: string;
+  volatility: number;
+  volatility_ratio: number;
+  trend: number;
+  cumulative_return: number;
+  drawdown: number;
+  autocorrelation: number;
+}
+
+export interface RegimeHistoryPoint extends RegimeClassification {
+  index: number;
+}
+
+export interface MarkovSwitchingResult {
+  current_state: string;
+  state_series: string[];
+  transition_matrix: number[][];
+  persistence: Record<string, number>;
+}
+
+export interface KalmanTrendResult {
+  level: number[];
+  trend: number[];
+  direction: "up" | "down" | "flat";
+  current_level: number;
+  current_trend: number;
+}
+
+export interface RegimeResponse {
+  current_regime: RegimeClassification;
+  regime_history: RegimeHistoryPoint[];
+  markov_switching: MarkovSwitchingResult;
+  kalman_trend: KalmanTrendResult;
+}
+
+export interface BetaDriftResult {
+  symbol: string;
+  factor: string;
+  current_beta: number;
+  slope_per_period: number;
+  forecast: number[];
+  drift_score: number;
+  drift_warning: boolean;
+}
+
+export interface PCAResult {
+  symbols: string[];
+  components: string[];
+  loadings: number[][];
+  explained_variance_ratio: number[];
+  scores: number[][];
+}
+
+export interface FactorForecastResponse {
+  beta_drift: BetaDriftResult[];
+  pca: PCAResult;
+}
+
+export interface CorrelationSpikeForecast {
+  symbol_a: string;
+  symbol_b: string;
+  current_correlation: number;
+  slope_per_period: number;
+  forecast: number[];
+  will_spike: boolean;
+  periods_to_spike: number | null;
+}
+
+export interface StressPropagationResult {
+  shock_symbol: string;
+  shock_pct: number;
+  position_impacts: Record<string, number>;
+  portfolio_impact_pct: number;
+}
+
+export interface StressResponse {
+  correlation_forecasts: CorrelationSpikeForecast[];
+  stress_propagation: StressPropagationResult;
+}
+
+export interface MLSignalResponse {
+  model_type: string;
+  probability_up: number;
+  probability_down: number;
+  train_accuracy: number;
+  feature_importances: Record<string, number>;
+  short_term_volatility_forecast: number;
+  anomaly_detected: boolean;
+  num_anomalies_in_history: number;
+  anomaly_indices: number[];
+}
+
+export interface PortfolioRiskForecastResponse {
+  symbols: string[];
+  forward_volatility: Record<string, number>;
+  expected_correlation: number[][];
+  forward_portfolio_volatility: number;
+  expected_drawdown: number;
+  worst_case_drawdown_95pct: number;
+  forward_factor_exposures: Record<string, Record<string, number>> | null;
+}
+
+export interface PredictiveInsightsResponse {
+  insights: string[];
+  generated_at: string;
+}
+
+export interface PortfolioDataResponse {
+  symbols: string[];
+  prices_by_symbol: Record<string, number[]>;
+  dates_by_symbol: Record<string, string[]>;
+  returns_by_symbol: Record<string, number[]>;
+  factor_returns: Record<string, number[]>;
+  weights: Record<string, number>;
+  skipped_symbols: string[];
+  min_history_length: number;
+}
+
+// --- Daily intelligence ---
+
+export interface SignalFactorDrift {
+  current_beta: number;
+  drift_score: number;
+}
+
+export interface SignalStressImpact {
+  shock_symbol: string;
+  shock_pct: number;
+  position_impacts: Record<string, number>;
+  portfolio_impact_pct: number;
+}
+
+export interface Signal {
+  id: string;
+  user_id: string | null;
+  portfolio_id: number;
+  asset: string;
+  date: string;
+  volatility_forecast: number | null;
+  regime: string | null;
+  trend_direction: number | null;
+  factor_drift: Record<string, SignalFactorDrift> | null;
+  correlation_spike_prob: number | null;
+  stress_impact: SignalStressImpact | null;
+  ml_prob_up: number | null;
+  ml_prob_down: number | null;
+  anomaly_score: number | null;
+  forward_volatility: number | null;
+  expected_drawdown: number | null;
+  actionable_insights: string[] | null;
+  created_at: string;
+}
+
+export interface TodaySignalsResponse {
+  date: string | null;
+  signals: Signal[];
+}
+
+export interface HistorySignalsResponse {
+  signals: Signal[];
+}
+
+export interface RunNowResponse {
+  date: string;
+  signals_generated: number;
+  signals: Signal[];
+}
+
+export interface DailyIntelligenceSummaryResponse {
+  date: string | null;
+  regime_summary: string;
+  volatility_outlook: string;
+  factor_drift_summary: string;
+  ml_signal_summary: string;
+  forward_risk_summary: string;
+  top_recommendations: string[];
+}
+
+// --- Signal accuracy + alpha scoring (Phase 5) ---
+
+export interface SignalPerformance {
+  id: string;
+  signal_id: string;
+  user_id: string;
+  portfolio_id: number;
+  asset: string;
+  date: string;
+  horizon_return_1d: number | null;
+  horizon_return_3d: number | null;
+  horizon_return_7d: number | null;
+  realized_vol: number | null;
+  realized_regime: string | null;
+  hit_rate: number | null;
+  error: number | null;
+  alpha_contribution: number | null;
+  created_at: string;
+}
+
+export interface TodayPerformanceResponse {
+  date: string | null;
+  performance: SignalPerformance[];
+}
+
+export interface HistoryPerformanceResponse {
+  performance: SignalPerformance[];
+}
+
+export interface RunEvaluationResponse {
+  date: string;
+  evaluated_count: number;
+  performance: SignalPerformance[];
+}
+
+export interface MLConfusionMatrix {
+  true_positives: number;
+  false_positives: number;
+  false_negatives: number;
+  true_negatives: number;
+}
+
+export interface VolatilityModelErrors {
+  garch: number | null;
+  ewma: number | null;
+  egarch: number | null;
+}
+
+export interface SignalMetricsPayload {
+  hit_rate_1d: number | null;
+  hit_rate_3d: number | null;
+  hit_rate_7d: number | null;
+  mae: number | null;
+  rmse: number | null;
+  directional_accuracy: number | null;
+  volatility_forecast_error: number | null;
+  regime_prediction_accuracy: number | null;
+  factor_drift_error: number | null;
+  correlation_spike_accuracy: number | null;
+  ml_precision: number | null;
+  ml_recall: number | null;
+  ml_confusion_matrix: MLConfusionMatrix;
+  alpha_contribution: number | null;
+  sharpe_contribution: number | null;
+  alpha_score: number | null;
+  sample_size: number;
+  volatility_model_errors: VolatilityModelErrors;
+}
+
+export interface SignalMetricsEntry {
+  asset: string;
+  date: string;
+  metrics: SignalMetricsPayload;
+}
+
+export interface MetricsHistoryResponse {
+  metrics: SignalMetricsEntry[];
+}
+
+export type AlphaTier = "Tier 1 (High Alpha)" | "Tier 2 (Medium Alpha)" | "Tier 3 (Low Alpha)";
+
+export interface AlphaScoreEntry {
+  asset: string;
+  alpha_1d: number | null;
+  alpha_3d: number | null;
+  alpha_7d: number | null;
+  alpha_trend: number | null;
+  tier: AlphaTier;
+  sample_size: number;
+}
+
+export interface AlphaScoresResponse {
+  portfolio_id: number;
+  rankings: AlphaScoreEntry[];
+}
+
+export interface AlphaAnalystResponse {
+  date: string | null;
+  strongest_signals: string[];
+  weakest_signals: string[];
+  regime_performance: Record<string, number>;
+  volatility_forecast_bias: string;
+  factor_drift_summary: string;
+  ml_signal_summary: string;
+  top_alpha_contributors: string[];
+  narrative: string;
+}
+
+// --- Weekly investor reports (Phase 6) ---
+
+export interface WeeklyReportSummary {
+  total_return: number | null;
+  previous_week_return: number | null;
+  volatility_forecast_avg: number | null;
+  volatility_change: number | null;
+  dominant_regime: string | null;
+  alpha_score_avg: number | null;
+  alpha_score_change: number | null;
+}
+
+export interface ContributorEntry {
+  asset: string;
+  contribution: number;
+}
+
+export interface WeeklyReportContributors {
+  top: ContributorEntry[];
+  bottom: ContributorEntry[];
+}
+
+export interface WeeklySignalPerformance {
+  hit_rate: number | null;
+  alpha: number | null;
+  ml_precision: number | null;
+  ml_recall: number | null;
+  sample_size: number;
+}
+
+export interface RegimeTransition {
+  date: string;
+  from: string;
+  to: string;
+}
+
+export interface WeeklyRegimeHistoryPoint {
+  date: string;
+  regime: string;
+}
+
+export interface WeeklyRiskAndRegime {
+  regime_history: WeeklyRegimeHistoryPoint[];
+  regime_transitions: RegimeTransition[];
+  stress_events: number;
+  correlation_spike_events: number;
+  expected_drawdown_avg: number | null;
+  expected_drawdown_change: number | null;
+}
+
+export interface WeeklyFactorDrift {
+  average_drift_score: number | null;
+  drift_by_asset: Record<string, number>;
+}
+
+export interface WeeklyHolding {
+  asset: string;
+  weight: number;
+  weekly_return: number | null;
+}
+
+export interface WeeklyAiAnalysis {
+  narrative_summary: string;
+  key_insights: string[];
+  recommended_actions: string[];
+  regime_outlook: string;
+  risk_commentary: string;
+  top_three_this_week: string[];
+}
+
+export interface WeeklyReportJson {
+  portfolio_id: number;
+  week_start: string;
+  week_end: string;
+  holdings: WeeklyHolding[];
+  summary: WeeklyReportSummary;
+  contributors: WeeklyReportContributors;
+  signal_performance: WeeklySignalPerformance;
+  risk_and_regime: WeeklyRiskAndRegime;
+  factor_drift: WeeklyFactorDrift;
+  alpha_rankings: AlphaScoreEntry[];
+  generated_at: string;
+  ai_analysis: WeeklyAiAnalysis;
+}
+
+export interface WeeklyReportRead {
+  id: string;
+  user_id: string;
+  portfolio_id: number;
+  week_start: string;
+  week_end: string;
+  report: WeeklyReportJson;
+  created_at: string;
+  has_pdf: boolean;
+}
+
+export interface LatestReportResponse {
+  report: WeeklyReportRead | null;
+}
+
+export interface HistoryReportResponse {
+  reports: WeeklyReportRead[];
+}
+
+export interface RunReportResponse {
+  generated_count: number;
+  reports: WeeklyReportRead[];
+}
+
+export interface WeeklyAnalystResponse {
+  week_start: string | null;
+  week_end: string | null;
+  narrative_summary: string;
+  key_insights: string[];
+  recommended_actions: string[];
+  regime_outlook: string;
+  risk_commentary: string;
+  top_three_this_week: string[];
+}
+
+// --- Portfolio optimization & allocation (Phase 7) ---
+
+export type OptimizationMethod = "mean_variance" | "risk_parity" | "factor_aware" | "regime_aware" | "ml_enhanced";
+
+// Named distinctly from Phase 2's `OptimizationConstraintsInput` (a different
+// shape entirely — max_weight/sector_caps/region_caps for the stateless
+// `/analytics/optimize` endpoint) to avoid a duplicate-identifier collision.
+export interface PortfolioOptimizationConstraints {
+  max_weight?: number;
+  sector_caps?: Record<string, number>;
+  turnover_limit?: number;
+  risk_target?: number;
+  cash_buffer?: number;
+  target_market_beta?: number;
+}
+
+export interface RebalanceTrade {
+  asset: string;
+  current_weight: number;
+  target_weight: number;
+  delta_weight: number;
+  action: "BUY" | "SELL";
+  trade_value: number;
+}
+
+export interface RebalancePlan {
+  trades: RebalanceTrade[];
+  turnover: number;
+  estimated_cost: number;
+  cost_bps_assumption: number;
+  portfolio_value: number;
+}
+
+export interface OptimizationRiskMetrics {
+  expected_return: number | null;
+  expected_volatility: number | null;
+  sharpe_ratio: number | null;
+  expected_drawdown: number | null;
+  worst_case_drawdown_95pct: number | null;
+  risk_target: number | null;
+  risk_target_met: boolean | null;
+}
+
+export interface OptimizationResultRead {
+  id: string;
+  portfolio_id: number;
+  date: string;
+  method: OptimizationMethod;
+  optimal_weights: Record<string, number>;
+  current_weights: Record<string, number>;
+  factor_exposures: Record<string, number>;
+  alpha_scores: Record<string, number | null>;
+  regime_context: string | null;
+  regime_adjustment: string | null;
+  factor_adjustment: string | null;
+  constraints_applied: Record<string, unknown>;
+  notes: string[];
+  symbols_used: string[];
+  symbols_excluded: string[];
+  risk_metrics: OptimizationRiskMetrics;
+  rebalance: RebalancePlan;
+  created_at: string;
+}
+
+export interface LatestOptimizationResponse {
+  result: OptimizationResultRead | null;
+}
+
+export interface HistoryOptimizationResponse {
+  results: OptimizationResultRead[];
+}
+
+export interface AllocationAnalystResponse {
+  date: string | null;
+  allocation_rationale: string;
+  risk_commentary: string;
+  factor_commentary: string;
+  regime_alignment: string;
+  top_recommended_adjustments: string[];
+}
+
+// --- Live data ingestion & validation (Phase 0) ---
+
+export interface TickerStatus {
+  symbol: string;
+  row_count: number;
+  earliest_date: string | null;
+  latest_date: string | null;
+  missing_days: string[];
+  missing_day_count: number;
+  errors: string[];
+  is_valid: boolean;
+}
+
+export interface LiveDataStatusResponse {
+  tickers: TickerStatus[];
+}
+
+export interface RunIngestionInput {
+  symbols?: string[];
+  range_?: string;
+}
+
+// --- Real walk-forward signal backtesting ---
+
+export interface BacktestResult {
+  symbol: string;
+  model_type: string;
+  sample_size: number;
+  date_range_start: string | null;
+  date_range_end: string | null;
+  hit_rate: number | null;
+  precision: number | null;
+  recall: number | null;
+  baseline_always_up_hit_rate: number | null;
+  baseline_random_hit_rate: number;
+  beats_always_up_baseline: boolean | null;
+  beats_random_baseline: boolean | null;
+  mean_daily_strategy_return: number | null;
+  mean_daily_buy_and_hold_return: number | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface BacktestResultsResponse {
+  results: BacktestResult[];
+}
+
+export interface RunBacktestInput {
+  symbols: string[];
+  model_type?: "gradient_boosting" | "random_forest";
+}

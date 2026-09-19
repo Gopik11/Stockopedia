@@ -1,0 +1,105 @@
+import { Link } from "react-router-dom";
+import type { PositionMarketData } from "../../api/types";
+import { Table } from "../ui/Table";
+
+interface PositionsTableProps {
+  positions: PositionMarketData[];
+  onQuickTrade?: (symbol: string, tradeType: "BUY" | "SELL") => void;
+  accountId?: number | null;
+}
+
+function formatMoney(value: number): string {
+  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function formatPct(value: number): string {
+  return `${(value * 100).toFixed(2)}%`;
+}
+
+function pnlColor(value: number): string {
+  if (value > 0) return "text-green-600";
+  if (value < 0) return "text-red-600";
+  return "text-slate-500";
+}
+
+export function PositionsTable({ positions, onQuickTrade, accountId }: PositionsTableProps) {
+  return (
+    <Table
+      rows={positions}
+      rowKey={(position) => position.id}
+      emptyMessage="No open positions yet."
+      columns={[
+        {
+          key: "symbol",
+          header: "Symbol",
+          render: (p) => (
+            <Link
+              to={`/stock/${p.symbol}${accountId ? `?accountId=${accountId}` : ""}`}
+              className="font-medium text-brand-600 underline hover:text-brand-700"
+            >
+              {p.symbol}
+            </Link>
+          ),
+        },
+        { key: "name", header: "Name", render: (p) => p.name },
+        { key: "quantity", header: "Qty", render: (p) => p.quantity.toLocaleString() },
+        { key: "avg_cost", header: "Avg Price", render: (p) => p.avg_cost.toFixed(2) },
+        {
+          key: "ltp",
+          header: "LTP",
+          render: (p) => (p.has_price_data ? p.last_price!.toFixed(2) : "—"),
+        },
+        {
+          key: "day_change",
+          header: "Day Chg %",
+          render: (p) =>
+            p.day_change_pct !== null ? (
+              <span className={pnlColor(p.day_change_pct)}>{formatPct(p.day_change_pct)}</span>
+            ) : (
+              "—"
+            ),
+        },
+        { key: "invested_value", header: "Investment Value", render: (p) => formatMoney(p.invested_value) },
+        { key: "current_value", header: "Current Value", render: (p) => formatMoney(p.current_value) },
+        {
+          key: "pnl",
+          header: "P&L",
+          render: (p) =>
+            p.unrealized_pnl !== null ? (
+              <span className={pnlColor(p.unrealized_pnl)}>
+                {formatMoney(p.unrealized_pnl)} ({formatPct(p.unrealized_pnl_pct ?? 0)})
+              </span>
+            ) : (
+              "—"
+            ),
+        },
+        ...(onQuickTrade
+          ? [
+              {
+                key: "action",
+                header: "",
+                render: (p: PositionMarketData) => (
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onQuickTrade(p.symbol, "BUY")}
+                      className="rounded-md bg-green-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-green-700"
+                    >
+                      Buy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onQuickTrade(p.symbol, "SELL")}
+                      className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700"
+                    >
+                      Sell
+                    </button>
+                  </div>
+                ),
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+}

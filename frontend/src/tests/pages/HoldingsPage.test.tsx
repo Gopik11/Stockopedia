@@ -1,0 +1,80 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { HoldingsPage } from "../../pages/HoldingsPage";
+
+vi.mock("../../hooks/usePortfolio", () => ({
+  useAccounts: () => ({
+    accounts: [{ id: 1, name: "Main", broker: null, base_currency: "USD", created_at: "2026-01-01T00:00:00Z" }],
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  usePositionsSummary: () => ({
+    summary: {
+      invested_value: 1000,
+      current_value: 1100,
+      unrealized_pnl: 100,
+      unrealized_pnl_pct: 0.1,
+      day_pnl: 10,
+      day_pnl_pct: 0.01,
+      positions: [
+        {
+          id: 1,
+          symbol: "AAPL",
+          name: "Apple Inc.",
+          quantity: 10,
+          avg_cost: 100,
+          invested_value: 1000,
+          has_price_data: true,
+          last_price: 110,
+          previous_close: 108,
+          price_as_of: "2026-01-05",
+          current_value: 1100,
+          unrealized_pnl: 100,
+          unrealized_pnl_pct: 0.1,
+          day_change_pct: 0.0185,
+          day_pnl: 10,
+        },
+      ],
+    },
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useCreateTrade: () => ({ submit: submitMock, submitting: false, error: null }),
+  useCsvIngest: () => ({ upload: vi.fn(), submitting: false, error: null }),
+}));
+
+const submitMock = vi.fn().mockResolvedValue({ id: 1 });
+
+describe("HoldingsPage", () => {
+  it("opens a prefilled Buy/Sell modal from a position row and submits the trade", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <HoldingsPage />
+      </MemoryRouter>,
+    );
+
+    // Select the account so accountId is set for the modal's TradeForm.
+    await user.selectOptions(screen.getByRole("combobox"), "1");
+
+    await user.click(screen.getByRole("button", { name: "Sell" }));
+
+    const dialog = await screen.findByRole("dialog", { name: /sell aapl/i });
+    const withinDialog = within(dialog);
+
+    await user.type(withinDialog.getByPlaceholderText("Quantity"), "5");
+    await user.type(withinDialog.getByPlaceholderText("Price"), "120");
+    await user.click(withinDialog.getByRole("button", { name: /record trade/i }));
+
+    await waitFor(() =>
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({ account_id: 1, symbol: "AAPL", trade_type: "SELL", quantity: 5, price: 120 }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});

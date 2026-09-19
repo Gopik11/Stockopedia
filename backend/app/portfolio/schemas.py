@@ -1,0 +1,124 @@
+from datetime import date, datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.db.models.trade import TradeType
+
+
+class InstrumentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    symbol: str
+    name: str
+    asset_class: str | None
+    sector: str | None
+    currency: str
+    exchange: str | None
+
+
+class AccountCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    broker: str | None = None
+    base_currency: str = Field(default="USD", min_length=3, max_length=10)
+
+
+class AccountUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    broker: str | None = None
+    base_currency: str | None = Field(default=None, min_length=3, max_length=10)
+
+
+class AccountRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    broker: str | None
+    base_currency: str
+    created_at: datetime
+
+
+class PositionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    account_id: int
+    instrument: InstrumentRead
+    quantity: float
+    avg_cost: float
+    opened_at: datetime
+    updated_at: datetime
+
+
+class TradeCreate(BaseModel):
+    account_id: int
+    symbol: str = Field(min_length=1, max_length=20)
+    trade_type: TradeType
+    quantity: float = Field(gt=0)
+    price: float = Field(gt=0)
+    fee: float = Field(default=0.0, ge=0)
+    trade_date: datetime
+
+
+class TradeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    account_id: int
+    instrument: InstrumentRead
+    trade_type: TradeType
+    quantity: float
+    price: float
+    fee: float
+    trade_date: datetime
+    created_at: datetime
+
+
+class CSVIngestRowError(BaseModel):
+    row_number: int
+    error: str
+
+
+class PositionMarketData(BaseModel):
+    """One position enriched with real market data — `last_price`/`previous_close`
+    come from the most recently ingested two `PriceHistory` rows for the
+    symbol, not a live intraday tick (this app has no real-time market data
+    subscription tied to arbitrary held symbols — see the holdings design
+    notes in the backend README). `has_price_data` is `False` when the symbol
+    has no ingested history yet; every price/value/pnl field is then `None`
+    except `current_value`, which falls back to `invested_value` so portfolio
+    totals aren't silently understated by an untracked symbol."""
+
+    id: int
+    symbol: str
+    name: str
+    quantity: float
+    avg_cost: float
+    invested_value: float
+    has_price_data: bool
+    last_price: float | None
+    previous_close: float | None
+    price_as_of: date | None
+    current_value: float
+    unrealized_pnl: float | None
+    unrealized_pnl_pct: float | None
+    day_change_pct: float | None
+    day_pnl: float | None
+
+
+class PortfolioMarketSummary(BaseModel):
+    invested_value: float
+    current_value: float
+    unrealized_pnl: float
+    unrealized_pnl_pct: float
+    day_pnl: float
+    day_pnl_pct: float
+    positions: list[PositionMarketData]
+
+
+class CSVIngestResult(BaseModel):
+    total_rows: int
+    successful: int
+    failed: int
+    errors: list[CSVIngestRowError]

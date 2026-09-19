@@ -1,0 +1,148 @@
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+const AUTH_STORAGE_KEY = "stocknova.auth";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = "ApiError";
+  }
+}
+
+export interface StoredAuthUser {
+  id: string;
+  email: string;
+}
+
+export interface StoredAuth {
+  access_token: string | null;
+  refresh_token: string | null;
+  user: StoredAuthUser | null;
+}
+
+const EMPTY_AUTH: StoredAuth = { access_token: null, refresh_token: null, user: null };
+
+export function readStoredAuth(): StoredAuth {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return EMPTY_AUTH;
+    return JSON.parse(raw) as StoredAuth;
+  } catch {
+    return EMPTY_AUTH;
+  }
+}
+
+export function writeStoredAuth(auth: StoredAuth): void {
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
+}
+
+export function clearStoredAuth(): void {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: unknown;
+  query?: Record<string, string | number | undefined>;
+  signal?: AbortSignal;
+  /** Auth endpoints (login/register/refresh) opt out of the 401-triggered refresh-and-retry
+   * dance below — refreshing in response to a failed login attempt makes no sense. */
+  skipAuthRefresh?: boolean;
+}
+
+function buildUrl(path: string, query?: RequestOptions["query"]): string {
+  const url = new URL(path, API_BASE_URL);
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+  }
+  return url.toString();
+}
+
+function buildRequestInit(options: RequestOptions, accessToken: string | null): RequestInit {
+  const { method = "GET", body } = options;
+  const headers: Record<string, string> = {};
+
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  let requestBody: BodyInit | undefined;
+  if (body instanceof FormData) {
+    requestBody = body;
+  } else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    requestBody = JSON.stringify(body);
+  }
+
+  return { method, headers, body: requestBody, signal: options.signal };
+}
+
+let refreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  const stored = readStoredAuth();
+  if (!stored.refresh_token) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = fetch(buildUrl("/auth/refresh"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: stored.refresh_token }),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          clearStoredAuth();
+          return null;
+        }
+        const data = (await response.json()) as { access_token: string };
+        writeStoredAuth({ ...stored, access_token: data.access_token });
+        return data.access_token;
+      })
+      .catch(() => {
+        clearStoredAuth();
+        return null;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
+}
+
+async function toResult<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    let message = response.statusText;
+    try {
+      const payload = await response.json();
+      message = payload.detail ?? message;
+    } catch {
+      // Response body was not JSON; fall back to statusText.
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const stored = readStoredAuth();
+  const url = buildUrl(path, options.query);
+
+  let response = await fetch(url, buildRequestInit(options, stored.access_token));
+
+  if (response.status === 401 && !options.skipAuthRefresh && stored.refresh_token) {
+    const newAccessToken = await refreshAccessToken();
+    if (newAccessToken) {
+      response = await fetch(url, buildRequestInit(options, newAccessToken));
+    }
+  }
+
+  return toResult<T>(response);
+}

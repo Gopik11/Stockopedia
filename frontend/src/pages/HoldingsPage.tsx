@@ -1,0 +1,148 @@
+import { useState } from "react";
+import { AccountSelector } from "../components/portfolio/AccountSelector";
+import { PositionsTable } from "../components/portfolio/PositionsTable";
+import { TradeForm } from "../components/portfolio/TradeForm";
+import { CsvUploadForm } from "../components/portfolio/CsvUploadForm";
+import { Card } from "../components/ui/Card";
+import { Spinner } from "../components/ui/Spinner";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
+import { StatTile } from "../components/ui/StatTile";
+import { Modal } from "../components/ui/Modal";
+import { useAccounts, useCreateTrade, useCsvIngest, usePositionsSummary } from "../hooks/usePortfolio";
+import type { TradeType } from "../api/types";
+
+function formatMoney(value: number): string {
+  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function formatSignedMoney(value: number): string {
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${formatMoney(value)}`;
+}
+
+function formatSignedPct(value: number): string {
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${(value * 100).toFixed(2)}%`;
+}
+
+function pnlValueClass(value: number): string {
+  if (value > 0) return "text-green-600";
+  if (value < 0) return "text-red-600";
+  return "text-slate-900";
+}
+
+export function HoldingsPage() {
+  const { accounts, loading: accountsLoading, error: accountsError } = useAccounts();
+  const [accountId, setAccountId] = useState<number | null>(null);
+  const {
+    summary,
+    loading: summaryLoading,
+    error: summaryError,
+    refetch,
+  } = usePositionsSummary(accountId ?? undefined);
+  const { submit } = useCreateTrade();
+  const { upload } = useCsvIngest();
+  const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
+
+  async function handleTradeSubmit(values: {
+    accountId: number;
+    symbol: string;
+    tradeType: TradeType;
+    quantity: number;
+    price: number;
+    fee: number;
+    tradeDate: string;
+  }) {
+    const trade = await submit({
+      account_id: values.accountId,
+      symbol: values.symbol,
+      trade_type: values.tradeType,
+      quantity: values.quantity,
+      price: values.price,
+      fee: values.fee,
+      trade_date: values.tradeDate,
+    });
+    setQuickTrade(null);
+    refetch();
+    return trade;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-slate-900">Holdings</h1>
+        {accountsLoading ? (
+          <Spinner />
+        ) : (
+          <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+        )}
+      </div>
+
+      {accountsError && <ErrorBanner message={accountsError.message} />}
+      {summaryError && <ErrorBanner message={summaryError.message} />}
+
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <StatTile label="Invested Value" value={formatMoney(summary.invested_value)} />
+        <StatTile label="Current Value" value={formatMoney(summary.current_value)} />
+        <StatTile
+          label="Unrealised P&L"
+          value={`${formatSignedMoney(summary.unrealized_pnl)} (${formatSignedPct(summary.unrealized_pnl_pct)})`}
+          valueClassName={pnlValueClass(summary.unrealized_pnl)}
+        />
+        <StatTile
+          label="Day's P&L"
+          value={`${formatSignedMoney(summary.day_pnl)} (${formatSignedPct(summary.day_pnl_pct)})`}
+          valueClassName={pnlValueClass(summary.day_pnl)}
+          hint="vs. most recent ingested close, not live intraday"
+        />
+        <StatTile label="Realised P&L" value="—" hint="not tracked yet — see backend README" />
+      </div>
+
+      <Card title="Positions">
+        {summaryLoading ? (
+          <Spinner />
+        ) : (
+          <PositionsTable
+            positions={summary.positions}
+            onQuickTrade={(symbol, tradeType) => setQuickTrade({ symbol, tradeType })}
+            accountId={accountId}
+          />
+        )}
+      </Card>
+
+      <Card title="Record a Trade">
+        {accountId ? (
+          <TradeForm accountId={accountId} onSubmit={handleTradeSubmit} />
+        ) : (
+          <p className="text-sm text-slate-400">Select an account above to record a trade.</p>
+        )}
+      </Card>
+
+      <Card title="Bulk Import">
+        <CsvUploadForm
+          onUpload={async (file) => {
+            const result = await upload(file);
+            refetch();
+            return result;
+          }}
+        />
+      </Card>
+
+      {quickTrade && (
+        <Modal title={`${quickTrade.tradeType === "BUY" ? "Buy" : "Sell"} ${quickTrade.symbol}`} onClose={() => setQuickTrade(null)}>
+          {accountId ? (
+            <TradeForm
+              key={`${quickTrade.symbol}-${quickTrade.tradeType}`}
+              accountId={accountId}
+              initialSymbol={quickTrade.symbol}
+              initialTradeType={quickTrade.tradeType}
+              onSubmit={handleTradeSubmit}
+            />
+          ) : (
+            <p className="text-sm text-slate-400">Select an account above first, then try again.</p>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}

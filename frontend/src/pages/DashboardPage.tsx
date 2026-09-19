@@ -1,0 +1,61 @@
+import { useMemo, useState } from "react";
+import { AccountSelector } from "../components/portfolio/AccountSelector";
+import { PositionsTable } from "../components/portfolio/PositionsTable";
+import { StatTile } from "../components/ui/StatTile";
+import { Spinner } from "../components/ui/Spinner";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
+import { useAccounts, usePositionsSummary } from "../hooks/usePortfolio";
+
+export function DashboardPage() {
+  const { accounts, loading: accountsLoading, error: accountsError } = useAccounts();
+  const [accountId, setAccountId] = useState<number | null>(null);
+  const {
+    summary,
+    loading: positionsLoading,
+    error: positionsError,
+  } = usePositionsSummary(accountId ?? undefined);
+
+  const distinctSymbols = useMemo(
+    () => new Set(summary.positions.map((p) => p.symbol)).size,
+    [summary.positions],
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-slate-900">Dashboard</h1>
+        {accountsLoading ? (
+          <Spinner />
+        ) : (
+          <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+        )}
+      </div>
+
+      {accountsError && <ErrorBanner message={accountsError.message} />}
+      {positionsError && <ErrorBanner message={positionsError.message} />}
+
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <StatTile label="Positions" value={String(summary.positions.length)} />
+        <StatTile label="Distinct Symbols" value={String(distinctSymbols)} />
+        <StatTile
+          label="Invested Value"
+          value={summary.invested_value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+        />
+        <StatTile
+          label="Current Value"
+          value={summary.current_value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+        />
+        <StatTile
+          label="Unrealised P&L"
+          value={`${summary.unrealized_pnl.toLocaleString(undefined, { maximumFractionDigits: 2 })} (${(summary.unrealized_pnl_pct * 100).toFixed(2)}%)`}
+          valueClassName={summary.unrealized_pnl > 0 ? "text-green-600" : summary.unrealized_pnl < 0 ? "text-red-600" : undefined}
+        />
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Positions</h2>
+        {positionsLoading ? <Spinner /> : <PositionsTable positions={summary.positions} accountId={accountId} />}
+      </div>
+    </div>
+  );
+}

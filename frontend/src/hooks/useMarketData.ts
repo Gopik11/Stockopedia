@@ -1,0 +1,23 @@
+import { marketDataApi } from "../api/marketData";
+import type { PriceHistorySeries, PriceResponse } from "../api/types";
+import { useAsync } from "./useAsync";
+
+export function usePrice(symbol: string | undefined) {
+  const { data, loading, error, refetch } = useAsync<PriceResponse | null>(() => {
+    if (!symbol) return Promise.resolve(null);
+    return marketDataApi.getPrice(symbol);
+  }, [symbol]);
+
+  return { price: data, loading, error, refetch };
+}
+
+const EMPTY_PRICE_HISTORY: PriceHistorySeries = { symbol: "", points: [] };
+
+export function usePriceHistory(symbol: string | undefined) {
+  const { data, loading, error, refetch } = useAsync<PriceHistorySeries>(() => {
+    if (!symbol) return Promise.resolve(EMPTY_PRICE_HISTORY);
+    return marketDataApi.getPriceHistory(symbol);
+  }, [symbol]);
+
+  return { priceHistory: data ?? EMPTY_PRICE_HISTORY, loading, error, refetch };
+}

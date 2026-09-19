@@ -1,0 +1,71 @@
+from functools import lru_cache
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_JWT_SECRET_KEY = "dev-only-jwt-secret-change-me-in-production"
+DEV_BROKER_ENCRYPTION_KEY = "9PAaeQtLHemWvqJQBaquhBJoZ9FTwkvCB2uH1bia2K8="
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    APP_NAME: str = "StockNova"
+    ENV: str = "development"
+    LOG_LEVEL: str = "INFO"
+
+    DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/stocknova"
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
+
+    MARKET_DATA_API_URL: str = "https://api.example.com"
+    MARKET_DATA_API_KEY: str = ""
+    FX_API_URL: str = "https://api.example.com/fx"
+    CACHE_TTL_SECONDS: int = 300
+    BROKER_SYNC_INTERVAL_SECONDS: int = 300
+    INTELLIGENCE_PIPELINE_INTERVAL_SECONDS: int = 86400
+    EVALUATION_PIPELINE_INTERVAL_SECONDS: int = 86400
+
+    JWT_SECRET_KEY: str = DEV_JWT_SECRET_KEY
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    BROKER_ENCRYPTION_KEY: str = DEV_BROKER_ENCRYPTION_KEY
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @model_validator(mode="after")
+    def _reject_dev_secrets_in_production(self) -> "Settings":
+        """A minimal but real production-hardening guard: refuses to start at
+        all if `ENV=production` and either secret is still the checked-in
+        development default — both defaults are public (they're committed in
+        this repo's own source), so running production traffic on them is a
+        real security hole, not a theoretical one. Development/test
+        environments (the default) are completely unaffected."""
+        if self.ENV.lower() != "production":
+            return self
+        if self.JWT_SECRET_KEY == DEV_JWT_SECRET_KEY:
+            raise ValueError(
+                "JWT_SECRET_KEY is still the checked-in development default. Set a real, unique "
+                "secret (e.g. `python -c \"import secrets; print(secrets.token_urlsafe(32))\"`) "
+                "before running with ENV=production."
+            )
+        if self.BROKER_ENCRYPTION_KEY == DEV_BROKER_ENCRYPTION_KEY:
+            raise ValueError(
+                "BROKER_ENCRYPTION_KEY is still the checked-in development default. Generate a real "
+                "one (`python -c \"from cryptography.fernet import Fernet; "
+                'print(Fernet.generate_key().decode())"`) before running with ENV=production.'
+            )
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

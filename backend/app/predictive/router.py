@@ -1,0 +1,205 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.auth.dependencies import get_current_user
+from app.db.models.user import User
+from app.db.session import get_db
+from app.market_data.portfolio_series import MIN_HISTORY_LENGTH, build_portfolio_return_series
+from app.portfolio import crud
+from app.portfolio.service import require_account
+from app.predictive import factor_forecast, ml_signals, portfolio_risk_forecast, regime_detection
+from app.predictive import stress_propagation as stress_propagation_module
+from app.predictive import volatility_forecast
+from app.predictive.schemas import (
+    BetaDriftResult,
+    CorrelationSpikeForecast,
+    EgarchFitResult,
+    FactorForecastRequest,
+    FactorForecastResponse,
+    GarchFitResult,
+    KalmanTrendResult,
+    MarkovSwitchingResult,
+    MLSignalRequest,
+    MLSignalResponse,
+    PCAResult,
+    PortfolioDataResponse,
+    PortfolioRiskForecastRequest,
+    PortfolioRiskForecastResponse,
+    RegimeClassification,
+    RegimeHistoryPoint,
+    RegimeRequest,
+    RegimeResponse,
+    StressPropagationResult,
+    StressRequest,
+    StressResponse,
+    VolatilityForecastRequest,
+    VolatilityForecastResponse,
+)
+from app.predictive.utils import returns_from_prices
+
+router = APIRouter(prefix="/predict", tags=["predictive"], dependencies=[Depends(get_current_user)])
+
+
+@router.get("/portfolio_data/{account_id}", response_model=PortfolioDataResponse)
+def get_portfolio_data(
+    account_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+) -> PortfolioDataResponse:
+    """Real, ingested-price-history-backed return series for an account's held
+    positions. Lets the six predictive pages below default to "my actual
+    holdings" instead of requiring the user to hand-paste a return series —
+    the same aligned real data `intelligence.pipeline.DailyIntelligencePipeline`
+    generates daily signals from. Manual paste remains available on every page
+    for a symbol not currently held."""
+    require_account(db, account_id, current_user.id)
+    positions = crud.list_positions(db, account_id)
+    series = build_portfolio_return_series(db, positions)
+    return PortfolioDataResponse(
+        symbols=series.symbols,
+        prices_by_symbol=series.prices_by_symbol,
+        dates_by_symbol=series.dates_by_symbol,
+        returns_by_symbol=series.returns_by_symbol,
+        factor_returns=series.factor_returns,
+        weights=series.weights,
+        skipped_symbols=series.skipped_symbols,
+        min_history_length=MIN_HISTORY_LENGTH,
+    )
+
+
+@router.post("/volatility", response_model=VolatilityForecastResponse)
+def predict_volatility(payload: VolatilityForecastRequest) -> VolatilityForecastResponse:
+    returns = returns_from_prices(payload.prices).tolist()
+
+    ewma_series = volatility_forecast.ewma_volatility(returns, payload.ewma_lambda)
+    rolling_series = volatility_forecast.rolling_realized_volatility(returns, payload.rolling_window)
+
+    garch_fit = volatility_forecast.fit_garch(returns)
+    garch_forecast = volatility_forecast.forecast_garch(returns, garch_fit, payload.horizon)
+
+    egarch_fit = volatility_forecast.fit_egarch(returns)
+    egarch_forecast = volatility_forecast.forecast_egarch(returns, egarch_fit, payload.horizon)
+
+    spike, message = volatility_forecast.detect_volatility_spike(rolling_series, payload.spike_threshold_multiplier)
+
+    return VolatilityForecastResponse(
+        ewma_series=ewma_series,
+        ewma_current=ewma_series[-1],
+        rolling_series=rolling_series,
+        garch=GarchFitResult(
+            omega=garch_fit["omega"],
+            alpha=garch_fit["alpha"],
+            beta=garch_fit["beta"],
+            persistence=garch_fit["alpha"] + garch_fit["beta"],
+        ),
+        garch_forecast=garch_forecast,
+        egarch=EgarchFitResult(
+            omega=egarch_fit["omega"], alpha=egarch_fit["alpha"], gamma=egarch_fit["gamma"], beta=egarch_fit["beta"]
+        ),
+        egarch_forecast=egarch_forecast,
+        spike_warning=spike,
+        spike_message=message,
+    )
+
+
+@router.post("/regime", response_model=RegimeResponse)
+def predict_regime(payload: RegimeRequest) -> RegimeResponse:
+    current = regime_detection.classify_regime(payload.prices, payload.window)
+    history = regime_detection.regime_history(payload.prices, payload.window, payload.history_step)
+    markov = regime_detection.two_state_markov_switching(payload.prices, max(payload.window // 2, 5))
+    kalman = regime_detection.kalman_trend(payload.prices)
+
+    return RegimeResponse(
+        current_regime=RegimeClassification(**current),
+        regime_history=[RegimeHistoryPoint(**h) for h in history],
+        markov_switching=MarkovSwitchingResult(**markov),
+        kalman_trend=KalmanTrendResult(**kalman),
+    )
+
+
+@router.post("/factors", response_model=FactorForecastResponse)
+def predict_factors(payload: FactorForecastRequest) -> FactorForecastResponse:
+    beta_drift_results = []
+    for symbol, inst_returns in payload.instrument_returns.items():
+        for factor_name, fac_returns in payload.factor_returns.items():
+            betas = factor_forecast.rolling_betas(inst_returns, fac_returns, payload.rolling_window)
+            drift = factor_forecast.forecast_beta_drift(betas, payload.horizon)
+            beta_drift_results.append(BetaDriftResult(symbol=symbol, factor=factor_name, **drift))
+
+    pca_result = factor_forecast.pca_factors(payload.instrument_returns, payload.pca_components)
+
+    return FactorForecastResponse(beta_drift=beta_drift_results, pca=PCAResult(**pca_result))
+
+
+@router.post("/stress", response_model=StressResponse)
+def predict_stress(payload: StressRequest) -> StressResponse:
+    symbols = list(payload.returns_by_symbol.keys())
+    correlation_forecasts = []
+    for i in range(len(symbols)):
+        for j in range(i + 1, len(symbols)):
+            symbol_a, symbol_b = symbols[i], symbols[j]
+            rolling = stress_propagation_module.rolling_correlation(
+                payload.returns_by_symbol[symbol_a], payload.returns_by_symbol[symbol_b], payload.rolling_window
+            )
+            forecast = stress_propagation_module.predict_correlation_spike(
+                rolling, payload.horizon, payload.spike_threshold
+            )
+            correlation_forecasts.append(CorrelationSpikeForecast(symbol_a=symbol_a, symbol_b=symbol_b, **forecast))
+
+    stress_result = stress_propagation_module.stress_propagation(
+        payload.shock_symbol, payload.shock_pct, payload.returns_by_symbol, payload.weights
+    )
+
+    return StressResponse(
+        correlation_forecasts=correlation_forecasts,
+        stress_propagation=StressPropagationResult(**stress_result),
+    )
+
+
+@router.post("/signals", response_model=MLSignalResponse)
+def predict_signals(payload: MLSignalRequest) -> MLSignalResponse:
+    direction = ml_signals.train_and_predict_direction(payload.prices, payload.model_type)
+    anomalies = ml_signals.detect_anomalies(payload.prices, payload.anomaly_contamination)
+    returns = returns_from_prices(payload.prices).tolist()
+    ewma_series = volatility_forecast.ewma_volatility(returns)
+
+    return MLSignalResponse(
+        model_type=direction["model_type"],
+        probability_up=direction["probability_up"],
+        probability_down=direction["probability_down"],
+        train_accuracy=direction["train_accuracy"],
+        feature_importances=direction["feature_importances"],
+        short_term_volatility_forecast=ewma_series[-1],
+        anomaly_detected=anomalies["is_latest_anomaly"],
+        num_anomalies_in_history=anomalies["num_anomalies"],
+        anomaly_indices=anomalies["anomaly_indices"],
+    )
+
+
+@router.post("/portfolio_risk", response_model=PortfolioRiskForecastResponse)
+def predict_portfolio_risk(payload: PortfolioRiskForecastRequest) -> PortfolioRiskForecastResponse:
+    forward_cov = portfolio_risk_forecast.forward_covariance_matrix(payload.returns_by_symbol, payload.ewma_lambda)
+    forward_vol = portfolio_risk_forecast.forward_portfolio_volatility(
+        forward_cov["forward_covariance"], forward_cov["symbols"], payload.weights
+    )
+    drawdown = portfolio_risk_forecast.monte_carlo_expected_drawdown(
+        forward_cov["forward_covariance"],
+        forward_cov["symbols"],
+        payload.weights,
+        payload.horizon_days,
+        payload.num_simulations,
+    )
+
+    factor_exposures = None
+    if payload.factor_returns:
+        factor_exposures = portfolio_risk_forecast.forward_factor_exposures(
+            payload.returns_by_symbol, payload.factor_returns, payload.rolling_window
+        )
+
+    return PortfolioRiskForecastResponse(
+        symbols=forward_cov["symbols"],
+        forward_volatility=forward_cov["forward_volatility"],
+        expected_correlation=forward_cov["expected_correlation"],
+        forward_portfolio_volatility=forward_vol,
+        expected_drawdown=drawdown["expected_drawdown"],
+        worst_case_drawdown_95pct=drawdown["worst_case_drawdown_95pct"],
+        forward_factor_exposures=factor_exposures,
+    )

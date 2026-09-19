@@ -1,0 +1,27 @@
+# Secrets — never commit real environment files
+backend/.env
+frontend/.env
+*.local
+
+# Python
+backend/.venv/
+backend/.venv-*/
+**/__pycache__/
+*.pyc
+backend/.pytest_cache/
+backend/*.egg-info/
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.tsbuildinfo
+frontend/vite.config.d.ts
+
+# Ad-hoc scratch request/response dumps (may contain live tokens — never commit)
+frontend/*_body.json
+frontend/*_resp.json
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
