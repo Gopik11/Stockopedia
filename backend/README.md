@@ -761,18 +761,30 @@ This retrains the model once per day tested (a real walk-forward backtest, not a
 
 ### Production deployment (Docker)
 
-`docker-compose.yml` (project root, one level above `backend/`) wires up Postgres, Redis, the backend (migrated via `alembic upgrade head` before `uvicorn` starts), and the frontend. Copy the root `.env.example` to `.env` and fill in real, unique values for `JWT_SECRET_KEY`/`BROKER_ENCRYPTION_KEY` first — `docker-compose.yml` refuses to start the backend container at all without them set (`${VAR:?message}` syntax), and the backend itself refuses to start with `ENV=production` if either is left at its checked-in dev default (see the `core` design note above).
+`docker-compose.yml` (project root, one level above `backend/`) wires up Postgres, Redis, the backend (migrated via `alembic upgrade head` before `uvicorn` starts), and the frontend. Copy the root `.env.example` to `.env` and fill in real, unique values for `JWT_SECRET_KEY`/`BROKER_ENCRYPTION_KEY` first — `docker-compose.yml` refuses to start the backend container at all without them set (`${VAR:?message}` syntax), and the backend itself refuses to start with `ENV=production` if either is left at its checked-in dev default (see the `core` design note above; both refusals were re-confirmed live below).
 
 ```bash
 cd ..   # project root, alongside docker-compose.yml
 cp .env.example .env
-# edit .env: set JWT_SECRET_KEY and BROKER_ENCRYPTION_KEY to real generated values
+# edit .env: set JWT_SECRET_KEY and BROKER_ENCRYPTION_KEY to real generated values,
+# and ANTHROPIC_API_KEY if you want Company Overview / Model Portfolio narration /
+# the Onboarding Assistant's Q&A to work (all three degrade to a clear error, not
+# fake content, if it's left blank)
 docker compose up --build
 ```
 
-The backend's own multi-stage `Dockerfile` installs from `requirements.txt` in a builder stage (with `gcc`/`libpq-dev` for anything needing a source build) and copies only the installed packages into a slim final image running as a non-root user, with a `/health`-based `HEALTHCHECK`. The frontend's `Dockerfile` builds the static Vite bundle with Node, then serves it with nginx (`nginx.conf` handles React Router's client-side routing by falling back to `index.html`) — no Node runtime ships in the final image. **Note:** these were written and reviewed but not build-verified in this environment (the Docker daemon wasn't running here) — run `docker compose up --build` yourself and report back if anything doesn't come up cleanly.
+The backend's own multi-stage `Dockerfile` installs from `requirements.txt` in a builder stage (with `gcc`/`libpq-dev` for anything needing a source build) and copies only the installed packages into a slim final image running as a non-root user, with a `/health`-based `HEALTHCHECK`. The frontend's `Dockerfile` builds the static Vite bundle with Node, then serves it with nginx (`nginx.conf` handles React Router's client-side routing by falling back to `index.html`) — no Node runtime ships in the final image.
 
-A `.github/workflows/ci.yml` at the project root runs the full backend `pytest` suite and the frontend `npm test` + build on every push/PR — it activates automatically once this project is pushed to a real GitHub repository (there's no git history yet as of when this was added).
+**Deployment-readiness pass — what's now actually verified, and what still isn't.** The Docker daemon isn't available in this development environment (confirmed: `docker info` can't reach the Linux engine), so the images themselves still haven't been build-verified here — `.github/workflows/ci.yml` now has a `docker-build` job that builds both Dockerfiles and validates `docker compose config` on every push/PR (GitHub-hosted runners have a working Docker daemon; this sandbox doesn't), so that gap closes automatically the first time this is pushed. What *could* be verified directly against the same real local PostgreSQL/Redis this whole project has been developed against:
+- **The full Alembic migration chain, run for real against a brand-new database** (not the SQLite-in-memory the test suite uses): `alembic upgrade head` against a freshly created, completely empty Postgres database applied all 8 migrations (`0001` through `0008`) cleanly, exit code 0 — the exact command `docker-compose.yml`'s backend container runs before `uvicorn` starts.
+- **A full app boot against that same fresh, empty database**: started `uvicorn` for real, then `GET /health` returned `200 {"status": "ok", ...}`, `POST /auth/register` + `GET /onboarding/guides` returned all 8 real module guides, and `GET /model_portfolio/sectors` correctly returned an empty list (no instruments exist yet on a brand-new database — the right answer, not an error).
+- **The `ENV=production` dev-secret guard**, re-triggered live: importing the settings module with `ENV=production` and the checked-in default `JWT_SECRET_KEY` raises immediately, with the exact intended message, before the app can start.
+
+Two real, if minor, fixes made during this pass: `docker-compose.yml`'s `version: "3.9"` key is obsolete on current Compose and was removed (it only produced a warning, but a clean one is worth having); `backend/.dockerignore` referenced a `_verify_backtest.py` scratch file that no longer exists, removed as stale.
+
+**One real thing worth deciding before an actual internet-facing deployment** (not changed here, since it's a genuine tradeoff, not a bug): `docker-compose.yml` publishes Postgres (`5432`) and Redis (`6379`) to the host for local `psql`/debugging convenience. The backend reaches both over the internal Compose network regardless (by service name, not `localhost`), so on a real internet-facing host, remove those two `ports:` blocks (or firewall those ports) so the database and cache aren't reachable from outside the machine at all.
+
+**New in this pass:** `requirements.txt` gained `yfinance` (Model Portfolio Builder's real market-cap/dividend/P/E data) — pure Python, no extra system packages needed in the Dockerfile, but it does mean the backend container needs real outbound internet access at runtime (same requirement `fetch_market_data.py`'s Yahoo chart calls already had).
 
 ### Connecting to PostgreSQL + Redis
 

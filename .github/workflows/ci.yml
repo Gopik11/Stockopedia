@@ -54,3 +54,26 @@ jobs:
 
       - name: Type-check and build
         run: npm run build
+
+  docker-build:
+    # Proves both production Dockerfiles still build — this is the check that
+    # would have caught a broken Dockerfile or a new dependency (e.g.
+    # `yfinance`) needing a system package the image doesn't install, before
+    # anyone tries to actually deploy. GitHub-hosted `ubuntu-latest` runners
+    # have Docker preinstalled and running, so this needs no extra setup.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t stocknova-backend:ci ./backend
+
+      - name: Build frontend image
+        run: docker build -t stocknova-frontend:ci ./frontend
+
+      - name: Validate docker-compose.yml
+        run: |
+          docker compose config > /dev/null
+        env:
+          JWT_SECRET_KEY: ci-validation-only-not-a-real-secret
+          BROKER_ENCRYPTION_KEY: Y2ktdmFsaWRhdGlvbi1vbmx5LW5vdC1hLXJlYWwta2V5ISE=

@@ -10,4 +10,3 @@ __pycache__
 .gitignore
 README.md
 tests/
-_verify_backtest.py

@@ -1,5 +1,3 @@
-version: "3.9"
-
 # Real, runnable deployment config — not previously part of this project.
 # `docker compose up --build` brings up Postgres, Redis, the backend
 # (migrated via `alembic upgrade head` before uvicorn starts), and the
@@ -17,6 +15,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-stocknova}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # Published to the host for local `psql`/debugging convenience — the
+    # backend reaches this over the internal compose network regardless
+    # (DATABASE_URL below uses the service name, not localhost). On an
+    # internet-facing host, remove this `ports:` block (or firewall 5432)
+    # so the database isn't reachable from outside the machine at all.
     ports:
       - "5432:5432"
     healthcheck:
@@ -28,6 +31,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # Same local-convenience caveat as postgres's `ports:` above.
     ports:
       - "6379:6379"
     healthcheck:
