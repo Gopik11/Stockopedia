@@ -29,6 +29,20 @@ vi.mock("../../hooks/useMarketData", () => ({
   }),
 }));
 
+vi.mock("../../hooks/useAi", () => ({
+  useCompanySynopsis: () => ({
+    data: {
+      symbol: "AAPL",
+      name: "Apple Inc.",
+      synopsis: "Apple designs, manufactures, and sells consumer electronics and software.",
+      generated_at: "2026-01-01T00:00:00Z",
+    },
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
+
 vi.mock("../../hooks/usePortfolio", () => ({
   usePositionsSummary: () => ({
     summary: {
@@ -159,6 +173,9 @@ describe("StockDetailPage", () => {
     expect(screen.getByText("Apple Inc.")).toBeInTheDocument();
     expect(screen.getByText("Your Position")).toBeInTheDocument();
     expect(screen.getByText(/Total return over 60 ingested trading days/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Apple designs, manufactures, and sells consumer electronics and software."),
+    ).toBeInTheDocument();
   });
 
   it("runs the full analysis and renders volatility, regime, and ML panels from the results", async () => {

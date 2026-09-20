@@ -55,6 +55,9 @@ services:
       # defaults when ENV=production. No default given here on purpose.
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
       BROKER_ENCRYPTION_KEY: ${BROKER_ENCRYPTION_KEY:?Set BROKER_ENCRYPTION_KEY in your .env file}
+      # Optional — the Company Overview panel (app.ai.company_synopsis) degrades to a clear
+      # error, not fake content, when this is left unset.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "8000:8000"
     command: >

@@ -27,3 +27,10 @@ class DailyBriefingResponse(BaseModel):
     briefing: str
     key_insights: list[str]
     generated_at: datetime
+
+
+class CompanySynopsisResponse(BaseModel):
+    symbol: str
+    name: str
+    synopsis: str
+    generated_at: datetime

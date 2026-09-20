@@ -181,6 +181,96 @@ export interface DailyBriefingResponse {
   generated_at: string;
 }
 
+export interface CompanySynopsisResponse {
+  symbol: string;
+  name: string;
+  synopsis: string;
+  generated_at: string;
+}
+
+// --- Model Portfolio Builder ---
+
+export type ContributionFrequency = "lump_sum" | "monthly";
+export type TimeHorizon = "short" | "medium" | "long";
+export type RiskTolerance = "low" | "moderate" | "high";
+export type ReturnExpectation = "conservative" | "balanced" | "aggressive";
+export type LiquidityTolerance = "low" | "medium" | "high";
+export type CapPreference = "blue_chip" | "mid_cap" | "small_cap" | "any";
+export type DividendPreference = "dividend" | "growth" | "any";
+
+export interface ModelPortfolioRequest {
+  investment_amount: number;
+  contribution_frequency?: ContributionFrequency;
+  time_horizon: TimeHorizon;
+  risk_tolerance: RiskTolerance;
+  return_expectation: ReturnExpectation;
+  preferred_sectors?: string[];
+  avoid_sectors?: string[];
+  liquidity_tolerance?: LiquidityTolerance;
+  cap_preference?: CapPreference;
+  dividend_preference?: DividendPreference;
+  notes?: string | null;
+}
+
+export interface ModelPortfolioHolding {
+  symbol: string;
+  name: string;
+  sector: string | null;
+  weight: number;
+  allocated_amount: number;
+  momentum_label: string;
+  momentum_probability_up: number | null;
+  volatility_label: string;
+  volatility_annualized: number | null;
+  regime_label: string | null;
+  market_cap: number | null;
+  cap_bucket: string | null;
+  trailing_pe: number | null;
+  dividend_yield_pct: number | null;
+  dividend_label: string | null;
+  valuation_label: string;
+  why_it_fits: string;
+  trend_volatility_summary: string;
+  allocation_rationale: string;
+}
+
+export interface ModelPortfolioResponse {
+  holdings: ModelPortfolioHolding[];
+  expected_return: number | null;
+  expected_volatility: number | null;
+  universe_notes: string[];
+  unsupported_preferences: string[];
+  disclaimer: string;
+  generated_at: string;
+}
+
+export interface SectorListResponse {
+  sectors: string[];
+}
+
+// --- Onboarding & Guidance Assistant ---
+
+export interface ModuleGuide {
+  key: string;
+  title: string;
+  what_it_does: string;
+  why_it_matters: string;
+  how_to_interpret: string;
+  high_low_implications: string;
+  limitations: string;
+}
+
+export interface ModuleGuidesResponse {
+  modules: ModuleGuide[];
+  disclaimer: string;
+}
+
+export interface AskQuestionResponse {
+  question: string;
+  answer: string;
+  disclaimer: string;
+}
+
 export interface PriceHistoryPoint {
   price_date: string;
   close_price: number;

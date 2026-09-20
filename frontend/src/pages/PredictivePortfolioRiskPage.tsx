@@ -5,6 +5,7 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { StatTile } from "../components/ui/StatTile";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
 import { CorrelationMatrix } from "../components/analytics/CorrelationMatrix";
+import { VolatilitySummary } from "../components/predictive/VolatilitySummary";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { usePortfolioRiskForecast } from "../hooks/usePredictive";
 import { useAccounts } from "../hooks/usePortfolio";
@@ -152,6 +153,7 @@ export function PredictivePortfolioRiskPage() {
 
       <Card title="Forward Volatility per Asset">
         <GroupAttributionChart data={data?.forward_volatility ?? {}} />
+        {data && <VolatilitySummary annualizedVolatility={data.forward_portfolio_volatility} />}
       </Card>
 
       <Card title="Expected Correlation Structure">

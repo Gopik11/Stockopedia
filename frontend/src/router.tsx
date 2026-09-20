@@ -30,6 +30,8 @@ import { SignalIntelligencePage } from "./pages/SignalIntelligencePage";
 import { WeeklyReportPage } from "./pages/WeeklyReportPage";
 import { PortfolioOptimizationPage } from "./pages/PortfolioOptimizationPage";
 import { DataValidationPage } from "./pages/DataValidationPage";
+import { ModelPortfolioBuilderPage } from "./pages/ModelPortfolioBuilderPage";
+import { GuidancePage } from "./pages/GuidancePage";
 
 export const router = createBrowserRouter([
   {
@@ -76,6 +78,8 @@ export const router = createBrowserRouter([
       { path: "weekly-report", element: <WeeklyReportPage /> },
       { path: "portfolio-optimization", element: <PortfolioOptimizationPage /> },
       { path: "data-validation", element: <DataValidationPage /> },
+      { path: "model-portfolio", element: <ModelPortfolioBuilderPage /> },
+      { path: "guide", element: <GuidancePage /> },
     ],
   },
 ]);

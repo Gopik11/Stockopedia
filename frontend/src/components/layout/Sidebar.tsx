@@ -2,6 +2,7 @@ import { NavLink } from "react-router-dom";
 
 const links = [
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/guide", label: "Onboarding & Guidance" },
   { to: "/holdings", label: "Holdings" },
   { to: "/analytics", label: "Analytics" },
   { to: "/scenarios", label: "Scenario Simulator" },
@@ -27,6 +28,7 @@ const links = [
   { to: "/weekly-report", label: "Weekly Report" },
   { to: "/portfolio-optimization", label: "Portfolio Optimization" },
   { to: "/data-validation", label: "Data Validation" },
+  { to: "/model-portfolio", label: "Model Portfolio Builder" },
 ];
 
 export function Sidebar() {

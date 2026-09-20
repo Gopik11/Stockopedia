@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.ai import service
-from app.ai.schemas import DailyBriefingRequest, DailyBriefingResponse, SummaryResponse
+from app.ai.company_synopsis import generate_company_synopsis
+from app.ai.schemas import CompanySynopsisResponse, DailyBriefingRequest, DailyBriefingResponse, SummaryResponse
 from app.auth.dependencies import get_current_user
 from app.db.models.user import User
 from app.db.session import get_db
@@ -41,6 +42,14 @@ def daily_briefing(
 ) -> DailyBriefingResponse:
     result = service.generate_daily_briefing(payload)
     return DailyBriefingResponse(**result)
+
+
+@router.get("/company_synopsis/{symbol}", response_model=CompanySynopsisResponse)
+def company_synopsis(
+    symbol: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+) -> CompanySynopsisResponse:
+    result = generate_company_synopsis(db, symbol)
+    return CompanySynopsisResponse(**result)
 
 
 @router.get("/live_monitor", response_model=LiveMonitorResponse)

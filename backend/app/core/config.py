@@ -34,6 +34,13 @@ class Settings(BaseSettings):
 
     BROKER_ENCRYPTION_KEY: str = DEV_BROKER_ENCRYPTION_KEY
 
+    # Empty by default: the company synopsis feature (app.ai.company_synopsis) refuses to
+    # fabricate content and returns a clear 502 when this isn't set, rather than a canned
+    # placeholder. Set a real key to enable it.
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-haiku-4-5-20251001"
+    COMPANY_SYNOPSIS_CACHE_TTL_SECONDS: int = 86400
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]

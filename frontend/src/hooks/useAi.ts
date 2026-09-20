@@ -1,6 +1,12 @@
 import { useCallback, useState } from "react";
 import { aiApi, type DailyBriefingInput, type PredictiveInsightsInput } from "../api/ai";
-import type { DailyBriefingResponse, PredictiveInsightsResponse, SummaryResponse } from "../api/types";
+import type {
+  CompanySynopsisResponse,
+  DailyBriefingResponse,
+  PredictiveInsightsResponse,
+  SummaryResponse,
+} from "../api/types";
+import { useAsync } from "./useAsync";
 
 export function useAiSummary() {
   const [data, setData] = useState<SummaryResponse | null>(null);
@@ -46,6 +52,15 @@ export function useDailyBriefing() {
   }, []);
 
   return { data, loading, error, generate };
+}
+
+export function useCompanySynopsis(symbol: string | undefined) {
+  const { data, loading, error, refetch } = useAsync<CompanySynopsisResponse | null>(() => {
+    if (!symbol) return Promise.resolve(null);
+    return aiApi.getCompanySynopsis(symbol);
+  }, [symbol]);
+
+  return { data, loading, error, refetch };
 }
 
 export function usePredictiveInsights() {

@@ -2,6 +2,7 @@ import { apiRequest } from "./client";
 import type {
   AllocationAnalystResponse,
   AlphaAnalystResponse,
+  CompanySynopsisResponse,
   DailyBriefingResponse,
   DailyIntelligenceSummaryResponse,
   LiveMonitorResponse,
@@ -72,4 +73,7 @@ export const aiApi = {
 
   getAllocationAnalyst: (portfolioId: number) =>
     apiRequest<AllocationAnalystResponse>("/ai/allocation_analyst", { query: { portfolio_id: portfolioId } }),
+
+  getCompanySynopsis: (symbol: string) =>
+    apiRequest<CompanySynopsisResponse>(`/ai/company_synopsis/${symbol}`),
 };

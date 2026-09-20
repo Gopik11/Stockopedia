@@ -58,18 +58,11 @@ from app.db.models.user import User  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.live_data.fetch_market_data import fetch_all  # noqa: E402
 from app.live_data.ingest_helpers import build_ingest_csv  # noqa: E402
+from app.live_data.sector_classification import SECTOR_TICKERS, backfill_sector_classification  # noqa: E402
 from app.market_data import price_history_service  # noqa: E402
 from app.portfolio import crud  # noqa: E402
 from app.portfolio.schemas import AccountCreate  # noqa: E402
 from app.portfolio.service import record_trade  # noqa: E402
-
-SECTOR_TICKERS: dict[str, list[str]] = {
-    "Technology": ["AAPL", "MSFT", "GOOGL", "NVDA", "META", "ORCL", "ADBE", "CRM", "AMD", "CSCO"],
-    "Financials": ["JPM", "BAC", "WFC", "GS", "MS", "V", "MA", "AXP", "BLK", "C"],
-    "Industrials/Manufacturing": ["CAT", "BA", "GE", "HON", "MMM", "DE", "LMT", "RTX", "UPS", "EMR"],
-    "Consumer Staples/FMCG": ["PG", "KO", "PEP", "WMT", "COST", "CL", "KMB", "MDLZ", "MO", "EL"],
-    "Smaller-Cap": ["ETSY", "CHWY", "YETI", "FIVE", "WING", "CAKE", "OXM", "SFIX", "PLUG", "FUBO"],
-}
 
 ALL_SYMBOLS = [symbol for symbols in SECTOR_TICKERS.values() for symbol in symbols]
 
@@ -117,6 +110,10 @@ def run(email: str, password: str, account_name: str, per_position_dollars: floa
         account = _get_or_create_account(db, user, account_name)
 
         _ingest_price_history(db, range_)
+
+        backfilled = backfill_sector_classification(db)
+        if backfilled:
+            print(f"\nClassified sector for {sum(backfilled.values())} instrument(s).")
 
         print(f"\nBuying ~${per_position_dollars:,.0f} of each of {len(ALL_SYMBOLS)} symbols into '{account.name}'...")
         bought = 0

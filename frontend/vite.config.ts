@@ -17,6 +17,8 @@ export default defineConfig({
       "/health": "http://localhost:8000",
       "/portfolio": "http://localhost:8000",
       "/market_data": "http://localhost:8000",
+      "/model_portfolio": "http://localhost:8000",
+      "/onboarding": "http://localhost:8000",
       "/docs": "http://localhost:8000",
       "/openapi.json": "http://localhost:8000",
     },

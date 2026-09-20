@@ -19,6 +19,8 @@ from app.intelligence.scheduler import run_daily_pipeline_forever
 from app.backtesting.router import router as backtesting_router
 from app.live_data.router import router as live_data_router
 from app.market_data.router import router as market_data_router
+from app.model_portfolio.router import router as model_portfolio_router
+from app.onboarding.router import router as onboarding_router
 from app.optimization.router import router as optimization_router
 from app.performance.router import router as performance_router
 from app.performance.router import ws_router as performance_ws_router
@@ -83,6 +85,8 @@ app.include_router(reports_ws_router)
 app.include_router(optimization_router)
 app.include_router(live_data_router)
 app.include_router(backtesting_router)
+app.include_router(model_portfolio_router)
+app.include_router(onboarding_router)
 
 
 @app.get("/health", tags=["health"])

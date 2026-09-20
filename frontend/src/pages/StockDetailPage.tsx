@@ -13,6 +13,7 @@ import { MLSignalGauge } from "../components/predictive/MLSignalGauge";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
 import { TradeForm, type TradeFormValues } from "../components/portfolio/TradeForm";
 import { usePriceHistory } from "../hooks/useMarketData";
+import { useCompanySynopsis } from "../hooks/useAi";
 import { usePositionsSummary, useCreateTrade } from "../hooks/usePortfolio";
 import { useVolatility, useDrawdown } from "../hooks/useAnalytics";
 import { useVolatilityForecast, useRegimeDetection, useMLSignals } from "../hooks/usePredictive";
@@ -53,6 +54,8 @@ export function StockDetailPage() {
 
   const { priceHistory, loading: priceLoading, error: priceError } = usePriceHistory(symbol);
   const prices = useMemo(() => priceHistory.points.map((p) => p.close_price), [priceHistory]);
+
+  const { data: companySynopsis, loading: synopsisLoading, error: synopsisError } = useCompanySynopsis(symbol);
 
   const { summary } = usePositionsSummary(accountId ?? undefined);
   const position = summary.positions.find((p) => p.symbol === symbol) ?? null;
@@ -155,6 +158,18 @@ export function StockDetailPage() {
       </div>
 
       {priceError && <ErrorBanner message={priceError.message} />}
+
+      <Card title="Company Overview">
+        {synopsisLoading ? (
+          <Spinner />
+        ) : synopsisError ? (
+          <ErrorBanner message={synopsisError.message} />
+        ) : companySynopsis ? (
+          <p className="text-sm leading-relaxed text-slate-700">{companySynopsis.synopsis}</p>
+        ) : (
+          <p className="text-sm text-slate-400">No company overview available for {symbol}.</p>
+        )}
+      </Card>
 
       {position && (
         <Card title="Your Position">
