@@ -45,6 +45,48 @@ describe("apiRequest", () => {
     expect((error as ApiError).message).toBe("Account 1 not found");
   });
 
+  it("extracts a readable message from a FastAPI validation-error array, not [object Object]", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          detail: [
+            {
+              type: "value_error",
+              loc: ["body", "password"],
+              msg: "Value error, Password must contain at least one digit",
+            },
+          ],
+        }),
+        { status: 422 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const error = await apiRequest("/auth/register").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).message).toBe("Password must contain at least one digit");
+  });
+
+  it("joins multiple validation errors and falls back to statusText for an unrecognized detail shape", async () => {
+    const multiError = vi.fn().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          detail: [{ msg: "Value error, Too short" }, { msg: "Value error, Missing a digit" }],
+        }),
+        { status: 422 },
+      ),
+    );
+    vi.stubGlobal("fetch", multiError);
+    const error1 = await apiRequest("/auth/register").catch((e) => e);
+    expect((error1 as ApiError).message).toBe("Too short Missing a digit");
+
+    vi.unstubAllGlobals();
+    const emptyDetail = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ detail: [] }), { status: 422, statusText: "Unprocessable Entity" }));
+    vi.stubGlobal("fetch", emptyDetail);
+    const error2 = await apiRequest("/auth/register").catch((e) => e);
+    expect((error2 as ApiError).message).toBe("Unprocessable Entity");
+  });
+
   it("refreshes the access token and retries once on a 401", async () => {
     localStorage.setItem(
       "stocknova.auth",

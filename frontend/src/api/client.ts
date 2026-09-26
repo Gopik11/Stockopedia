@@ -112,12 +112,28 @@ async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+// FastAPI's own request-validation errors (422s Pydantic raises before a route's
+// body even runs) shape `detail` as an array of {msg, loc, ...}, not the plain
+// string every app-level `AppError` (see the backend's exceptions.py) returns —
+// rendering that array directly produces the unreadable "[object Object]".
+function extractErrorMessage(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((entry) => (entry && typeof entry === "object" && "msg" in entry ? String(entry.msg) : null))
+      .filter((msg): msg is string => msg !== null)
+      .map((msg) => msg.replace(/^Value error, /, ""));
+    if (messages.length > 0) return messages.join(" ");
+  }
+  return fallback;
+}
+
 async function toResult<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let message = response.statusText;
     try {
       const payload = await response.json();
-      message = payload.detail ?? message;
+      message = extractErrorMessage(payload.detail, message);
     } catch {
       // Response body was not JSON; fall back to statusText.
     }
