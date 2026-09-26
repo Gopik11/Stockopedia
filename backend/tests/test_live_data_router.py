@@ -1,5 +1,7 @@
 from datetime import date
 
+from app.live_data.tickers import TICKER_UNIVERSE
+
 SAMPLE_ROWS = [
     {"symbol": "AAPL", "date": date(2026, 9, 11), "open": 149.0, "high": 151.0, "low": 148.0, "close": 150.0, "volume": 1000},
     {"symbol": "AAPL", "date": date(2026, 9, 14), "open": 150.5, "high": 152.0, "low": 149.5, "close": 151.5, "volume": 1200},
@@ -11,7 +13,7 @@ def test_status_with_no_ingested_data_returns_empty_but_valid_report(client):
 
     assert response.status_code == 200
     body = response.json()
-    assert len(body["tickers"]) == 7  # the full default TICKER_UNIVERSE
+    assert len(body["tickers"]) == len(TICKER_UNIVERSE)  # the full default TICKER_UNIVERSE, whatever it currently is
     aapl = next(t for t in body["tickers"] if t["symbol"] == "AAPL")
     assert aapl["row_count"] == 0
     assert aapl["is_valid"] is True
@@ -54,7 +56,7 @@ def test_run_ingestion_with_no_symbols_defaults_to_the_full_universe(client, mon
     response = client.post("/live_data/run_ingestion", json={})
 
     assert response.status_code == 200
-    assert len(fetched_symbols) == 7
+    assert len(fetched_symbols) == len(TICKER_UNIVERSE)
 
 
 def test_run_ingestion_continues_past_a_fetch_failure(client, monkeypatch):

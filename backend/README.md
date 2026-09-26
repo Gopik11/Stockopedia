@@ -707,6 +707,8 @@ python -m app.live_data.cli validate_all
 
 Edit `TICKER_UNIVERSE` in `app/live_data/tickers.py` — nothing else needs to change, since every function in this package takes `symbols` as a parameter rather than hardcoding the list internally. If the new symbol trades every calendar day (another crypto pair, say), it's picked up automatically by the existing `-USD` suffix check in `is_continuously_traded`; for a differently-named continuously-traded symbol, add it to `CONTINUOUSLY_TRADED_SUFFIXES` or extend the check.
 
+**Now deliberately spans four of the five real sectors `sector_classification.py` knows how to classify** (two well-known symbols each — Financials, Industrials/Manufacturing, Consumer Staples/FMCG, Smaller-Cap — alongside the original tech/index/crypto set), not just Technology. Found live on a real deployment: a fresh account only had the original 7-symbol universe ingested (3 of which classify as Technology), so anything needing 2+ sectors — Model Portfolio Builder's sector screening in particular — had nothing to work with beyond a single sector. An ordinary "Run Ingestion" click now produces a genuinely multi-sector universe without needing the separate 50-stock `seed_portfolio.py` script. `TSLA` stays deliberately unclassified — this taxonomy has no real "automotive" sector, and force-fitting it into an existing one would be a fabricated classification, not a discovered one.
+
 ### Seeding a diverse 50-stock test portfolio
 
 For testing anything that benefits from real cross-sector diversity (the six predictive pages' "My Holdings" mode, Portfolio Optimization's sector caps, Factor Forecast's PCA) rather than the 2-7 symbols most fixtures use:
