@@ -1,11 +1,17 @@
 name: Deploy to VPS
 
-# Runs after CI passes on main, and SSHes into the VPS to pull the latest
-# code and rebuild. Assumes the one-time manual setup already happened on the
-# server: ~/stocknova is a clone of this repo with a real .env in place
-# (never touched by git pull, since .env is gitignored) — see the backend
-# README's deployment section for that setup. This workflow's job is only
-# to keep an already-configured server in sync with `main`.
+# Runs after CI passes on main, directly ON the VPS via a self-hosted runner
+# (registered there under the "stocknova-vps" label) rather than SSHing in
+# from a GitHub-hosted runner. That was the original design, but Hostinger's
+# network blocks inbound SSH from other cloud/datacenter IP ranges — GitHub's
+# own hosted runners included, confirmed by a real failed deploy attempt
+# (`dial tcp ...:22: i/o timeout`), not just this dev sandbox. A self-hosted
+# runner sidesteps that entirely: it's the VPS polling GitHub over outbound
+# HTTPS, no inbound connection to the VPS required at all.
+#
+# Assumes the one-time manual setup already happened on the server: a real
+# .env in ~/stocknova (untouched by git pull, since .env is gitignored) — see
+# the backend README's deployment section for that setup.
 
 on:
   workflow_run:
@@ -17,16 +23,11 @@ on:
 jobs:
   deploy:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, stocknova-vps]
     steps:
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            cd ~/stocknova
-            git pull origin main
-            docker compose -p stocknova up -d --build
-            docker image prune -f
+      - name: Pull and redeploy
+        run: |
+          cd ~/stocknova
+          git pull origin main
+          docker compose -p stocknova up -d --build
+          docker image prune -f
