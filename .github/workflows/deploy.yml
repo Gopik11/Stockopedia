@@ -1,0 +1,32 @@
+name: Deploy to VPS
+
+# Runs after CI passes on main, and SSHes into the VPS to pull the latest
+# code and rebuild. Assumes the one-time manual setup already happened on the
+# server: ~/stocknova is a clone of this repo with a real .env in place
+# (never touched by git pull, since .env is gitignored) — see the backend
+# README's deployment section for that setup. This workflow's job is only
+# to keep an already-configured server in sync with `main`.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cd ~/stocknova
+            git pull origin main
+            docker compose -p stocknova up -d --build
+            docker image prune -f
