@@ -12,10 +12,13 @@ function mockAuth(register: ReturnType<typeof vi.fn>) {
     accessToken: null,
     refreshToken: null,
     currentUser: null,
+    org: null,
+    entitlements: null,
     login: vi.fn(),
     register,
     logout: vi.fn(),
     refreshAccessToken: vi.fn(),
+    switchOrg: vi.fn(),
     isAuthenticated: () => false,
   });
 }

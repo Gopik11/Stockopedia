@@ -1,0 +1,193 @@
+import { useEffect, useState } from "react";
+import { ApiError } from "../api/client";
+import { platformApi, type AuditLogEntry, type OrgDetail, type OrgSummary, type PlanRead } from "../api/platform";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
+import { Spinner } from "../components/ui/Spinner";
+
+function useErrorMessage() {
+  const [error, setError] = useState<string | null>(null);
+  const run = async (fn: () => Promise<void>) => {
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong");
+    }
+  };
+  return { error, run };
+}
+
+export function PlatformPage() {
+  const [orgs, setOrgs] = useState<OrgSummary[]>([]);
+  const [plans, setPlans] = useState<PlanRead[]>([]);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<OrgDetail | null>(null);
+  const [audit, setAudit] = useState<AuditLogEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { error, run } = useErrorMessage();
+
+  const [form, setForm] = useState<{ plan_code: string; status: string; seats: string }>({
+    plan_code: "",
+    status: "",
+    seats: "",
+  });
+
+  useEffect(() => {
+    run(async () => {
+      const [orgList, planList] = await Promise.all([platformApi.listOrgs(), platformApi.listPlans()]);
+      setOrgs(orgList);
+      setPlans(planList);
+      setLoading(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function search() {
+    await run(async () => {
+      setOrgs(await platformApi.listOrgs(query.trim() || undefined));
+    });
+  }
+
+  async function selectOrg(orgId: string) {
+    await run(async () => {
+      const detail = await platformApi.getOrg(orgId);
+      setSelected(detail);
+      setForm({ plan_code: detail.plan_code ?? "", status: detail.subscription_status ?? "", seats: "" });
+      setAudit(await platformApi.listAudit(orgId));
+    });
+  }
+
+  async function saveSubscription() {
+    if (!selected) return;
+    await run(async () => {
+      const payload: Record<string, unknown> = {};
+      if (form.plan_code) payload.plan_code = form.plan_code;
+      if (form.status) payload.status = form.status;
+      if (form.seats) payload.seats = Number(form.seats);
+      const updated = await platformApi.patchSubscription(selected.id, payload);
+      setSelected(updated);
+      setOrgs((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setAudit(await platformApi.listAudit(updated.id));
+    });
+  }
+
+  if (loading) return <Spinner />;
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold text-slate-900">Platform Admin</h1>
+      {error && <ErrorBanner message={error} />}
+
+      <Card title="Organizations">
+        <div className="mb-3 flex gap-2">
+          <input
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            placeholder="Search by name or slug"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && search()}
+          />
+          <Button variant="secondary" onClick={search}>
+            Search
+          </Button>
+        </div>
+        <div className="max-h-80 overflow-y-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase text-slate-400">
+              <tr>
+                <th className="py-1">Name</th>
+                <th className="py-1">Plan</th>
+                <th className="py-1">Status</th>
+                <th className="py-1" />
+              </tr>
+            </thead>
+            <tbody>
+              {orgs.map((org) => (
+                <tr key={org.id} className="border-t border-slate-100">
+                  <td className="py-2">
+                    {org.name}
+                    <div className="text-xs text-slate-400">{org.slug}</div>
+                  </td>
+                  <td className="py-2">{org.plan_code ?? "—"}</td>
+                  <td className="py-2">{org.subscription_status ?? "—"}</td>
+                  <td className="py-2 text-right">
+                    <Button variant="secondary" onClick={() => selectOrg(org.id)}>
+                      Manage
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {selected && (
+        <Card title={`Manage: ${selected.name}`}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <label className="text-sm text-slate-600">
+              Plan
+              <select
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                value={form.plan_code}
+                onChange={(e) => setForm((f) => ({ ...f, plan_code: e.target.value }))}
+              >
+                <option value="">(unchanged)</option>
+                {plans.map((plan) => (
+                  <option key={plan.code} value={plan.code}>
+                    {plan.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm text-slate-600">
+              Status
+              <select
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                value={form.status}
+                onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+              >
+                <option value="">(unchanged)</option>
+                {["trialing", "active", "past_due", "canceled", "paused"].map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm text-slate-600">
+              Seats
+              <input
+                type="number"
+                min={1}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="(unchanged)"
+                value={form.seats}
+                onChange={(e) => setForm((f) => ({ ...f, seats: e.target.value }))}
+              />
+            </label>
+          </div>
+          <div className="mt-4 flex items-center justify-between">
+            <p className="text-xs text-slate-400">Entitlements version {selected.entitlements_ver}</p>
+            <Button onClick={saveSubscription}>Save subscription</Button>
+          </div>
+
+          <div className="mt-6">
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">Audit log</h3>
+            <div className="max-h-56 space-y-2 overflow-y-auto">
+              {audit.length === 0 && <p className="text-sm text-slate-400">No entries yet.</p>}
+              {audit.map((entry) => (
+                <div key={entry.id} className="rounded-lg border border-slate-100 px-3 py-2 text-xs text-slate-600">
+                  <span className="font-semibold text-slate-900">{entry.action}</span> · {entry.target ?? "—"} ·{" "}
+                  {new Date(entry.created_at).toLocaleString()}
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

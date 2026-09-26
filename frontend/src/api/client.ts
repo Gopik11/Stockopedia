@@ -3,10 +3,14 @@ const AUTH_STORAGE_KEY = "stocknova.auth";
 
 export class ApiError extends Error {
   status: number;
+  /** The parsed JSON body of a non-ok response, when there was one — e.g. a 402
+   * login rejection's `entitlements` payload, or a 409 `entitlements_stale` code. */
+  payload: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, payload?: unknown) {
     super(message);
     this.status = status;
+    this.payload = payload;
     this.name = "ApiError";
   }
 }
@@ -14,21 +18,52 @@ export class ApiError extends Error {
 export interface StoredAuthUser {
   id: string;
   email: string;
+  is_platform_admin?: boolean;
+  platform_role?: string | null;
+}
+
+export interface StoredAuthOrg {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface StoredAuthEntitlements {
+  edition: string;
+  access: boolean;
+  grace: boolean;
+  features: Record<string, boolean>;
+  plan_code: string | null;
+  status: string | null;
+  role: string | null;
+  seats_used: number;
+  seat_limit: number | null;
+  entitlements_ver: number;
 }
 
 export interface StoredAuth {
   access_token: string | null;
   refresh_token: string | null;
   user: StoredAuthUser | null;
+  org: StoredAuthOrg | null;
+  entitlements: StoredAuthEntitlements | null;
 }
 
-const EMPTY_AUTH: StoredAuth = { access_token: null, refresh_token: null, user: null };
+const EMPTY_AUTH: StoredAuth = {
+  access_token: null,
+  refresh_token: null,
+  user: null,
+  org: null,
+  entitlements: null,
+};
 
 export function readStoredAuth(): StoredAuth {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return EMPTY_AUTH;
-    return JSON.parse(raw) as StoredAuth;
+    // Spread over EMPTY_AUTH so a session stored before `org`/`entitlements`
+    // existed still parses into well-formed nulls rather than `undefined`.
+    return { ...EMPTY_AUTH, ...(JSON.parse(raw) as Partial<StoredAuth>) };
   } catch {
     return EMPTY_AUTH;
   }
@@ -43,7 +78,7 @@ export function clearStoredAuth(): void {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Record<string, string | number | undefined>;
   signal?: AbortSignal;
@@ -131,13 +166,14 @@ function extractErrorMessage(detail: unknown, fallback: string): string {
 async function toResult<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let message = response.statusText;
+    let payload: unknown;
     try {
-      const payload = await response.json();
-      message = extractErrorMessage(payload.detail, message);
+      payload = await response.json();
+      message = extractErrorMessage((payload as { detail?: unknown }).detail, message);
     } catch {
       // Response body was not JSON; fall back to statusText.
     }
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, payload);
   }
 
   if (response.status === 204) {

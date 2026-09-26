@@ -1,0 +1,59 @@
+import type { EntitlementsRead } from "./auth";
+import { apiRequest } from "./client";
+
+export interface OrgSummary {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  plan_code: string | null;
+  subscription_status: string | null;
+  created_at: string;
+}
+
+export interface OrgDetail extends OrgSummary {
+  edition_override: string | null;
+  seat_limit_override: number | null;
+  entitlements_ver: number;
+  entitlements: EntitlementsRead;
+}
+
+export interface PlanRead {
+  code: string;
+  name: string;
+  edition: string;
+  price_cents: number;
+  currency: string;
+  interval: string;
+  trial_days: number;
+  seat_limit: number | null;
+  features: Record<string, boolean>;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor_user_id: string | null;
+  org_id: string | null;
+  action: string;
+  target: string | null;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PatchSubscriptionInput {
+  plan_code?: string;
+  status?: string;
+  seats?: number;
+  cancel_at_period_end?: boolean;
+  edition_override?: string;
+  seat_limit_override?: number;
+}
+
+export const platformApi = {
+  listOrgs: (q?: string) => apiRequest<OrgSummary[]>("/platform/orgs", { query: { q } }),
+  getOrg: (orgId: string) => apiRequest<OrgDetail>(`/platform/orgs/${orgId}`),
+  patchSubscription: (orgId: string, payload: PatchSubscriptionInput) =>
+    apiRequest<OrgDetail>(`/platform/orgs/${orgId}/subscription`, { method: "PATCH", body: payload }),
+  listPlans: () => apiRequest<PlanRead[]>("/platform/plans"),
+  listAudit: (orgId?: string) => apiRequest<AuditLogEntry[]>("/platform/audit", { query: { org_id: orgId } }),
+};

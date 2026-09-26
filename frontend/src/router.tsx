@@ -1,8 +1,12 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
+import { PlatformLayout } from "./components/layout/PlatformLayout";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
+import { PlatformProtectedRoute } from "./auth/PlatformProtectedRoute";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { PlatformPage } from "./pages/PlatformPage";
+import { UpgradePage } from "./pages/UpgradePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HoldingsPage } from "./pages/HoldingsPage";
 import { StockDetailPage } from "./pages/StockDetailPage";
@@ -44,6 +48,15 @@ export const router = createBrowserRouter([
     element: <RegisterPage />,
   },
   {
+    path: "/platform",
+    element: (
+      <PlatformProtectedRoute>
+        <PlatformLayout />
+      </PlatformProtectedRoute>
+    ),
+    children: [{ index: true, element: <PlatformPage /> }],
+  },
+  {
     path: "/",
     element: (
       <ProtectedRoute>
@@ -52,6 +65,7 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
+      { path: "upgrade", element: <UpgradePage /> },
       { path: "dashboard", element: <DashboardPage /> },
       { path: "holdings", element: <HoldingsPage /> },
       { path: "stock/:symbol", element: <StockDetailPage /> },

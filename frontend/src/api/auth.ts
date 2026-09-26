@@ -3,11 +3,14 @@ import { apiRequest } from "./client";
 export interface RegisterInput {
   email: string;
   password: string;
+  org_name?: string;
+  plan_code?: "mini" | "enterprise";
 }
 
 export interface LoginInput {
   email: string;
   password: string;
+  org_id?: string;
 }
 
 export interface UserRead {
@@ -16,10 +19,31 @@ export interface UserRead {
   created_at: string;
 }
 
+export interface OrgRead {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface EntitlementsRead {
+  edition: string;
+  access: boolean;
+  grace: boolean;
+  features: Record<string, boolean>;
+  plan_code: string | null;
+  status: string | null;
+  role: string | null;
+  seats_used: number;
+  seat_limit: number | null;
+  entitlements_ver: number;
+}
+
 export interface TokenResponse {
   access_token: string;
   refresh_token: string;
   token_type: string;
+  org: OrgRead | null;
+  entitlements: EntitlementsRead | null;
 }
 
 export interface RegisterResponse {
@@ -27,11 +51,22 @@ export interface RegisterResponse {
   access_token: string;
   refresh_token: string;
   token_type: string;
+  org: OrgRead | null;
+  entitlements: EntitlementsRead | null;
 }
 
 export interface AccessTokenResponse {
   access_token: string;
   token_type: string;
+  org: OrgRead | null;
+  entitlements: EntitlementsRead | null;
+}
+
+export interface MeResponse extends UserRead {
+  org: OrgRead | null;
+  entitlements: EntitlementsRead | null;
+  is_platform_admin: boolean;
+  platform_role: string | null;
 }
 
 export const authApi = {
@@ -48,5 +83,7 @@ export const authApi = {
       skipAuthRefresh: true,
     }),
 
-  me: () => apiRequest<UserRead>("/auth/me"),
+  switchOrg: (orgId: string) => apiRequest<TokenResponse>("/auth/switch-org", { method: "POST", body: { org_id: orgId } }),
+
+  me: () => apiRequest<MeResponse>("/auth/me"),
 };

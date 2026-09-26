@@ -1,0 +1,116 @@
+import uuid
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import entitlements as entitlements_module
+from app.auth.dependencies import get_platform_admin
+from app.auth.schemas import EntitlementsRead
+from app.billing.schemas import PlanRead
+from app.db.models.plan import Plan
+from app.db.models.user import User
+from app.db.session import get_db
+from app.entitlements import Entitlements
+from app.platform import service
+from app.platform.schemas import (
+    AuditLogEntry,
+    OrgDetail,
+    OrgSummary,
+    PatchSubscriptionRequest,
+    ProvisionOrgRequest,
+    UserSummary,
+)
+
+router = APIRouter(prefix="/platform", tags=["platform"], dependencies=[Depends(get_platform_admin)])
+
+
+def _entitlements_read(ent: Entitlements) -> EntitlementsRead:
+    return EntitlementsRead(
+        edition=ent.edition,
+        access=ent.access,
+        grace=ent.grace,
+        features=ent.features,
+        plan_code=ent.plan_code,
+        status=ent.status,
+        role=ent.role,
+        seats_used=ent.seats_used,
+        seat_limit=ent.seat_limit,
+        entitlements_ver=ent.entitlements_ver,
+    )
+
+
+def _org_summary(db: Session, org) -> OrgSummary:
+    subscription = entitlements_module.get_open_subscription(db, org.id)
+    return OrgSummary(
+        id=org.id,
+        name=org.name,
+        slug=org.slug,
+        status=org.status,
+        plan_code=subscription.plan_code if subscription else None,
+        subscription_status=subscription.status if subscription else None,
+        created_at=org.created_at,
+    )
+
+
+@router.get("/plans", response_model=list[PlanRead])
+def list_all_plans(db: Session = Depends(get_db)) -> list[PlanRead]:
+    plans = db.scalars(select(Plan).order_by(Plan.price_cents)).all()
+    return [PlanRead.model_validate(plan) for plan in plans]
+
+
+@router.get("/orgs", response_model=list[OrgSummary])
+def list_orgs(q: str | None = Query(default=None), db: Session = Depends(get_db)) -> list[OrgSummary]:
+    orgs = service.search_orgs(db, q)
+    return [_org_summary(db, org) for org in orgs]
+
+
+@router.get("/orgs/{org_id}", response_model=OrgDetail)
+def get_org(org_id: uuid.UUID, db: Session = Depends(get_db)) -> OrgDetail:
+    org = service.get_org_or_404(db, org_id)
+    ent = entitlements_module.resolve(db, org)
+    summary = _org_summary(db, org)
+    return OrgDetail(
+        **summary.model_dump(),
+        edition_override=org.edition_override,
+        seat_limit_override=org.seat_limit_override,
+        entitlements_ver=org.entitlements_ver,
+        entitlements=_entitlements_read(ent),
+    )
+
+
+@router.post("/orgs", response_model=OrgDetail, status_code=201)
+def provision_org(
+    payload: ProvisionOrgRequest, actor: User = Depends(get_platform_admin), db: Session = Depends(get_db)
+) -> OrgDetail:
+    org = service.provision_org(db, actor, payload)
+    return get_org(org.id, db)
+
+
+@router.patch("/orgs/{org_id}/subscription", response_model=OrgDetail)
+def patch_subscription(
+    org_id: uuid.UUID,
+    payload: PatchSubscriptionRequest,
+    actor: User = Depends(get_platform_admin),
+    db: Session = Depends(get_db),
+) -> OrgDetail:
+    org = service.patch_subscription(db, actor, org_id, payload)
+    return get_org(org.id, db)
+
+
+@router.get("/users", response_model=list[UserSummary])
+def list_users(q: str | None = Query(default=None), db: Session = Depends(get_db)) -> list[UserSummary]:
+    users = service.search_users(db, q)
+    return [UserSummary.model_validate(user) for user in users]
+
+
+@router.post("/users/{user_id}/disable", response_model=UserSummary)
+def disable_user(user_id: uuid.UUID, actor: User = Depends(get_platform_admin), db: Session = Depends(get_db)) -> UserSummary:
+    user = service.disable_user(db, actor, user_id)
+    return UserSummary.model_validate(user)
+
+
+@router.get("/audit", response_model=list[AuditLogEntry])
+def get_audit_log(org_id: uuid.UUID | None = Query(default=None), db: Session = Depends(get_db)) -> list[AuditLogEntry]:
+    entries = service.list_audit_log(db, org_id)
+    return [AuditLogEntry.model_validate(entry, from_attributes=True) for entry in entries]

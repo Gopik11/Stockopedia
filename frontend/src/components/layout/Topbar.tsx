@@ -1,13 +1,34 @@
 import { useAuth } from "../../auth/useAuth";
 import { Button } from "../ui/Button";
 
+function EditionChip({ entitlements }: { entitlements: ReturnType<typeof useAuth>["entitlements"] }) {
+  if (!entitlements) return null;
+
+  const label = entitlements.edition === "enterprise" ? "Enterprise" : "Mini";
+  let tone = "bg-slate-100 text-slate-600";
+  let suffix = "";
+
+  if (entitlements.status === "trialing") {
+    tone = "bg-blue-50 text-blue-700";
+    suffix = " · Trial";
+  } else if (entitlements.grace || entitlements.status === "past_due") {
+    tone = "bg-amber-50 text-amber-700";
+    suffix = " · Past due";
+  } else if (entitlements.edition === "enterprise") {
+    tone = "bg-brand-50 text-brand-700";
+  }
+
+  return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{label}{suffix}</span>;
+}
+
 export function Topbar() {
-  const { currentUser, logout } = useAuth();
+  const { currentUser, entitlements, logout } = useAuth();
 
   return (
     <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
       <div />
       <div className="flex items-center gap-4">
+        <EditionChip entitlements={entitlements} />
         <span className="text-sm text-slate-600">{currentUser?.email}</span>
         <Button variant="secondary" onClick={logout}>
           Sign out

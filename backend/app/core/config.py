@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     ALERT_NOTIFICATION_INTERVAL_SECONDS: int = 86400
 
+    # Empty by default: no superadmin is bootstrapped until both are set (or at
+    # least the email — a password is generated and printed once if omitted).
+    # See app.auth.bootstrap.
+    STOCKNOVA_SUPERADMIN_EMAIL: str = ""
+    STOCKNOVA_SUPERADMIN_PASSWORD: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]

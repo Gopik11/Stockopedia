@@ -43,8 +43,22 @@ describe("AuthProvider", () => {
   });
 
   it("login stores tokens and fetches the current user", async () => {
-    vi.mocked(authApi.login).mockResolvedValue({ access_token: "at1", refresh_token: "rt1", token_type: "bearer" });
-    vi.mocked(authApi.me).mockResolvedValue({ id: "user-1", email: "a@b.com", created_at: "2026-01-01T00:00:00Z" });
+    vi.mocked(authApi.login).mockResolvedValue({
+      access_token: "at1",
+      refresh_token: "rt1",
+      token_type: "bearer",
+      org: null,
+      entitlements: null,
+    });
+    vi.mocked(authApi.me).mockResolvedValue({
+      id: "user-1",
+      email: "a@b.com",
+      created_at: "2026-01-01T00:00:00Z",
+      org: null,
+      entitlements: null,
+      is_platform_admin: false,
+      platform_role: null,
+    });
 
     render(
       <AuthProvider>
@@ -67,6 +81,8 @@ describe("AuthProvider", () => {
       access_token: "at2",
       refresh_token: "rt2",
       token_type: "bearer",
+      org: null,
+      entitlements: null,
     });
 
     render(
@@ -83,8 +99,22 @@ describe("AuthProvider", () => {
   });
 
   it("logout clears state and storage", async () => {
-    vi.mocked(authApi.login).mockResolvedValue({ access_token: "at1", refresh_token: "rt1", token_type: "bearer" });
-    vi.mocked(authApi.me).mockResolvedValue({ id: "user-1", email: "a@b.com", created_at: "2026-01-01T00:00:00Z" });
+    vi.mocked(authApi.login).mockResolvedValue({
+      access_token: "at1",
+      refresh_token: "rt1",
+      token_type: "bearer",
+      org: null,
+      entitlements: null,
+    });
+    vi.mocked(authApi.me).mockResolvedValue({
+      id: "user-1",
+      email: "a@b.com",
+      created_at: "2026-01-01T00:00:00Z",
+      org: null,
+      entitlements: null,
+      is_platform_admin: false,
+      platform_role: null,
+    });
 
     render(
       <AuthProvider>
@@ -108,7 +138,7 @@ describe("AuthProvider", () => {
       "stocknova.auth",
       JSON.stringify({ access_token: "old", refresh_token: "rt1", user: { id: "1", email: "a@b.com" } }),
     );
-    vi.mocked(authApi.refresh).mockResolvedValue({ access_token: "new", token_type: "bearer" });
+    vi.mocked(authApi.refresh).mockResolvedValue({ access_token: "new", token_type: "bearer", org: null, entitlements: null });
 
     render(
       <AuthProvider>

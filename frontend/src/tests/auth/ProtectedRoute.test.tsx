@@ -11,10 +11,13 @@ function mockAuth(isAuthenticated: boolean) {
     accessToken: isAuthenticated ? "token" : null,
     refreshToken: isAuthenticated ? "refresh" : null,
     currentUser: isAuthenticated ? { id: "1", email: "a@b.com" } : null,
+    org: null,
+    entitlements: null,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
     refreshAccessToken: vi.fn(),
+    switchOrg: vi.fn(),
     isAuthenticated: () => isAuthenticated,
   });
 }
