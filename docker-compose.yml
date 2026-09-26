@@ -78,6 +78,11 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      # Optional — app.auth.bootstrap only creates/promotes a platform superadmin
+      # when STOCKNOVA_SUPERADMIN_EMAIL is set; the password is generated and
+      # printed once if left unset here.
+      STOCKNOVA_SUPERADMIN_EMAIL: ${STOCKNOVA_SUPERADMIN_EMAIL:-}
+      STOCKNOVA_SUPERADMIN_PASSWORD: ${STOCKNOVA_SUPERADMIN_PASSWORD:-}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     command: >
