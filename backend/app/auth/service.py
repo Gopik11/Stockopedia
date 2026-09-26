@@ -125,7 +125,7 @@ def login_user(db: Session, payload: LoginRequest) -> dict:
 
     if org is None:
         if user.is_platform_admin:
-            return issue_token_pair(user)
+            return issue_token_pair(db, user)
         raise UnauthorizedError("No organization found for this account")
 
     ent = entitlements_module.resolve(db, org, user_id=user.id)

@@ -195,3 +195,24 @@ def _issue_admin_token(user_id) -> str:
     from app.auth.jwt import create_access_token
 
     return create_access_token(user_id, claims={"org_id": None, "platform": True, "role": "superadmin"})
+
+
+def test_platform_admin_with_no_org_can_log_in_through_the_real_endpoint(raw_client, db_session):
+    from app.auth.security import hash_password
+
+    admin = User(
+        email="real-login-admin@example.com",
+        password_hash=hash_password("AdminPass123"),
+        is_platform_admin=True,
+        platform_role="superadmin",
+    )
+    db_session.add(admin)
+    db_session.commit()
+
+    response = raw_client.post("/auth/login", json={"email": "real-login-admin@example.com", "password": "AdminPass123"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["access_token"]
+    assert body["refresh_token"]
+    assert body["org"] is None

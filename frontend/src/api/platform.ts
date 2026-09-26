@@ -49,6 +49,16 @@ export interface PatchSubscriptionInput {
   seat_limit_override?: number;
 }
 
+export interface UserSummary {
+  id: string;
+  email: string;
+  is_platform_admin: boolean;
+  platform_role: string | null;
+  disabled_at: string | null;
+  last_org_id: string | null;
+  created_at: string;
+}
+
 export const platformApi = {
   listOrgs: (q?: string) => apiRequest<OrgSummary[]>("/platform/orgs", { query: { q } }),
   getOrg: (orgId: string) => apiRequest<OrgDetail>(`/platform/orgs/${orgId}`),
@@ -56,4 +66,6 @@ export const platformApi = {
     apiRequest<OrgDetail>(`/platform/orgs/${orgId}/subscription`, { method: "PATCH", body: payload }),
   listPlans: () => apiRequest<PlanRead[]>("/platform/plans"),
   listAudit: (orgId?: string) => apiRequest<AuditLogEntry[]>("/platform/audit", { query: { org_id: orgId } }),
+  listUsers: (q?: string) => apiRequest<UserSummary[]>("/platform/users", { query: { q } }),
+  disableUser: (userId: string) => apiRequest<UserSummary>(`/platform/users/${userId}/disable`, { method: "POST" }),
 };

@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
-import { platformApi, type AuditLogEntry, type OrgDetail, type OrgSummary, type PlanRead } from "../api/platform";
+import {
+  platformApi,
+  type AuditLogEntry,
+  type OrgDetail,
+  type OrgSummary,
+  type PlanRead,
+  type UserSummary,
+} from "../api/platform";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -28,6 +35,9 @@ export function PlatformPage() {
   const [loading, setLoading] = useState(true);
   const { error, run } = useErrorMessage();
 
+  const [users, setUsers] = useState<UserSummary[]>([]);
+  const [userQuery, setUserQuery] = useState("");
+
   const [form, setForm] = useState<{ plan_code: string; status: string; seats: string }>({
     plan_code: "",
     status: "",
@@ -36,9 +46,14 @@ export function PlatformPage() {
 
   useEffect(() => {
     run(async () => {
-      const [orgList, planList] = await Promise.all([platformApi.listOrgs(), platformApi.listPlans()]);
+      const [orgList, planList, userList] = await Promise.all([
+        platformApi.listOrgs(),
+        platformApi.listPlans(),
+        platformApi.listUsers(),
+      ]);
       setOrgs(orgList);
       setPlans(planList);
+      setUsers(userList);
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -47,6 +62,19 @@ export function PlatformPage() {
   async function search() {
     await run(async () => {
       setOrgs(await platformApi.listOrgs(query.trim() || undefined));
+    });
+  }
+
+  async function searchUsers() {
+    await run(async () => {
+      setUsers(await platformApi.listUsers(userQuery.trim() || undefined));
+    });
+  }
+
+  async function disableUser(userId: string) {
+    await run(async () => {
+      const updated = await platformApi.disableUser(userId);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
     });
   }
 
@@ -115,6 +143,53 @@ export function PlatformPage() {
                   <td className="py-2 text-right">
                     <Button variant="secondary" onClick={() => selectOrg(org.id)}>
                       Manage
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Users">
+        <div className="mb-3 flex gap-2">
+          <input
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            placeholder="Search by email"
+            value={userQuery}
+            onChange={(e) => setUserQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && searchUsers()}
+          />
+          <Button variant="secondary" onClick={searchUsers}>
+            Search
+          </Button>
+        </div>
+        <div className="max-h-80 overflow-y-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase text-slate-400">
+              <tr>
+                <th className="py-1">Email</th>
+                <th className="py-1">Platform Role</th>
+                <th className="py-1">Status</th>
+                <th className="py-1" />
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <tr key={user.id} className="border-t border-slate-100">
+                  <td className="py-2">{user.email}</td>
+                  <td className="py-2">{user.platform_role ?? "—"}</td>
+                  <td className="py-2">
+                    {user.disabled_at ? (
+                      <span className="text-red-600">Disabled</span>
+                    ) : (
+                      <span className="text-green-600">Active</span>
+                    )}
+                  </td>
+                  <td className="py-2 text-right">
+                    <Button variant="danger" disabled={Boolean(user.disabled_at)} onClick={() => disableUser(user.id)}>
+                      Disable
                     </Button>
                   </td>
                 </tr>
