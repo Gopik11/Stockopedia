@@ -65,14 +65,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // Best-effort: revoke the refresh token server-side so it can't be
+    // replayed, but the user is signed out locally regardless of whether
+    // this call succeeds — a network failure here shouldn't trap them in a
+    // session they just asked to leave.
+    if (state.refreshToken) {
+      authApi.logout(state.refreshToken).catch(() => {});
+    }
     clearStoredAuth();
     setState({ accessToken: null, refreshToken: null, currentUser: null, org: null, entitlements: null });
-  }, []);
+  }, [state.refreshToken]);
 
   const refreshAccessToken = useCallback(async () => {
     if (!state.refreshToken) throw new Error("No refresh token available");
     const result = await authApi.refresh(state.refreshToken);
-    applyAuth(result.access_token, state.refreshToken, state.currentUser, result.org, result.entitlements);
+    // The backend rotates the refresh token on every call — persisting the
+    // stale one here would make the *next* refresh look like a replay and
+    // sign the whole session out (see app.auth.service.refresh_access_token).
+    applyAuth(result.access_token, result.refresh_token, state.currentUser, result.org, result.entitlements);
   }, [applyAuth, state.refreshToken, state.currentUser]);
 
   const switchOrg = useCallback(

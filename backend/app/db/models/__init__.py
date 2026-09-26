@@ -11,6 +11,7 @@ from app.db.models.organization import Organization
 from app.db.models.plan import Plan
 from app.db.models.position import Position
 from app.db.models.price_history import PriceHistory
+from app.db.models.refresh_token import RefreshToken
 from app.db.models.signal import Signal
 from app.db.models.signal_metrics import SignalMetrics
 from app.db.models.signal_performance import SignalPerformance
@@ -33,6 +34,7 @@ __all__ = [
     "Plan",
     "Position",
     "PriceHistory",
+    "RefreshToken",
     "Signal",
     "SignalMetrics",
     "SignalPerformance",

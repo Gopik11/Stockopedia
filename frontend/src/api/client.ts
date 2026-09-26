@@ -131,8 +131,14 @@ async function refreshAccessToken(): Promise<string | null> {
           clearStoredAuth();
           return null;
         }
-        const data = (await response.json()) as { access_token: string };
-        writeStoredAuth({ ...stored, access_token: data.access_token });
+        // The backend rotates the refresh token on every call (see
+        // app.db.models.refresh_token) — the old one stops working the
+        // instant this response lands, so it MUST be persisted here too, not
+        // just the access token. Skipping this would make the next 401's
+        // reactive refresh look like a replayed/stolen token and sign the
+        // whole session out.
+        const data = (await response.json()) as { access_token: string; refresh_token: string };
+        writeStoredAuth({ ...stored, access_token: data.access_token, refresh_token: data.refresh_token });
         return data.access_token;
       })
       .catch(() => {

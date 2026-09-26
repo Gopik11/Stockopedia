@@ -70,13 +70,6 @@ class TokenResponse(BaseModel):
     entitlements: EntitlementsRead | None = None
 
 
-class AccessTokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    org: OrgRead | None = None
-    entitlements: EntitlementsRead | None = None
-
-
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

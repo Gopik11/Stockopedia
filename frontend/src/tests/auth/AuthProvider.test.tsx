@@ -10,6 +10,7 @@ vi.mock("../../api/auth", () => ({
     register: vi.fn(),
     refresh: vi.fn(),
     me: vi.fn(),
+    logout: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -138,7 +139,13 @@ describe("AuthProvider", () => {
       "stocknova.auth",
       JSON.stringify({ access_token: "old", refresh_token: "rt1", user: { id: "1", email: "a@b.com" } }),
     );
-    vi.mocked(authApi.refresh).mockResolvedValue({ access_token: "new", token_type: "bearer", org: null, entitlements: null });
+    vi.mocked(authApi.refresh).mockResolvedValue({
+      access_token: "new",
+      refresh_token: "rt2",
+      token_type: "bearer",
+      org: null,
+      entitlements: null,
+    });
 
     render(
       <AuthProvider>
@@ -150,6 +157,11 @@ describe("AuthProvider", () => {
       screen.getByText("refresh").click();
     });
 
-    expect(JSON.parse(localStorage.getItem("stocknova.auth")!).access_token).toBe("new");
+    const stored = JSON.parse(localStorage.getItem("stocknova.auth")!);
+    expect(stored.access_token).toBe("new");
+    // The backend rotates the refresh token on every call — the old "rt1"
+    // must not survive in storage, or the next refresh would replay a
+    // used token and the backend would sign the whole session out.
+    expect(stored.refresh_token).toBe("rt2");
   });
 });

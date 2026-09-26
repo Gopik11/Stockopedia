@@ -1,17 +1,19 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import entitlements as entitlements_module
 from app.auth import jwt as jwt_service
 from app.auth.schemas import LoginRequest, RegisterRequest
 from app.auth.security import hash_password, verify_password
+from app.core.config import settings
 from app.core.exceptions import ConflictError, ForbiddenError, PaymentRequiredError, UnauthorizedError, ValidationAppError
 from app.db.models.membership import Membership
 from app.db.models.organization import Organization
 from app.db.models.plan import Plan
+from app.db.models.refresh_token import RefreshToken
 from app.db.models.subscription import Subscription
 from app.db.models.user import User
 from app.entitlements import Entitlements
@@ -132,22 +134,71 @@ def login_user(db: Session, payload: LoginRequest) -> dict:
 
     user.last_org_id = org.id
     db.commit()
-    return issue_token_pair(user, org, ent)
+    return issue_token_pair(db, user, org, ent)
 
 
-def issue_token_pair(user: User, org: Organization | None = None, ent: Entitlements | None = None) -> dict:
+def _as_aware_utc(value: datetime) -> datetime:
+    """SQLite drops timezone info on read even for a `DateTime(timezone=True)`
+    column (Postgres keeps it) — every value written here was UTC to begin
+    with, so a naive value just needs its tzinfo restored, not converted."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def _store_refresh_token(db: Session, user_id: uuid.UUID, raw_token: str, replaces: RefreshToken | None = None) -> None:
+    now = datetime.now(timezone.utc)
+    row = RefreshToken(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        token_hash=jwt_service.hash_refresh_token(raw_token),
+        expires_at=now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+    )
+    db.add(row)
+    if replaces is not None:
+        replaces.revoked_at = now
+        replaces.replaced_by_id = row.id
+    db.commit()
+
+
+def _revoke_all_refresh_tokens(db: Session, user_id: uuid.UUID) -> None:
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(timezone.utc))
+    )
+    db.commit()
+
+
+def issue_token_pair(db: Session, user: User, org: Organization | None = None, ent: Entitlements | None = None) -> dict:
     claims = _build_claims(user, org, ent)
+    access_token = jwt_service.create_access_token(user.id, claims=claims)
+    refresh_token = jwt_service.create_refresh_token(user.id)
+    _store_refresh_token(db, user.id, refresh_token)
     return {
-        "access_token": jwt_service.create_access_token(user.id, claims=claims),
-        "refresh_token": jwt_service.create_refresh_token(user.id),
+        "access_token": access_token,
+        "refresh_token": refresh_token,
         "token_type": "bearer",
         "org": org,
         "entitlements": ent,
     }
 
 
-def refresh_access_token(db: Session, refresh_token: str) -> dict:
-    user_id = jwt_service.decode_token(refresh_token, expected_type="refresh")
+def refresh_access_token(db: Session, raw_refresh_token: str) -> dict:
+    """Rotates the refresh token on every call — see `RefreshToken`'s
+    docstring. A token presented a second time (already rotated, or already
+    logged out) is treated as a possible theft signal: every other live
+    refresh token for that user is revoked too, so a stolen-and-replayed
+    token can't quietly coexist with the legitimate session."""
+    user_id = jwt_service.decode_token(raw_refresh_token, expected_type="refresh")
+    token_hash = jwt_service.hash_refresh_token(raw_refresh_token)
+    row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    if row is None:
+        raise UnauthorizedError("Refresh token not recognized")
+    if row.revoked_at is not None:
+        _revoke_all_refresh_tokens(db, row.user_id)
+        raise UnauthorizedError("Refresh token has already been used; all sessions have been signed out")
+    if _as_aware_utc(row.expires_at) < datetime.now(timezone.utc):
+        raise UnauthorizedError("Refresh token has expired")
+
     user = db.get(User, user_id)
     if user is None:
         raise UnauthorizedError("User for this token no longer exists")
@@ -155,12 +206,30 @@ def refresh_access_token(db: Session, refresh_token: str) -> dict:
     org = db.get(Organization, user.last_org_id) if user.last_org_id else None
     ent = entitlements_module.resolve(db, org, user_id=user.id) if org is not None else None
     claims = _build_claims(user, org, ent)
+
+    access_token = jwt_service.create_access_token(user.id, claims=claims)
+    new_refresh_token = jwt_service.create_refresh_token(user.id)
+    _store_refresh_token(db, user.id, new_refresh_token, replaces=row)
+
     return {
-        "access_token": jwt_service.create_access_token(user.id, claims=claims),
+        "access_token": access_token,
+        "refresh_token": new_refresh_token,
         "token_type": "bearer",
         "org": org,
         "entitlements": ent,
     }
+
+
+def logout(db: Session, raw_refresh_token: str) -> None:
+    """Best-effort and idempotent: an unknown, already-revoked, or malformed
+    token still results in a successful logout from the caller's point of
+    view — the goal is just to make sure this token can't be used again, and
+    if it already can't be, there's nothing to do."""
+    token_hash = jwt_service.hash_refresh_token(raw_refresh_token)
+    row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    if row is not None and row.revoked_at is None:
+        row.revoked_at = datetime.now(timezone.utc)
+        db.commit()
 
 
 def switch_org(db: Session, user: User, org_id: uuid.UUID) -> dict:
@@ -172,7 +241,7 @@ def switch_org(db: Session, user: User, org_id: uuid.UUID) -> dict:
     ent = entitlements_module.resolve(db, org, user_id=user.id)
     user.last_org_id = org.id
     db.commit()
-    return issue_token_pair(user, org, ent)
+    return issue_token_pair(db, user, org, ent)
 
 
 def get_me_context(db: Session, user: User, claims: dict) -> dict:

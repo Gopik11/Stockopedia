@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -6,6 +7,15 @@ import jwt as pyjwt
 
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedError
+
+
+def hash_refresh_token(raw_token: str) -> str:
+    """The DB only ever stores this hash, never the raw token — a row read or
+    leak shouldn't hand out a usable session. The raw JWT is still what's
+    checked for signature/expiry/type first (see `_decode_payload`); this hash
+    is purely the lookup key for the row that tracks whether it's been
+    revoked or already rotated (see `app.auth.service.refresh_access_token`)."""
+    return hashlib.sha256(raw_token.encode()).hexdigest()
 
 
 def _create_token(user_id: uuid.UUID, token_type: Literal["access", "refresh"], expires_delta: timedelta) -> str:
@@ -52,7 +62,14 @@ def create_access_token(user_id: uuid.UUID, claims: dict | None = None) -> str:
 
 
 def create_refresh_token(user_id: uuid.UUID) -> str:
-    return _create_token(user_id, "refresh", timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
+    """Always carries a fresh random `jti` so two refresh tokens for the same
+    user are never byte-identical even when issued within the same second —
+    without it, identical `sub`/`type`/`iat`/`exp` (PyJWT truncates both to
+    whole seconds) would encode to the exact same string, colliding on
+    `RefreshToken.token_hash`'s uniqueness constraint."""
+    return _create_token_with_claims(
+        user_id, "refresh", timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS), {"jti": str(uuid.uuid4())}
+    )
 
 
 def decode_token(token: str, expected_type: Literal["access", "refresh"]) -> uuid.UUID:

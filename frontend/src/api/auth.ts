@@ -55,13 +55,6 @@ export interface RegisterResponse {
   entitlements: EntitlementsRead | null;
 }
 
-export interface AccessTokenResponse {
-  access_token: string;
-  token_type: string;
-  org: OrgRead | null;
-  entitlements: EntitlementsRead | null;
-}
-
 export interface MeResponse extends UserRead {
   org: OrgRead | null;
   entitlements: EntitlementsRead | null;
@@ -77,7 +70,11 @@ export const authApi = {
     apiRequest<TokenResponse>("/auth/login", { method: "POST", body: input, skipAuthRefresh: true }),
 
   refresh: (refreshToken: string) =>
-    apiRequest<AccessTokenResponse>("/auth/refresh", {
+    // The backend rotates the refresh token on every call — the response
+    // always carries a *new* one, which the caller must persist in place of
+    // the old (see AuthProvider.refreshAccessToken and api/client.ts's
+    // internal 401-triggered refresh).
+    apiRequest<TokenResponse>("/auth/refresh", {
       method: "POST",
       body: { refresh_token: refreshToken },
       skipAuthRefresh: true,
@@ -86,4 +83,7 @@ export const authApi = {
   switchOrg: (orgId: string) => apiRequest<TokenResponse>("/auth/switch-org", { method: "POST", body: { org_id: orgId } }),
 
   me: () => apiRequest<MeResponse>("/auth/me"),
+
+  logout: (refreshToken: string) =>
+    apiRequest<void>("/auth/logout", { method: "POST", body: { refresh_token: refreshToken }, skipAuthRefresh: true }),
 };

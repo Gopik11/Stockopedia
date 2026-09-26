@@ -22,6 +22,11 @@ function pnlColor(value: number): string {
   return "text-slate-500";
 }
 
+function formatAsOf(dateStr: string | null): string {
+  if (!dateStr) return "unknown date";
+  return new Date(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 export function PositionsTable({ positions, onQuickTrade, accountId }: PositionsTableProps) {
   return (
     <Table
@@ -47,7 +52,22 @@ export function PositionsTable({ positions, onQuickTrade, accountId }: Positions
         {
           key: "ltp",
           header: "LTP",
-          render: (p) => (p.has_price_data ? p.last_price!.toFixed(2) : "—"),
+          render: (p) =>
+            p.has_price_data ? (
+              <div>
+                <div>{p.last_price!.toFixed(2)}</div>
+                <div
+                  className="text-xs text-slate-400"
+                  title={`End-of-day close as of ${p.price_as_of ?? "an earlier date"} — not a live intraday quote (this app has no real-time feed for arbitrary held symbols).`}
+                >
+                  EOD · {formatAsOf(p.price_as_of)}
+                </div>
+              </div>
+            ) : (
+              <span className="text-xs font-medium text-amber-600" title="No price history has been ingested yet for this symbol">
+                No price data
+              </span>
+            ),
         },
         {
           key: "day_change",

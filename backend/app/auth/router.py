@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session
 from app.auth import service
 from app.auth.dependencies import get_current_access_claims, get_current_user
 from app.auth.schemas import (
-    AccessTokenResponse,
     EntitlementsRead,
     LoginRequest,
     MeResponse,
@@ -43,7 +42,7 @@ def _entitlements_read(ent: Entitlements | None) -> EntitlementsRead | None:
 @router.post("/register", response_model=RegisterResponse, status_code=201)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> RegisterResponse:
     user, org, ent = service.register_user(db, payload)
-    tokens = service.issue_token_pair(user, org, ent)
+    tokens = service.issue_token_pair(db, user, org, ent)
     return RegisterResponse(
         user=UserRead.model_validate(user),
         access_token=tokens["access_token"],
@@ -66,15 +65,28 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
     )
 
 
-@router.post("/refresh", response_model=AccessTokenResponse)
-def refresh(payload: RefreshRequest, db: Session = Depends(get_db)) -> AccessTokenResponse:
+@router.post("/refresh", response_model=TokenResponse)
+def refresh(payload: RefreshRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    """Rotates the refresh token on every call (see `app.db.models.refresh_token`) —
+    the response always carries a *new* refresh_token, which the caller must
+    persist in place of the old one. Presenting an already-used refresh token
+    again signs out every session for that user (see `service.refresh_access_token`)."""
     result = service.refresh_access_token(db, payload.refresh_token)
-    return AccessTokenResponse(
+    return TokenResponse(
         access_token=result["access_token"],
+        refresh_token=result["refresh_token"],
         token_type=result["token_type"],
         org=OrgRead.model_validate(result["org"]) if result["org"] else None,
         entitlements=_entitlements_read(result["entitlements"]),
     )
+
+
+@router.post("/logout", status_code=204)
+def logout(payload: RefreshRequest, db: Session = Depends(get_db)) -> None:
+    """Revokes just the presented refresh token — an unauthenticated endpoint
+    by design (the refresh token itself is the credential being surrendered),
+    always succeeding whether or not the token was still valid."""
+    service.logout(db, payload.refresh_token)
 
 
 @router.post("/switch-org", response_model=TokenResponse)

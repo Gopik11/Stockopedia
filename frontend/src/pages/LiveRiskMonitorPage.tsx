@@ -27,6 +27,12 @@ export function LiveRiskMonitorPage() {
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
+      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+        This stream tracks a fixed reference basket (AAPL, MSFT, GOOGL, AMZN) simulated in real time — it is{" "}
+        <strong>not scoped to your account's real holdings</strong>. StockNova doesn't yet have a live intraday feed
+        for arbitrary held symbols; see Holdings for your real, end-of-day-priced positions.
+      </div>
+
       <Card title="Drift Indicators">
         <RiskDriftIndicators events={events} />
       </Card>

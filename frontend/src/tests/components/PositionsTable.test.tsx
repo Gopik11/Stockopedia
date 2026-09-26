@@ -60,10 +60,15 @@ describe("PositionsTable", () => {
     expect(screen.getByText(/150.*10\.00%/)).toBeInTheDocument();
   });
 
-  it("falls back to a dash when a position has no ingested price data", () => {
+  it("labels a position with no ingested price data instead of showing a bare dash for LTP", () => {
     renderWithRouter(<PositionsTable positions={[positionWithoutPriceData]} />);
-    const dashes = screen.getAllByText("—");
-    expect(dashes.length).toBeGreaterThanOrEqual(2); // LTP and Day Chg % columns
+    expect(screen.getByText("No price data")).toBeInTheDocument();
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1); // Day Chg % still falls back to a dash
+  });
+
+  it("shows the end-of-day date alongside LTP, not a bare number", () => {
+    renderWithRouter(<PositionsTable positions={[position]} />);
+    expect(screen.getByText(/EOD/)).toBeInTheDocument();
   });
 
   it("calls onQuickTrade with the right symbol and side when Buy/Sell is clicked", async () => {
