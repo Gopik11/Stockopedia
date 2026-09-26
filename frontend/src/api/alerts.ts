@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { HealthCheckResponse } from "./types";
+import type { HealthCheckResponse, RunNotificationsResponse } from "./types";
 
 export interface HealthCheckInput {
   weights: Record<string, number>;
@@ -20,4 +20,6 @@ export const alertsApi = {
 
   getHealth: (input: HealthCheckInput) =>
     apiRequest<HealthCheckResponse>("/analytics/health", { method: "POST", body: input }),
+
+  runNotificationsNow: () => apiRequest<RunNotificationsResponse>("/alerts/run_now", { method: "POST" }),
 };

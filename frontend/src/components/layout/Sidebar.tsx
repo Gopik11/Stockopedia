@@ -29,6 +29,7 @@ const links = [
   { to: "/portfolio-optimization", label: "Portfolio Optimization" },
   { to: "/data-validation", label: "Data Validation" },
   { to: "/model-portfolio", label: "Model Portfolio Builder" },
+  { to: "/benchmark", label: "Benchmark Comparison" },
 ];
 
 export function Sidebar() {

@@ -41,6 +41,19 @@ class Settings(BaseSettings):
     ANTHROPIC_MODEL: str = "claude-haiku-4-5-20251001"
     COMPANY_SYNOPSIS_CACHE_TTL_SECONDS: int = 86400
 
+    # Empty by default: real alert delivery (app.notifications.email_sender) refuses to
+    # fabricate a "sent" result and raises a clear error instead — the scheduled alert
+    # job (app.alerts.scheduler) logs and moves on rather than crashing when this isn't
+    # configured. Works with any SMTP provider: a Gmail app password, a transactional
+    # email provider's SMTP endpoint, or a self-hosted relay.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_USE_TLS: bool = True
+    ALERT_NOTIFICATION_INTERVAL_SECONDS: int = 86400
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]

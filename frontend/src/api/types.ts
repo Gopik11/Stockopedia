@@ -174,6 +174,10 @@ export interface HealthCheckResponse {
   alerts: Alert[];
 }
 
+export interface RunNotificationsResponse {
+  new_alerts: Alert[];
+}
+
 export interface DailyBriefingResponse {
   account_id: number;
   briefing: string;
@@ -652,6 +656,19 @@ export interface AlphaScoreEntry {
 export interface AlphaScoresResponse {
   portfolio_id: number;
   rankings: AlphaScoreEntry[];
+}
+
+export interface BenchmarkComparisonResponse {
+  account_id: number;
+  benchmark_symbol: string;
+  dates: string[];
+  portfolio_cumulative_returns: number[];
+  benchmark_cumulative_returns: number[];
+  total_portfolio_return: number;
+  total_benchmark_return: number;
+  excess_return: number;
+  beta: number | null;
+  correlation: number | null;
 }
 
 export interface AlphaAnalystResponse {

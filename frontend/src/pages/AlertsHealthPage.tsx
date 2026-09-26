@@ -6,13 +6,15 @@ import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { HealthScoreCard } from "../components/alerts/HealthScoreCard";
 import { AlertsList } from "../components/alerts/AlertsList";
 import { useAccounts, usePositions } from "../hooks/usePortfolio";
-import { useHealthCheck } from "../hooks/useAlerts";
+import { useHealthCheck, useRunAlertNotifications } from "../hooks/useAlerts";
 
 export function AlertsHealthPage() {
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
   const { positions } = usePositions(accountId ?? undefined);
   const { data, loading, error, check } = useHealthCheck();
+  const { data: notificationsData, loading: notificationsLoading, error: notificationsError, runNow } =
+    useRunAlertNotifications();
 
   async function handleCheck() {
     const totalValue = positions.reduce((sum, p) => sum + p.quantity * p.avg_cost, 0);
@@ -45,6 +47,34 @@ export function AlertsHealthPage() {
 
       <Card title="Active Alerts">
         <AlertsList alerts={data?.alerts ?? []} />
+      </Card>
+
+      <Card title="Real Alert Delivery">
+        <p className="mb-3 text-sm text-slate-500">
+          Checks concentration, drawdown, and correlation-spike conditions across all of your accounts using
+          their real current holdings and ingested price history — the same check runs automatically once a
+          day in the background, and emails you if a new condition appears (configured on the server; a
+          still-open alert isn't repeated every day). Use this to check right now instead of waiting.
+        </p>
+        <Button onClick={() => runNow()} disabled={notificationsLoading}>
+          {notificationsLoading ? "Checking…" : "Check & Email Real Alerts Now"}
+        </Button>
+        {notificationsError && <ErrorBanner message={notificationsError.message} />}
+        {notificationsData && (
+          <div className="mt-3">
+            {notificationsData.new_alerts.length === 0 ? (
+              <p className="text-sm text-slate-400">No new alerts across your accounts.</p>
+            ) : (
+              <>
+                <p className="mb-2 text-sm text-slate-600">
+                  {notificationsData.new_alerts.length} new alert(s) found — an email was sent if delivery is
+                  configured on the server:
+                </p>
+                <AlertsList alerts={notificationsData.new_alerts} />
+              </>
+            )}
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -1,6 +1,7 @@
 import { apiRequest } from "./client";
 import type {
   AlphaScoresResponse,
+  BenchmarkComparisonResponse,
   HistoryPerformanceResponse,
   MetricsHistoryResponse,
   RunEvaluationResponse,
@@ -23,4 +24,9 @@ export const performanceApi = {
     apiRequest<AlphaScoresResponse>("/performance/alpha", { query: { portfolio_id: portfolioId } }),
 
   runNow: () => apiRequest<RunEvaluationResponse>("/performance/run_now", { method: "POST" }),
+
+  getBenchmarkComparison: (accountId: number, benchmarkSymbol: string) =>
+    apiRequest<BenchmarkComparisonResponse>(`/performance/benchmark/${accountId}`, {
+      query: { benchmark_symbol: benchmarkSymbol },
+    }),
 };

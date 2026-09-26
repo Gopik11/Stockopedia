@@ -144,6 +144,10 @@ Results render as one card per holding (`HoldingCard`): weight and dollar alloca
 
 **Onboarding & Guidance (`/guide`) explains the platform itself, and is deliberately built as mostly-static content plus one grounded LLM call, not a chatbot improvising from scratch.** `hooks/useModuleGuides()` fetches `GET /onboarding/guides` — eight collapsible cards (`ModuleGuideCard`, one per required topic: volatility, trend, optimizer, sector filtering, model portfolio generation, signals/hints, risk scoring, regime classification), each showing what it does, why it matters, how to interpret it, what high/low values imply, and its real limitations, sourced entirely from the backend's static, accurate reference content (see the backend README's `onboarding` design note for why static beats generated here). Below that, an "Ask a Question" panel (`useAskQuestion()`, `POST /onboarding/ask`) lets a user ask anything in their own words; each answer renders with its own required disclaimer directly underneath, in its own dedicated `<QaTurn>` block — never appended into the answer text itself, matching how the Model Portfolio Builder's disclaimer is rendered as a separate, verbatim field rather than paraphrased or blended into narration.
 
+**Alerts & Health (`/alerts`) gained a "Real Alert Delivery" card, turning the page's existing stateless check into something proactive.** Every alert on this page used to only exist as a manually-triggered, request/response computation — `useHealthCheck()`'s "Run Health Check" button, still there, still stateless. `useRunAlertNotifications()` (`POST /alerts/run_now`) is different: it evaluates real, current conditions across *all* of the caller's accounts from their actual holdings and ingested price history (no request body to fill in), and — if the backend has real SMTP credentials configured (see the backend README) — emails anything newly triggered. The same check also runs automatically once a day in the background; this button exists for testing or an immediate check without waiting for the scheduled run, and the card says so explicitly rather than implying every page load re-checks silently.
+
+**Benchmark Comparison (`/benchmark`) answers a question the rest of this app structurally couldn't: "how did I do vs. the market?"** Every existing "market" reference elsewhere (the Model Portfolio Builder's risk-parity math, the six predictive pages' synthetic `factor_returns["market"]`) is an equal-weighted average of *your own* held symbols — a documented, deliberate stand-in used because this app has no real index feed, not the actual market. This page is grounded in a real one instead: pick an account and a benchmark symbol (SPY/QQQ quick-picks, or type any ingested symbol), and `GET /performance/benchmark/{account_id}` returns the account's real cost-basis-weighted cumulative return next to the benchmark's real cumulative return over the same real, date-aligned period, plus beta and correlation computed the ordinary statistical way from those two real return series. A new `components/performance/ComparisonLineChart.tsx` (built for this, since `ForecastLineChart` is shaped for one series continuing into a forecast, not two independent series sharing one axis) plots both lines with a shared hover tooltip and a small color-coded legend. The plain-English summary underneath (`describeResult()`) translates the beta/correlation numbers into the same investor-friendly language as the rest of this app — "swung more than," "closely tracked" — rather than leaving a reader to interpret a raw coefficient.
+
 ## 2. Folder Structure
 
 ```
@@ -213,6 +217,7 @@ frontend/
       useBacktest.ts
       useModelPortfolio.ts
       useOnboarding.ts
+      useBenchmark.ts
     components/
       layout/{AppLayout,Sidebar,Topbar}.tsx
       ui/{Card,Button,Spinner,ErrorBanner,StatTile,Table,Modal,HoverValue}.tsx
@@ -226,7 +231,7 @@ frontend/
       market/{PriceTicker,LiveLineChart,RiskDriftIndicators}.tsx
       broker/{BrokerConnectForm,SyncStatusLog}.tsx
       predictive/{ForecastLineChart,RegimeBadge,MLSignalGauge,VolatilitySummary}.tsx
-      performance/{TierBadge,AlphaLeaderboard,MLConfusionMatrix}.tsx
+      performance/{TierBadge,AlphaLeaderboard,MLConfusionMatrix,ComparisonLineChart}.tsx
     pages/
       LoginPage.tsx
       RegisterPage.tsx
@@ -259,12 +264,13 @@ frontend/
       DataValidationPage.tsx
       ModelPortfolioBuilderPage.tsx
       GuidancePage.tsx
+      BenchmarkComparisonPage.tsx
     tests/
       setupTests.ts
-      components/{Card,PositionsTable,TradeForm,AlphaLeaderboard,MLConfusionMatrix,ForecastLineChart,LiveLineChart,GroupAttributionChart,FactorExposureChart,CorrelationMatrix,FactorTable}.test.tsx
+      components/{Card,PositionsTable,TradeForm,AlphaLeaderboard,MLConfusionMatrix,ForecastLineChart,LiveLineChart,GroupAttributionChart,FactorExposureChart,CorrelationMatrix,FactorTable,ComparisonLineChart}.test.tsx
       api/client.test.ts
       hooks/{usePortfolio,useWebSocketChannel,useMarketStream,usePredictive,usePortfolioData}.test.tsx
-      pages/{DailyIntelligencePage,LoginPage,RegisterPage,SignalIntelligencePage,WeeklyReportPage,PortfolioOptimizationPage,DataValidationPage,VolatilityForecastPage,CorrelationStressPage,HoldingsPage,StockDetailPage,ModelPortfolioBuilderPage,GuidancePage}.test.tsx
+      pages/{DailyIntelligencePage,LoginPage,RegisterPage,SignalIntelligencePage,WeeklyReportPage,PortfolioOptimizationPage,DataValidationPage,VolatilityForecastPage,CorrelationStressPage,HoldingsPage,StockDetailPage,ModelPortfolioBuilderPage,GuidancePage,AlertsHealthPage,BenchmarkComparisonPage}.test.tsx
       auth/{AuthProvider,ProtectedRoute}.test.tsx
 ```
 
@@ -397,6 +403,10 @@ npm test
 - `tests/pages/DataValidationPage.test.tsx` — with `useLiveData` mocked: the summary `StatTile`s total correctly across tickers, the per-ticker status table shows both a "Valid" and an "Issues Found" row, the validation-errors card shows the failing ticker's error text, the missing-days card shows the flagged date, and the "Run Ingestion" button renders. Not called for by the Phase 0 spec (Part 5 only lists backend tests for this phase, since Part 4's frontend page is marked optional) but added anyway, consistent with every other dashboard page in this app getting at least one render test.
 - `tests/pages/ModelPortfolioBuilderPage.test.tsx` — with `useModelPortfolioSectors`/`useModelPortfolioBuilder` mocked: all seven numbered profile questions render, clicking a sector chip and submitting calls `build()` with the right request shape (including `preferred_sectors`, and `cap_preference`/`dividend_preference` defaulting to `"any"`); selecting the company-size and dividend/growth dropdowns submits those real preferences; and — once a portfolio comes back — each holding's symbol, momentum/volatility/valuation badges, cap-bucket and dividend-status badges, and narration text render, along with the universe notes, the (shortened) unsupported-preferences disclosure, and the exact required disclaimer text.
 - `tests/pages/GuidancePage.test.tsx` — with `useModuleGuides`/`useAskQuestion` mocked: every module's title renders collapsed with its body hidden, and clicking one expands it to reveal that module's real content; asking a question calls `ask()` with the typed text and renders the resulting Q/A turn with its own disclaimer text directly underneath, distinct from the answer itself.
+
+- `tests/pages/AlertsHealthPage.test.tsx` — with `useAlerts` mocked (a stateful mock for `useRunAlertNotifications`, following the same `useState`-wrapped-mock pattern `StockDetailPage.test.tsx` established, since a static mock could never prove the "results actually reach the page after the call resolves" behavior): clicking "Check & Email Real Alerts Now" calls the real-check endpoint, and the newly-found alerts render afterward.
+- `tests/components/ComparisonLineChart.test.tsx` — the not-enough-overlapping-data message under 2 points; the two-series legend renders; a `mousemove` at a known pixel position shows a tooltip with both series' real values (using a custom formatter) and the shared date label; `mouseleave` clears it.
+- `tests/pages/BenchmarkComparisonPage.test.tsx` — SPY is the default benchmark symbol, and clicking the QQQ quick-pick or typing a custom one updates the selection; submitting calls `compare()` with the selected account and symbol; once a comparison comes back, the chart title, total/excess-return and beta stat tiles, and the plain-English summary (including its "closely tracked" correlation phrasing) all render from the real response values.
 
 I also verified the real thing end-to-end outside this sandboxed test/preview setup: a raw Python `websockets` client connected to the actual running backend's `/ws/market` and received a correctly-shaped snapshot message — see the backend README's Phase 3 test section for that script. (Note: if you're checking this in a sandboxed browser preview rather than a real browser, raw WebSocket connections to a different port than the dev server's may not be proxied through — that's a preview-tooling limitation, not an app bug; a real browser pointed at `http://localhost:5173` with the backend running on `:8000` connects directly.)
 

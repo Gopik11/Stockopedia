@@ -7,12 +7,13 @@ from app.auth.dependencies import get_current_user, get_current_user_ws
 from app.core.exceptions import UnauthorizedError
 from app.db.models.user import User
 from app.db.session import get_db
-from app.performance import alpha_engine
+from app.performance import alpha_engine, benchmark
 from app.performance.evaluation_pipeline import EvaluationPipeline
 from app.performance.repository import PerformanceRepository
 from app.performance.schemas import (
     AlphaScoreEntry,
     AlphaScoresResponse,
+    BenchmarkComparisonResponse,
     HistoryPerformanceResponse,
     MetricsHistoryResponse,
     RunEvaluationResponse,
@@ -29,6 +30,18 @@ router = APIRouter(prefix="/performance", tags=["performance"])
 # `prefix` applies to `@router.websocket(...)` too, so mounting this on `router`
 # above would put it at /performance/ws/performance instead of /ws/performance.
 ws_router = APIRouter(tags=["performance"])
+
+
+@router.get("/benchmark/{account_id}", response_model=BenchmarkComparisonResponse)
+def get_benchmark_comparison(
+    account_id: int,
+    benchmark_symbol: str = benchmark.DEFAULT_BENCHMARK_SYMBOL,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BenchmarkComparisonResponse:
+    require_account(db, account_id, current_user.id)
+    result = benchmark.compute_benchmark_comparison(db, account_id, benchmark_symbol)
+    return BenchmarkComparisonResponse(**result)
 
 
 @router.get("/today", response_model=TodayPerformanceResponse)

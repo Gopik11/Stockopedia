@@ -66,6 +66,19 @@ class AlphaScoresResponse(BaseModel):
     rankings: list[AlphaScoreEntry]
 
 
+class BenchmarkComparisonResponse(BaseModel):
+    account_id: int
+    benchmark_symbol: str
+    dates: list[str]
+    portfolio_cumulative_returns: list[float]
+    benchmark_cumulative_returns: list[float]
+    total_portfolio_return: float
+    total_benchmark_return: float
+    excess_return: float
+    beta: float | None
+    correlation: float | None
+
+
 class AlphaAnalystResponse(BaseModel):
     date: date_type | None
     strongest_signals: list[str]

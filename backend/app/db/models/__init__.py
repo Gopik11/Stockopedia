@@ -1,4 +1,5 @@
 from app.db.models.account import Account
+from app.db.models.alert_notification import AlertNotification
 from app.db.models.backtest_result import BacktestResult
 from app.db.models.broker_credential import BrokerCredential
 from app.db.models.instrument import Instrument
@@ -14,6 +15,7 @@ from app.db.models.weekly_report import WeeklyReport
 
 __all__ = [
     "Account",
+    "AlertNotification",
     "BacktestResult",
     "BrokerCredential",
     "Instrument",

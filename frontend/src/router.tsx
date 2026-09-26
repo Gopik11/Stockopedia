@@ -32,6 +32,7 @@ import { PortfolioOptimizationPage } from "./pages/PortfolioOptimizationPage";
 import { DataValidationPage } from "./pages/DataValidationPage";
 import { ModelPortfolioBuilderPage } from "./pages/ModelPortfolioBuilderPage";
 import { GuidancePage } from "./pages/GuidancePage";
+import { BenchmarkComparisonPage } from "./pages/BenchmarkComparisonPage";
 
 export const router = createBrowserRouter([
   {
@@ -80,6 +81,7 @@ export const router = createBrowserRouter([
       { path: "data-validation", element: <DataValidationPage /> },
       { path: "model-portfolio", element: <ModelPortfolioBuilderPage /> },
       { path: "guide", element: <GuidancePage /> },
+      { path: "benchmark", element: <BenchmarkComparisonPage /> },
     ],
   },
 ]);

@@ -69,6 +69,15 @@ services:
       # Optional — the Company Overview panel (app.ai.company_synopsis) degrades to a clear
       # error, not fake content, when this is left unset.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Optional — real alert delivery (app.notifications.email_sender) degrades to a
+      # logged warning (the alert is still computed and reported via the API, just not
+      # emailed) when this is left unset.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     command: >

@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.router import router as ai_router
 from app.alerts.router import router as alerts_router
+from app.alerts.scheduler import run_alert_notifications_forever
 from app.analytics.router import router as analytics_router
 from app.auth.router import router as auth_router
 from app.broker.background import run_periodic_sync
@@ -47,11 +48,16 @@ async def lifespan(app: FastAPI):
         run_evaluation_pipeline_forever(settings.EVALUATION_PIPELINE_INTERVAL_SECONDS)
     )
     weekly_report_task = asyncio.create_task(run_weekly_report_scheduler_forever())
+    alert_notification_task = asyncio.create_task(
+        run_alert_notifications_forever(settings.ALERT_NOTIFICATION_INTERVAL_SECONDS)
+    )
     yield
     market_stream.stop()
     sync_task.cancel()
     intelligence_task.cancel()
     evaluation_task.cancel()
+    weekly_report_task.cancel()
+    alert_notification_task.cancel()
     weekly_report_task.cancel()
 
 

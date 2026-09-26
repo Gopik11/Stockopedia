@@ -25,3 +25,7 @@ class HealthCheckRequest(BaseModel):
 class HealthCheckResponse(BaseModel):
     health_score: int
     alerts: list[Alert]
+
+
+class RunNotificationsResponse(BaseModel):
+    new_alerts: list[Alert]
