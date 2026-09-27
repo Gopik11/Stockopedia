@@ -3,12 +3,29 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError, ValidationAppError
+from app import entitlements as entitlements_module
+from app.core.exceptions import NotFoundError, PaymentRequiredError, ValidationAppError
 from app.db.models.account import Account
+from app.db.models.organization import Organization
 from app.db.models.trade import Trade, TradeType
 from app.portfolio import crud
-from app.portfolio.schemas import CSVIngestResult, CSVIngestRowError
+from app.portfolio.schemas import AccountCreate, CSVIngestResult, CSVIngestRowError
 from app.utils.csv_parser import parse_trades_csv
+
+
+def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id: uuid.UUID) -> Account:
+    """Gated by the org's account_limit (Mini=1, auto-provisioned at
+    registration; Enterprise gets whatever account_limit_override the
+    platform admin set at provisioning) — the same seat_limit-style check
+    `app.orgs.service.invite_member` uses for seats, applied to accounts."""
+    org = db.get(Organization, org_id)
+    ent = entitlements_module.resolve(db, org, user_id=user_id)
+    if ent.account_limit is not None and ent.accounts_used >= ent.account_limit:
+        raise PaymentRequiredError(
+            "Account limit reached for this plan — contact us to raise it before adding another account",
+            extra={"account_limit": ent.account_limit, "accounts_used": ent.accounts_used},
+        )
+    return crud.create_account(db, data, org_id, user_id)
 
 
 def require_account(db: Session, account_id: int, org_id: uuid.UUID) -> Account:

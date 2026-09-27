@@ -1,7 +1,10 @@
 """The acceptance tests the multi-tenant book-schema master prompt explicitly
 required: cross-workspace isolation, invited-member visibility, platform-admin
 lockout from tenant data, and personal-workspace register semantics."""
-from app.auth.jwt import create_access_token
+import uuid
+
+from app.auth.jwt import create_access_token, decode_access_claims
+from app.db.models.organization import Organization
 
 
 def test_user_a_cannot_read_user_b_account_by_id(client, second_client):
@@ -35,9 +38,18 @@ def test_user_a_cannot_delete_user_b_account(client, second_client):
     assert client.get(f"/portfolio/accounts/{account_id}").status_code == 200
 
 
-def test_invited_viewer_sees_the_inviting_workspaces_accounts_not_their_own(raw_client):
+def test_invited_viewer_sees_the_inviting_workspaces_accounts_not_their_own(raw_client, db_session):
     owner = raw_client.post("/auth/register", json={"email": "owner-iso@example.com", "password": "SecurePass123"})
     owner_token = owner.json()["access_token"]
+
+    # This test is about membership/workspace visibility, not account limits —
+    # raise the owner's org past Mini's real 1-account cap so it can hold both
+    # the auto-provisioned "Personal" account and "Firm Book" below.
+    owner_org_id = uuid.UUID(decode_access_claims(owner_token)["org_id"])
+    org = db_session.get(Organization, owner_org_id)
+    org.account_limit_override = 5
+    db_session.commit()
+
     account_id = raw_client.post(
         "/portfolio/accounts", json={"name": "Firm Book"}, headers={"Authorization": f"Bearer {owner_token}"}
     ).json()["id"]

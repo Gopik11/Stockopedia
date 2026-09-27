@@ -82,6 +82,18 @@ def override_get_db():
 app.dependency_overrides[get_db] = override_get_db
 
 
+# Real Mini orgs are capped at 1 account (see Plan.account_limit / migration
+# 0015) — but this suite's `client`/`second_client` fixtures are used
+# throughout as a general "give me a workspace to test with" primitive, where
+# individual tests routinely create several accounts purely for isolation
+# testing, unrelated to that real billing cap. Raising the fixture org's
+# account_limit_override here is the same lever a platform admin uses in
+# production (see app.platform.service.patch_subscription) to grant a
+# specific org more capacity — it doesn't weaken the real Mini default,
+# which is still exercised directly by test_account_provisioning.py.
+_TEST_ACCOUNT_LIMIT = 20
+
+
 def make_authenticated_client(email: str, password: str = "DefaultPass123") -> TestClient:
     """Registers a fresh user and returns a `TestClient` with that user's access token
     attached as a default header on every subsequent request — so existing tests written
@@ -93,6 +105,19 @@ def make_authenticated_client(email: str, password: str = "DefaultPass123") -> T
     token = response.json()["access_token"]
     test_client.headers.update({"Authorization": f"Bearer {token}"})
     test_client.auth_token = token
+
+    from app.auth.jwt import decode_access_claims
+    from app.db.models.organization import Organization
+
+    org_id = uuid.UUID(decode_access_claims(token)["org_id"])
+    db = TestingSessionLocal()
+    try:
+        org = db.get(Organization, org_id)
+        org.account_limit_override = _TEST_ACCOUNT_LIMIT
+        db.commit()
+    finally:
+        db.close()
+
     return test_client
 
 

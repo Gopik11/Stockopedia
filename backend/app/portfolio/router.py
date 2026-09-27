@@ -30,7 +30,7 @@ def create_account(
     current_user: User = Depends(get_current_user),
     org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> AccountRead:
-    account = crud.create_account(db, payload, org_id, current_user.id)
+    account = service.create_account(db, payload, org_id, current_user.id)
     return AccountRead.model_validate(account)
 
 
