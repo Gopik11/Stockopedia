@@ -53,7 +53,8 @@ export function CsvUploadForm({ onUpload, accounts = [] }: CsvUploadFormProps) {
       <div>
         <p className="text-sm text-slate-500">
           Columns: <code className="text-xs">{TEMPLATE_COLUMNS.join(", ")}</code> (fee is optional, defaults to 0).{" "}
-          <code className="text-xs">trade_date</code> as <code className="text-xs">YYYY-MM-DD</code>,{" "}
+          <code className="text-xs">trade_date</code> as <code className="text-xs">YYYY-MM-DD</code> or{" "}
+          <code className="text-xs">M/D/YYYY</code> (e.g. Excel's default),{" "}
           <code className="text-xs">trade_type</code> is <code className="text-xs">BUY</code> or{" "}
           <code className="text-xs">SELL</code>.
         </p>

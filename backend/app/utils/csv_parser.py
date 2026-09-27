@@ -7,6 +7,25 @@ from app.portfolio.schemas import CSVIngestRowError
 
 REQUIRED_COLUMNS = {"account_id", "symbol", "trade_type", "quantity", "price", "trade_date"}
 
+# Real broker/spreadsheet exports routinely use M/D/YYYY (Excel's US default),
+# not ISO — reject only what's genuinely unparseable, not a reasonable date a
+# real user's file is likely to contain.
+_TRADE_DATE_FORMATS = ("%m/%d/%Y", "%m/%d/%y", "%Y/%m/%d")
+
+
+def _parse_trade_date(raw: str) -> datetime:
+    raw = raw.strip()
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        pass
+    for fmt in _TRADE_DATE_FORMATS:
+        try:
+            return datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+    raise ValueError(f"trade_date '{raw}' isn't a recognized date — use YYYY-MM-DD or M/D/YYYY")
+
 
 def parse_trades_csv(file_bytes: bytes) -> tuple[list[dict], list[CSVIngestRowError]]:
     text = file_bytes.decode("utf-8-sig")
@@ -31,7 +50,7 @@ def parse_trades_csv(file_bytes: bytes) -> tuple[list[dict], list[CSVIngestRowEr
                     "quantity": float(raw_row["quantity"]),
                     "price": float(raw_row["price"]),
                     "fee": float(raw_row.get("fee") or 0.0),
-                    "trade_date": datetime.fromisoformat(raw_row["trade_date"].strip()),
+                    "trade_date": _parse_trade_date(raw_row["trade_date"]),
                 }
             )
         except (KeyError, ValueError) as exc:

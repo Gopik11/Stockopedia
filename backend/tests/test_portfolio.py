@@ -33,6 +33,47 @@ def test_csv_ingestion_creates_positions(client):
     assert round(aapl_position["avg_cost"], 2) == round((10 * 150.0 + 5 * 160.0) / 15, 2)
 
 
+def test_csv_ingestion_accepts_m_d_yyyy_dates(client):
+    """Real broker/Excel exports commonly use M/D/YYYY, not ISO — this is the
+    exact format that failed 51/51 rows for a real user before this fix."""
+    account_response = client.post("/portfolio/accounts", json={"name": "US Date Format"})
+    account_id = account_response.json()["id"]
+
+    csv_content = (
+        "account_id,symbol,trade_type,quantity,price,fee,trade_date\n"
+        f"{account_id},AAPL,BUY,10,150.0,1.0,1/15/2024\n"
+        f"{account_id},MSFT,BUY,3,300.0,0.5,2/2/2026\n"
+    )
+
+    response = client.post(
+        "/portfolio/ingest/csv",
+        files={"file": ("trades.csv", csv_content, "text/csv")},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["successful"] == 2
+    assert result["failed"] == 0
+
+
+def test_csv_ingestion_reports_a_clear_error_for_an_unparseable_date(client):
+    account_response = client.post("/portfolio/accounts", json={"name": "Bad Date"})
+    account_id = account_response.json()["id"]
+
+    csv_content = (
+        "account_id,symbol,trade_type,quantity,price,fee,trade_date\n"
+        f"{account_id},AAPL,BUY,10,150.0,1.0,not-a-date\n"
+    )
+
+    response = client.post(
+        "/portfolio/ingest/csv",
+        files={"file": ("trades.csv", csv_content, "text/csv")},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["failed"] == 1
+    assert "isn't a recognized date" in result["errors"][0]["error"]
+
+
 def test_csv_ingestion_reports_row_errors(client):
     account_response = client.post("/portfolio/accounts", json={"name": "Errors"})
     account_id = account_response.json()["id"]
