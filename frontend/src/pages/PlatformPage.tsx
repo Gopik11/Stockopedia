@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import {
   platformApi,
@@ -46,6 +46,7 @@ export function PlatformPage() {
     status: "",
     seats: "",
   });
+  const manageCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     run(async () => {
@@ -90,6 +91,15 @@ export function PlatformPage() {
       setAudit(await platformApi.listAudit(orgId));
     });
   }
+
+  // The Manage panel renders below the (potentially long) Organizations and
+  // Users tables — without this, clicking "Manage" looks like it did nothing
+  // once there are more than a handful of orgs/users to scroll past.
+  useEffect(() => {
+    if (selected) {
+      manageCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [selected]);
 
   async function saveSubscription() {
     if (!selected) return;
@@ -239,6 +249,7 @@ export function PlatformPage() {
       </Card>
 
       {selected && (
+        <div ref={manageCardRef}>
         <Card title={`Manage: ${selected.name}`}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="text-sm text-slate-600">
@@ -301,6 +312,7 @@ export function PlatformPage() {
             </div>
           </div>
         </Card>
+        </div>
       )}
     </div>
   );
