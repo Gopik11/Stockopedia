@@ -28,6 +28,12 @@ def test_missing_api_key_raises_external_service_error(monkeypatch):
         anthropic_client.call_anthropic("system", "user")
 
 
+def test_non_ascii_api_key_raises_a_clear_error_not_a_raw_encoding_error(monkeypatch):
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-api03-bad’key")
+    with pytest.raises(ExternalServiceError, match="non-ASCII"):
+        anthropic_client.call_anthropic("system", "user")
+
+
 def test_returns_concatenated_text_blocks(monkeypatch):
     payload = {"content": [{"type": "text", "text": "Hello "}, {"type": "text", "text": "world."}]}
     monkeypatch.setattr(anthropic_client.httpx, "post", lambda *a, **k: DummyResponse(payload))

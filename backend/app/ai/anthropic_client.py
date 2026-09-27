@@ -23,6 +23,19 @@ def call_anthropic(system_prompt: str, user_prompt: str, max_tokens: int = 400) 
         raise ExternalServiceError("This feature is unavailable: no ANTHROPIC_API_KEY is configured on the server.")
 
     try:
+        settings.ANTHROPIC_API_KEY.encode("ascii")
+    except UnicodeEncodeError as exc:
+        # HTTP header values must be ASCII/latin-1; a key with a stray
+        # non-ASCII character (e.g. a smart quote picked up when pasting into
+        # a server .env file) fails here with a cryptic UnicodeEncodeError
+        # otherwise — this is exactly what happened in production once.
+        raise ExternalServiceError(
+            "ANTHROPIC_API_KEY contains invalid (non-ASCII) characters — it was likely corrupted when pasted "
+            "into the server's .env file (e.g. a smart quote or non-breaking space). Re-enter it as plain text "
+            "and redeploy."
+        ) from exc
+
+    try:
         response = httpx.post(
             ANTHROPIC_API_URL,
             headers={
