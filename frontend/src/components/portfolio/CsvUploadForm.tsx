@@ -1,12 +1,30 @@
 import { useRef, useState } from "react";
-import type { CsvIngestResult } from "../../api/types";
+import type { Account, CsvIngestResult } from "../../api/types";
 import { Button } from "../ui/Button";
 
 interface CsvUploadFormProps {
   onUpload: (file: File) => Promise<CsvIngestResult>;
+  accounts?: Account[];
 }
 
-export function CsvUploadForm({ onUpload }: CsvUploadFormProps) {
+const TEMPLATE_COLUMNS = ["account_id", "symbol", "trade_type", "quantity", "price", "fee", "trade_date"] as const;
+
+function downloadTradesTemplate(accounts: Account[]) {
+  const exampleAccountId = accounts[0]?.id ?? "<your_account_id>";
+  const rows = [
+    TEMPLATE_COLUMNS.join(","),
+    [exampleAccountId, "AAPL", "BUY", "10", "150.25", "1.00", "2024-01-15"].join(","),
+  ];
+  const blob = new Blob([rows.join("\n") + "\n"], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "stocknova-trades-template.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function CsvUploadForm({ onUpload, accounts = [] }: CsvUploadFormProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<CsvIngestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +50,21 @@ export function CsvUploadForm({ onUpload }: CsvUploadFormProps) {
 
   return (
     <div className="space-y-3">
+      <div>
+        <p className="text-sm text-slate-500">
+          Columns: <code className="text-xs">{TEMPLATE_COLUMNS.join(", ")}</code> (fee is optional, defaults to 0).{" "}
+          <code className="text-xs">trade_date</code> as <code className="text-xs">YYYY-MM-DD</code>,{" "}
+          <code className="text-xs">trade_type</code> is <code className="text-xs">BUY</code> or{" "}
+          <code className="text-xs">SELL</code>.
+        </p>
+        <button
+          type="button"
+          onClick={() => downloadTradesTemplate(accounts)}
+          className="mt-1 text-sm font-medium text-brand-600 underline hover:text-brand-700"
+        >
+          Download a blank template
+        </button>
+      </div>
       <div className="flex items-center gap-3">
         <input ref={inputRef} type="file" accept=".csv" className="text-sm" />
         <Button onClick={handleUpload} disabled={uploading}>

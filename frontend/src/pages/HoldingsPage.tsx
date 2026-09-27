@@ -120,6 +120,7 @@ export function HoldingsPage() {
 
       <Card title="Bulk Import">
         <CsvUploadForm
+          accounts={accounts}
           onUpload={async (file) => {
             const result = await upload(file);
             refetch();
