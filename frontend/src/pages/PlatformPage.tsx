@@ -59,8 +59,7 @@ export function PlatformPage() {
       setPlans(planList);
       setUsers(userList);
       setOpsReport(report);
-      setLoading(false);
-    });
+    }).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
