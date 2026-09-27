@@ -45,7 +45,10 @@ def _buy(client, account_id: int, symbol: str, quantity: float = 10, price: floa
 
 
 def _seed_signal(db_session, account_id, user_id, asset, **fields) -> Signal:
-    signal = Signal(id=uuid_module.uuid4(), portfolio_id=account_id, user_id=user_id, asset=asset, date=date.today(), **fields)
+    org_id = db_session.get(Account, account_id).org_id
+    signal = Signal(
+        id=uuid_module.uuid4(), portfolio_id=account_id, org_id=org_id, user_id=user_id, asset=asset, date=date.today(), **fields
+    )
     db_session.add(signal)
     db_session.commit()
     return signal

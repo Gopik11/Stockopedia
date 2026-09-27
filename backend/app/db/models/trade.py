@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import enum
+import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,7 @@ from sqlalchemy import Float, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.types import GUID
 
 if TYPE_CHECKING:
     from app.db.models.account import Account
@@ -26,6 +28,10 @@ class Trade(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
+    # Denormalized from accounts.org_id at write time (see app.portfolio.crud) —
+    # access is always gated through the parent account, this just lets a
+    # future direct-on-trades RLS policy or org-wide report skip the join.
+    org_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id", ondelete="CASCADE"), nullable=False)
     trade_type: Mapped[TradeType] = mapped_column(SAEnum(TradeType), nullable=False)
     quantity: Mapped[float] = mapped_column(Float, nullable=False)

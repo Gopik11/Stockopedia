@@ -199,6 +199,7 @@ def compute_rolling_metrics(
 def compute_and_store_metrics(
     db: Session,
     user_id: uuid.UUID,
+    org_id: uuid.UUID,
     portfolio_id: int,
     asset: str,
     as_of_date: date_type,
@@ -224,12 +225,13 @@ def compute_and_store_metrics(
     )
     if existing is not None:
         existing.metrics_json = metrics_dict
+        existing.org_id = org_id
         db.commit()
         db.refresh(existing)
         return existing
 
     record = SignalMetrics(
-        user_id=user_id, portfolio_id=portfolio_id, asset=asset, date=as_of_date, metrics_json=metrics_dict
+        user_id=user_id, org_id=org_id, portfolio_id=portfolio_id, asset=asset, date=as_of_date, metrics_json=metrics_dict
     )
     db.add(record)
     db.commit()

@@ -13,6 +13,7 @@ from app.db.types import GUID
 
 if TYPE_CHECKING:
     from app.db.models.account import Account
+    from app.db.models.organization import Organization
     from app.db.models.user import User
 
 
@@ -25,18 +26,20 @@ class WeeklyReport(Base):
     the existing type rather than introducing a UUID-vs-integer inconsistency onto
     the one table that would have it. `pdf_blob` holds the rendered PDF (Part 4),
     generated once at build time alongside `report_json` rather than on every GET.
-    One (user, portfolio) gets at most one report per week
-    (`uq_weekly_report_user_portfolio_week`) — re-running for the same week updates
-    the existing row rather than duplicating it, matching `Signal`/`SignalPerformance`.
+    One workspace's account gets at most one report per week
+    (`uq_weekly_report_org_portfolio_week`) — re-running for the same week
+    updates the existing row rather than duplicating it, matching
+    `Signal`/`SignalPerformance`. `user_id` is creator/audit metadata only.
     """
 
     __tablename__ = "weekly_reports"
     __table_args__ = (
-        UniqueConstraint("user_id", "portfolio_id", "week_end", name="uq_weekly_report_user_portfolio_week"),
+        UniqueConstraint("org_id", "portfolio_id", "week_end", name="uq_weekly_report_org_portfolio_week"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    org_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     portfolio_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
     week_start: Mapped[date_type] = mapped_column(Date, nullable=False)
     week_end: Mapped[date_type] = mapped_column(Date, nullable=False)

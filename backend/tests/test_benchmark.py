@@ -33,7 +33,8 @@ def _get_account(client):
 def test_raises_when_no_held_symbol_has_enough_history(client, db_session):
     account_id = _get_account(client)
     instrument = crud.get_or_create_instrument(db_session, "AAA")
-    db_session.add(Position(account_id=account_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
+    org_id = crud.get_account(db_session, account_id).org_id
+    db_session.add(Position(account_id=account_id, org_id=org_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
     db_session.commit()
 
     with pytest.raises(ValidationAppError):
@@ -53,7 +54,8 @@ def test_computes_exact_beta_and_correlation_for_a_scaled_benchmark(client, db_s
     _seed_prices(db_session, "SPY", benchmark_prices, dates)
 
     instrument = crud.get_or_create_instrument(db_session, "AAA")
-    db_session.add(Position(account_id=account_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
+    org_id = crud.get_account(db_session, account_id).org_id
+    db_session.add(Position(account_id=account_id, org_id=org_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
     db_session.commit()
 
     result = benchmark.compute_benchmark_comparison(db_session, account_id, "spy")
@@ -78,7 +80,8 @@ def test_raises_when_benchmark_has_no_overlapping_history(client, db_session):
     # SPY never ingested at all — get_price_series returns an empty series for it.
 
     instrument = crud.get_or_create_instrument(db_session, "AAA")
-    db_session.add(Position(account_id=account_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
+    org_id = crud.get_account(db_session, account_id).org_id
+    db_session.add(Position(account_id=account_id, org_id=org_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
     db_session.commit()
 
     with pytest.raises(ValidationAppError):
@@ -94,7 +97,8 @@ def test_router_returns_comparison_and_enforces_ownership(client, second_client,
     _seed_prices(db_session, "SPY", _prices_from_returns([0.5 * r for r in base_returns]), dates)
 
     instrument = crud.get_or_create_instrument(db_session, "AAA")
-    db_session.add(Position(account_id=account_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
+    org_id = crud.get_account(db_session, account_id).org_id
+    db_session.add(Position(account_id=account_id, org_id=org_id, instrument_id=instrument.id, quantity=10, avg_cost=100))
     db_session.commit()
 
     response = client.get(f"/performance/benchmark/{account_id}")

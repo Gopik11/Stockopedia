@@ -105,14 +105,14 @@ def test_build_computes_volatility_change_and_dominant_regime_from_signals(clien
     for day_offset in range(7):
         db_session.add(
             Signal(
-                id=uuid_module.uuid4(), portfolio_id=account_id, user_id=user_id, asset="AAPL",
+                id=uuid_module.uuid4(), portfolio_id=account_id, org_id=account.org_id, user_id=user_id, asset="AAPL",
                 date=monday + timedelta(days=day_offset), volatility_forecast=0.30, regime="risk-off",
             )
         )
     for day_offset in range(7):
         db_session.add(
             Signal(
-                id=uuid_module.uuid4(), portfolio_id=account_id, user_id=user_id, asset="AAPL",
+                id=uuid_module.uuid4(), portfolio_id=account_id, org_id=account.org_id, user_id=user_id, asset="AAPL",
                 date=prev_monday + timedelta(days=day_offset), volatility_forecast=0.20, regime="risk-on",
             )
         )
@@ -138,14 +138,14 @@ def test_build_counts_stress_and_correlation_spike_events(client, db_session):
 
     db_session.add(
         Signal(
-            id=uuid_module.uuid4(), portfolio_id=account_id, user_id=user_id, asset="AAPL", date=monday,
+            id=uuid_module.uuid4(), portfolio_id=account_id, org_id=account.org_id, user_id=user_id, asset="AAPL", date=monday,
             stress_impact={"shock_symbol": "AAPL", "shock_pct": -0.1, "position_impacts": {}, "portfolio_impact_pct": -0.08},
             correlation_spike_prob=0.9,
         )
     )
     db_session.add(
         Signal(
-            id=uuid_module.uuid4(), portfolio_id=account_id, user_id=user_id, asset="AAPL", date=monday + timedelta(days=1),
+            id=uuid_module.uuid4(), portfolio_id=account_id, org_id=account.org_id, user_id=user_id, asset="AAPL", date=monday + timedelta(days=1),
             stress_impact={"shock_symbol": "AAPL", "shock_pct": -0.1, "position_impacts": {}, "portfolio_impact_pct": -0.01},
             correlation_spike_prob=0.1,
         )

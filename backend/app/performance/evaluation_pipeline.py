@@ -28,14 +28,14 @@ class EvaluationPipeline:
         self.repository = PerformanceRepository(db)
 
     def run(
-        self, evaluation_date: date_type | None = None, user_id: uuid.UUID | None = None
+        self, evaluation_date: date_type | None = None, org_id: uuid.UUID | None = None
     ) -> list[SignalPerformance]:
-        """`user_id=None` (the scheduled/background default) evaluates every user's
-        pending signals; passing a specific `user_id` (used by `POST
-        /performance/run_now`) scopes the run to just that user's own signals."""
+        """`org_id=None` (the scheduled/background default) evaluates every
+        workspace's pending signals; passing a specific `org_id` (used by
+        `POST /performance/run_now`) scopes the run to just that workspace's."""
         evaluation_date = evaluation_date or datetime.now(timezone.utc).date()
 
-        pending = self._pending_signals(evaluation_date, user_id)
+        pending = self._pending_signals(evaluation_date, org_id)
         if not pending:
             logger.info("Evaluation pipeline: no pending signals to evaluate")
             return []
@@ -61,7 +61,7 @@ class EvaluationPipeline:
         benchmark_return = float(np.mean(one_day_returns)) if one_day_returns else 0.0
 
         results: list[SignalPerformance] = []
-        touched: set[tuple[uuid.UUID, int, str]] = set()
+        touched: set[tuple[uuid.UUID, uuid.UUID, int, str]] = set()
 
         for signal in pending:
             outcome = outcomes_by_signal.get(signal.id)
@@ -73,6 +73,7 @@ class EvaluationPipeline:
             performance = self.repository.upsert_performance(
                 signal_id=signal.id,
                 user_id=signal.user_id,
+                org_id=signal.org_id,
                 portfolio_id=signal.portfolio_id,
                 asset=signal.asset,
                 date=evaluation_date,
@@ -86,20 +87,20 @@ class EvaluationPipeline:
                 alpha_contribution=alpha_contribution,
             )
             results.append(performance)
-            touched.add((signal.user_id, signal.portfolio_id, signal.asset))
+            touched.add((signal.user_id, signal.org_id, signal.portfolio_id, signal.asset))
 
-        for touched_user_id, touched_portfolio_id, touched_asset in touched:
+        for touched_user_id, touched_org_id, touched_portfolio_id, touched_asset in touched:
             metrics_module.compute_and_store_metrics(
-                self.db, touched_user_id, touched_portfolio_id, touched_asset, evaluation_date
+                self.db, touched_user_id, touched_org_id, touched_portfolio_id, touched_asset, evaluation_date
             )
 
         return results
 
-    def _pending_signals(self, evaluation_date: date_type, user_id: uuid.UUID | None) -> list[Signal]:
+    def _pending_signals(self, evaluation_date: date_type, org_id: uuid.UUID | None) -> list[Signal]:
         already_evaluated = select(SignalPerformance.signal_id)
         stmt = select(Signal).where(Signal.date < evaluation_date, Signal.id.not_in(already_evaluated))
-        if user_id is not None:
-            stmt = stmt.where(Signal.user_id == user_id)
+        if org_id is not None:
+            stmt = stmt.where(Signal.org_id == org_id)
         return list(self.db.scalars(stmt.order_by(Signal.date)))
 
     @staticmethod

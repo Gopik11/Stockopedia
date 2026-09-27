@@ -53,6 +53,7 @@ from app.auth import service as auth_service  # noqa: E402
 from app.auth.schemas import RegisterRequest  # noqa: E402
 from app.core.exceptions import ValidationAppError  # noqa: E402
 from app.db.models.account import Account  # noqa: E402
+from app.db.models.organization import Organization  # noqa: E402
 from app.db.models.trade import TradeType  # noqa: E402
 from app.db.models.user import User  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
@@ -72,18 +73,20 @@ DEFAULT_ACCOUNT_NAME = "Seed Portfolio (50 stocks, 5 sectors)"
 DEFAULT_PER_POSITION_DOLLARS = 10_000.0
 
 
-def _get_or_create_user(db, email: str, password: str) -> User:
+def _get_or_create_user_and_org(db, email: str, password: str) -> tuple[User, Organization]:
     existing = db.scalar(select(User).where(User.email == email))
     if existing is not None:
-        return existing
-    return auth_service.register_user(db, RegisterRequest(email=email, password=password))
+        org = db.get(Organization, existing.last_org_id)
+        return existing, org
+    user, org, _ent = auth_service.register_user(db, RegisterRequest(email=email, password=password))
+    return user, org
 
 
-def _get_or_create_account(db, user: User, name: str) -> Account:
-    existing = crud.get_account_by_name(db, name, user.id)
+def _get_or_create_account(db, org: Organization, user: User, name: str) -> Account:
+    existing = crud.get_account_by_name(db, name, org.id)
     if existing is not None:
         return existing
-    return crud.create_account(db, AccountCreate(name=name), user.id)
+    return crud.create_account(db, AccountCreate(name=name), org.id, user.id)
 
 
 def _ingest_price_history(db, range_: str) -> dict[str, int]:
@@ -106,8 +109,8 @@ def _ingest_price_history(db, range_: str) -> dict[str, int]:
 def run(email: str, password: str, account_name: str, per_position_dollars: float, range_: str) -> None:
     db = SessionLocal()
     try:
-        user = _get_or_create_user(db, email, password)
-        account = _get_or_create_account(db, user, account_name)
+        user, org = _get_or_create_user_and_org(db, email, password)
+        account = _get_or_create_account(db, org, user, account_name)
 
         _ingest_price_history(db, range_)
 
@@ -136,7 +139,7 @@ def run(email: str, password: str, account_name: str, per_position_dollars: floa
                         latest_price,
                         0.0,
                         datetime.now(timezone.utc),
-                        user.id,
+                        org.id,
                     )
                     bought += 1
                 except ValidationAppError as exc:

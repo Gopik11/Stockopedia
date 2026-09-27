@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,6 +34,7 @@ class AccountRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    org_id: uuid.UUID
     name: str
     broker: str | None
     base_currency: str

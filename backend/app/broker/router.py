@@ -1,7 +1,9 @@
+import uuid
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_org_id, get_current_user
 from app.broker import service
 from app.broker.schemas import (
     BrokerConnectRequest,
@@ -22,8 +24,9 @@ def connect(
     payload: BrokerConnectRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> BrokerConnectResponse:
-    service.connect_broker(db, current_user.id, payload.account_id, payload.credentials)
+    service.connect_broker(db, org_id, current_user.id, payload.account_id, payload.credentials)
     return BrokerConnectResponse(
         account_id=payload.account_id, connected=True, base_url=payload.credentials.base_url
     )
@@ -33,15 +36,15 @@ def connect(
 def sync_positions(
     payload: SyncPositionsRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> SyncPositionsResult:
-    return service.sync_positions(db, current_user.id, payload.account_id, payload.credentials)
+    return service.sync_positions(db, org_id, payload.account_id, payload.credentials)
 
 
 @router.post("/sync_trades", response_model=SyncTradesResult)
 def sync_trades(
     payload: SyncTradesRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> SyncTradesResult:
-    return service.sync_trades(db, current_user.id, payload.account_id, payload.credentials)
+    return service.sync_trades(db, org_id, payload.account_id, payload.credentials)

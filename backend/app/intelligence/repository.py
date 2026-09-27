@@ -18,6 +18,7 @@ class SignalRepository:
         self,
         *,
         portfolio_id: int,
+        org_id: uuid.UUID,
         asset: str,
         date: date_type,
         user_id: uuid.UUID,
@@ -30,40 +31,41 @@ class SignalRepository:
             for key, value in fields.items():
                 setattr(existing, key, value)
             existing.user_id = user_id
+            existing.org_id = org_id
             self.db.commit()
             self.db.refresh(existing)
             return existing
 
-        signal = Signal(portfolio_id=portfolio_id, asset=asset, date=date, user_id=user_id, **fields)
+        signal = Signal(portfolio_id=portfolio_id, org_id=org_id, asset=asset, date=date, user_id=user_id, **fields)
         self.db.add(signal)
         self.db.commit()
         self.db.refresh(signal)
         return signal
 
-    def get_for_date(self, portfolio_id: int, date: date_type, user_id: uuid.UUID) -> list[Signal]:
+    def get_for_date(self, portfolio_id: int, date: date_type, org_id: uuid.UUID) -> list[Signal]:
         return list(
             self.db.scalars(
                 select(Signal)
-                .where(Signal.portfolio_id == portfolio_id, Signal.date == date, Signal.user_id == user_id)
+                .where(Signal.portfolio_id == portfolio_id, Signal.date == date, Signal.org_id == org_id)
                 .order_by(Signal.asset)
             )
         )
 
-    def get_latest(self, portfolio_id: int, user_id: uuid.UUID) -> list[Signal]:
+    def get_latest(self, portfolio_id: int, org_id: uuid.UUID) -> list[Signal]:
         latest_date = self.db.scalar(
             select(Signal.date)
-            .where(Signal.portfolio_id == portfolio_id, Signal.user_id == user_id)
+            .where(Signal.portfolio_id == portfolio_id, Signal.org_id == org_id)
             .order_by(Signal.date.desc())
             .limit(1)
         )
         if latest_date is None:
             return []
-        return self.get_for_date(portfolio_id, latest_date, user_id)
+        return self.get_for_date(portfolio_id, latest_date, org_id)
 
     def get_history(
-        self, portfolio_id: int, user_id: uuid.UUID, asset: str | None = None, limit: int = 90
+        self, portfolio_id: int, org_id: uuid.UUID, asset: str | None = None, limit: int = 90
     ) -> list[Signal]:
-        stmt = select(Signal).where(Signal.portfolio_id == portfolio_id, Signal.user_id == user_id)
+        stmt = select(Signal).where(Signal.portfolio_id == portfolio_id, Signal.org_id == org_id)
         if asset is not None:
             stmt = stmt.where(Signal.asset == asset)
         stmt = stmt.order_by(Signal.date.desc()).limit(limit)

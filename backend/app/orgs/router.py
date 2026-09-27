@@ -42,7 +42,16 @@ def _require_org(context: dict) -> tuple[Organization, Entitlements]:
 @router.get("", response_model=OrgOverview)
 def get_org(context: dict = Depends(get_current_org_context)) -> OrgOverview:
     org, ent = _require_org(context)
-    return OrgOverview(id=org.id, name=org.name, slug=org.slug, status=org.status, role=ent.role, entitlements=_entitlements_read(ent))
+    return OrgOverview(
+        id=org.id,
+        name=org.name,
+        display_name=org.display_name,
+        slug=org.slug,
+        kind=org.kind,
+        status=org.status,
+        role=ent.role,
+        entitlements=_entitlements_read(ent),
+    )
 
 
 @router.get("/members", response_model=MembersResponse)

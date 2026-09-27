@@ -120,6 +120,7 @@ def evaluate_and_notify_account(db: Session, account: Account) -> list[dict]:
         db.add(
             AlertNotification(
                 account_id=account.id,
+                org_id=account.org_id,
                 alert_type=alert["type"],
                 alert_key=_alert_key(alert),
                 message=alert["message"],
@@ -136,9 +137,11 @@ def evaluate_and_notify_account(db: Session, account: Account) -> list[dict]:
     return new_alerts
 
 
-def evaluate_and_notify_for_user(db: Session, user_id) -> list[dict]:
-    """Scopes to one user's own accounts — used by `POST /alerts/run_now`."""
-    accounts = crud.list_accounts(db, user_id)
+def evaluate_and_notify_for_org(db: Session, org_id) -> list[dict]:
+    """Scopes to every account in the caller's workspace — used by
+    `POST /alerts/run_now`. A firm workspace's members share the same
+    accounts, so this evaluates all of them, not just the caller's own."""
+    accounts = crud.list_accounts(db, org_id)
     new_alerts: list[dict] = []
     for account in accounts:
         new_alerts.extend(evaluate_and_notify_account(db, account))

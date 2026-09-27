@@ -1,10 +1,10 @@
+import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
-from app.db.models.user import User
+from app.auth.dependencies import get_current_org_id
 from app.db.session import get_db
 from app.optimization.optimizer import OptimizerCore
 from app.optimization.repository import OptimizationRepository, to_read
@@ -21,9 +21,9 @@ router = APIRouter(prefix="/optimization", tags=["optimization"])
 
 @router.post("/run", response_model=OptimizationResultRead)
 def run_optimization(
-    payload: OptimizationRunRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    payload: OptimizationRunRequest, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> OptimizationResultRead:
-    account = require_account(db, payload.portfolio_id, current_user.id)
+    account = require_account(db, payload.portfolio_id, org_id)
 
     optimizer = OptimizerCore(db)
     result = optimizer.run(account, payload.method, payload.constraints)
@@ -31,6 +31,7 @@ def run_optimization(
     repository = OptimizationRepository(db)
     record = repository.upsert(
         user_id=account.user_id,
+        org_id=org_id,
         portfolio_id=account.id,
         date=datetime.now(timezone.utc).date(),
         optimal_weights=result["optimal_weights"],
@@ -43,11 +44,11 @@ def run_optimization(
 
 @router.get("/latest", response_model=LatestOptimizationResponse)
 def get_latest(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> LatestOptimizationResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = OptimizationRepository(db)
-    record = repository.get_latest(portfolio_id, current_user.id)
+    record = repository.get_latest(portfolio_id, org_id)
     return LatestOptimizationResponse(result=to_read(record) if record else None)
 
 
@@ -56,9 +57,9 @@ def get_history(
     portfolio_id: int,
     limit: int = 90,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> HistoryOptimizationResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = OptimizationRepository(db)
-    records = repository.get_history(portfolio_id, current_user.id, limit)
+    records = repository.get_history(portfolio_id, org_id, limit)
     return HistoryOptimizationResponse(results=[to_read(record) for record in records])

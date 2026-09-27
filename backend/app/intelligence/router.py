@@ -1,11 +1,11 @@
+import uuid
 from datetime import date as date_type
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user, get_current_user_ws
+from app.auth.dependencies import get_current_org_id, get_current_user_ws
 from app.core.exceptions import UnauthorizedError
-from app.db.models.user import User
 from app.db.session import get_db
 from app.intelligence.pipeline import DailyIntelligencePipeline
 from app.intelligence.repository import SignalRepository
@@ -23,11 +23,11 @@ ws_router = APIRouter(tags=["intelligence"])
 
 @router.get("/today", response_model=TodaySignalsResponse)
 def get_today(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> TodaySignalsResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = SignalRepository(db)
-    signals = repository.get_latest(portfolio_id, current_user.id)
+    signals = repository.get_latest(portfolio_id, org_id)
     return TodaySignalsResponse(
         date=signals[0].date if signals else None,
         signals=[SignalRead.model_validate(signal) for signal in signals],
@@ -40,20 +40,20 @@ def get_history(
     asset: str | None = None,
     limit: int = 90,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> HistorySignalsResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = SignalRepository(db)
-    signals = repository.get_history(portfolio_id, current_user.id, asset, limit)
+    signals = repository.get_history(portfolio_id, org_id, asset, limit)
     return HistorySignalsResponse(signals=[SignalRead.model_validate(signal) for signal in signals])
 
 
 @router.post("/run_now", response_model=RunNowResponse)
 async def run_now(
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> RunNowResponse:
     pipeline = DailyIntelligencePipeline(db)
-    signals = pipeline.run(user_id=current_user.id)
+    signals = pipeline.run(org_id=org_id)
     run_date = signals[0].date if signals else date_type.today()
 
     await connection_manager.broadcast(

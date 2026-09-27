@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
@@ -83,3 +85,33 @@ def get_current_user_ws(token: str | None, db: Session) -> User:
         raise UnauthorizedError("User for this token no longer exists")
 
     return user
+
+
+def get_current_org_id(claims: dict = Depends(get_current_access_claims)) -> uuid.UUID:
+    """The tenant key for every book query (accounts/trades/positions/lab
+    artifacts) — read directly from the access token's `org_id` claim rather
+    than re-resolved from the database on every call. This is a deliberate
+    exception to this codebase's usual "claims are advisory, re-verify from
+    DB" rule (see `app.auth.jwt.create_access_token`): re-deriving org
+    membership on every single portfolio read would be wasteful, and unlike
+    `is_platform_admin`, org_id isn't a privilege-escalation vector — at
+    worst a stale token scopes queries to an org the caller has since left,
+    which the next `/auth/me` or refresh corrects. A platform token (no org)
+    has `org_id: null` in its claims, so this correctly locks `/portfolio/*`
+    and friends out for platform admins with no workspace of their own."""
+    org_id = claims.get("org_id")
+    if not org_id:
+        raise ForbiddenError("This action requires a workspace — platform tokens have none")
+    return uuid.UUID(org_id)
+
+
+def get_current_org_id_ws(token: str | None) -> uuid.UUID:
+    """WebSocket equivalent of `get_current_org_id` — see `get_current_user_ws`
+    for why the token travels as a query param here instead of a header."""
+    if not token:
+        raise UnauthorizedError("Missing token")
+    claims = jwt_service.decode_access_claims(token)
+    org_id = claims.get("org_id")
+    if not org_id:
+        raise ForbiddenError("This action requires a workspace — platform tokens have none")
+    return uuid.UUID(org_id)

@@ -9,18 +9,25 @@ from app.db.models.broker_credential import BrokerCredential
 
 
 class BrokerCredentialRepository:
-    """Encrypted-at-rest storage for broker API credentials — replaces the Phase 3
-    in-memory dict with real, persisted, per-user storage."""
+    """Encrypted-at-rest storage for broker API credentials, scoped to a
+    workspace's account — not to whichever individual member connected it, so
+    any member with access to a shared firm account can trigger its sync.
+    `user_id` is recorded on the row as creator/audit metadata only."""
 
     def __init__(self, db: Session) -> None:
         self.db = db
 
     def upsert(
-        self, user_id: uuid.UUID, account_id: int, credentials: BrokerCredentials, broker: str = "alpaca"
+        self,
+        org_id: uuid.UUID,
+        user_id: uuid.UUID,
+        account_id: int,
+        credentials: BrokerCredentials,
+        broker: str = "alpaca",
     ) -> BrokerCredential:
         existing = self.db.scalar(
             select(BrokerCredential).where(
-                BrokerCredential.user_id == user_id,
+                BrokerCredential.org_id == org_id,
                 BrokerCredential.account_id == account_id,
                 BrokerCredential.broker == broker,
             )
@@ -34,6 +41,7 @@ class BrokerCredentialRepository:
             return existing
 
         record = BrokerCredential(
+            org_id=org_id,
             user_id=user_id,
             account_id=account_id,
             broker=broker,
@@ -46,10 +54,10 @@ class BrokerCredentialRepository:
         self.db.refresh(record)
         return record
 
-    def get(self, user_id: uuid.UUID, account_id: int, broker: str = "alpaca") -> BrokerCredentials | None:
+    def get(self, org_id: uuid.UUID, account_id: int, broker: str = "alpaca") -> BrokerCredentials | None:
         record = self.db.scalar(
             select(BrokerCredential).where(
-                BrokerCredential.user_id == user_id,
+                BrokerCredential.org_id == org_id,
                 BrokerCredential.account_id == account_id,
                 BrokerCredential.broker == broker,
             )

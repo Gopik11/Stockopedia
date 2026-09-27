@@ -1,8 +1,9 @@
+import uuid
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
-from app.db.models.user import User
+from app.auth.dependencies import get_current_org_id, get_current_user
 from app.db.session import get_db
 from app.market_data.portfolio_series import MIN_HISTORY_LENGTH, build_portfolio_return_series
 from app.portfolio import crud
@@ -42,7 +43,7 @@ router = APIRouter(prefix="/predict", tags=["predictive"], dependencies=[Depends
 
 @router.get("/portfolio_data/{account_id}", response_model=PortfolioDataResponse)
 def get_portfolio_data(
-    account_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> PortfolioDataResponse:
     """Real, ingested-price-history-backed return series for an account's held
     positions. Lets the six predictive pages below default to "my actual
@@ -50,7 +51,7 @@ def get_portfolio_data(
     the same aligned real data `intelligence.pipeline.DailyIntelligencePipeline`
     generates daily signals from. Manual paste remains available on every page
     for a symbol not currently held."""
-    require_account(db, account_id, current_user.id)
+    require_account(db, account_id, org_id)
     positions = crud.list_positions(db, account_id)
     series = build_portfolio_return_series(db, positions)
     return PortfolioDataResponse(

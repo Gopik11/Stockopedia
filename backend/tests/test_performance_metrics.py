@@ -4,7 +4,7 @@ import pytest
 
 from app.db.models.signal_metrics import SignalMetrics
 from app.performance import metrics
-from tests.conftest import seed_performance_row, user_id_of
+from tests.conftest import org_id_of, seed_performance_row, user_id_of
 
 
 def test_compute_rolling_metrics_with_no_data_returns_all_none(client, db_session):
@@ -163,9 +163,10 @@ def test_alpha_score_is_the_product_of_its_three_components(client, db_session):
 def test_compute_and_store_metrics_persists_a_signal_metrics_row(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Store Metrics Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     seed_performance_row(db_session, account_id, user_id, "AAPL", 0, ml_prob_up=0.9, horizon_return_1d=0.01, error=0.02)
 
-    record = metrics.compute_and_store_metrics(db_session, user_id, account_id, "AAPL", date(2026, 1, 5))
+    record = metrics.compute_and_store_metrics(db_session, user_id, org_id, account_id, "AAPL", date(2026, 1, 5))
 
     assert isinstance(record, SignalMetrics)
     assert record.asset == "AAPL"
@@ -174,5 +175,5 @@ def test_compute_and_store_metrics_persists_a_signal_metrics_row(client, db_sess
     assert record.metrics_json["volatility_model_errors"]["garch"] == pytest.approx(record.metrics_json["mae"])
 
     # Running again for the same (user, portfolio, asset, date) updates in place.
-    again = metrics.compute_and_store_metrics(db_session, user_id, account_id, "AAPL", date(2026, 1, 5))
+    again = metrics.compute_and_store_metrics(db_session, user_id, org_id, account_id, "AAPL", date(2026, 1, 5))
     assert again.id == record.id

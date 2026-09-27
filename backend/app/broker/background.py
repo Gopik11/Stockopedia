@@ -15,14 +15,14 @@ async def run_periodic_sync(interval_seconds: float = 300.0) -> None:
         try:
             for credential in BrokerCredentialRepository(db).list_all():
                 try:
-                    positions_result = service.sync_positions(db, credential.user_id, credential.account_id)
+                    positions_result = service.sync_positions(db, credential.org_id, credential.account_id)
                     if positions_result.errors:
                         logger.warning(
                             "Broker position sync errors for account %s: %s",
                             credential.account_id,
                             positions_result.errors,
                         )
-                    trades_result = service.sync_trades(db, credential.user_id, credential.account_id)
+                    trades_result = service.sync_trades(db, credential.org_id, credential.account_id)
                     if trades_result.errors:
                         logger.warning(
                             "Broker trade sync errors for account %s: %s",

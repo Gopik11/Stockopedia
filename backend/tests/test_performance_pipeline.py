@@ -9,11 +9,13 @@ from app.db.models.signal_metrics import SignalMetrics
 from app.db.models.signal_performance import SignalPerformance
 from app.performance.evaluation_pipeline import EvaluationPipeline
 from app.predictive.regime_detection import VALID_LABELS
-from tests.conftest import user_id_of
+from tests.conftest import org_id_of, user_id_of
 
 
-def _create_signal(db_session, account_id, user_id, asset, signal_date, **fields) -> Signal:
-    signal = Signal(id=uuid.uuid4(), portfolio_id=account_id, user_id=user_id, asset=asset, date=signal_date, **fields)
+def _create_signal(db_session, account_id, org_id, user_id, asset, signal_date, **fields) -> Signal:
+    signal = Signal(
+        id=uuid.uuid4(), portfolio_id=account_id, org_id=org_id, user_id=user_id, asset=asset, date=signal_date, **fields
+    )
     db_session.add(signal)
     db_session.commit()
     db_session.refresh(signal)
@@ -43,16 +45,17 @@ PRICES = {
 def test_evaluation_pipeline_computes_horizon_returns_and_hit_rate(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Eval Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     _ingest_price_history(client, "AAPL", PRICES)
     _create_signal(
-        db_session, account_id, user_id, "AAPL", date(2026, 1, 1),
+        db_session, account_id, org_id, user_id, "AAPL", date(2026, 1, 1),
         ml_prob_up=0.8, volatility_forecast=0.20,
         factor_drift={"market": {"current_beta": 1.0, "drift_score": 0.1}},
         correlation_spike_prob=0.3, trend_direction=0.05, regime="risk-on",
     )
 
     pipeline = EvaluationPipeline(db_session)
-    results = pipeline.run(evaluation_date=date(2026, 1, 10), user_id=user_id)
+    results = pipeline.run(evaluation_date=date(2026, 1, 10), org_id=org_id)
 
     assert len(results) == 1
     performance = results[0]
@@ -69,11 +72,12 @@ def test_evaluation_pipeline_computes_horizon_returns_and_hit_rate(client, db_se
 def test_evaluation_pipeline_stores_rolling_metrics_for_touched_assets(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Metrics Trigger Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     _ingest_price_history(client, "AAPL", PRICES)
-    _create_signal(db_session, account_id, user_id, "AAPL", date(2026, 1, 1), ml_prob_up=0.8, volatility_forecast=0.2)
+    _create_signal(db_session, account_id, org_id, user_id, "AAPL", date(2026, 1, 1), ml_prob_up=0.8, volatility_forecast=0.2)
 
     pipeline = EvaluationPipeline(db_session)
-    pipeline.run(evaluation_date=date(2026, 1, 10), user_id=user_id)
+    pipeline.run(evaluation_date=date(2026, 1, 10), org_id=org_id)
 
     stored = db_session.scalar(
         select(SignalMetrics).where(
@@ -88,10 +92,11 @@ def test_evaluation_pipeline_stores_rolling_metrics_for_touched_assets(client, d
 def test_evaluation_pipeline_skips_signals_without_price_history(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "No Price History Test"}).json()["id"]
     user_id = user_id_of(client)
-    _create_signal(db_session, account_id, user_id, "ZZZZ", date(2026, 1, 1), ml_prob_up=0.8)
+    org_id = org_id_of(client)
+    _create_signal(db_session, account_id, org_id, user_id, "ZZZZ", date(2026, 1, 1), ml_prob_up=0.8)
 
     pipeline = EvaluationPipeline(db_session)
-    results = pipeline.run(evaluation_date=date(2026, 1, 10), user_id=user_id)
+    results = pipeline.run(evaluation_date=date(2026, 1, 10), org_id=org_id)
 
     assert results == []
 
@@ -99,11 +104,12 @@ def test_evaluation_pipeline_skips_signals_without_price_history(client, db_sess
 def test_evaluation_pipeline_does_not_evaluate_signals_from_the_evaluation_date_itself(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Same Day Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     _ingest_price_history(client, "AAPL", PRICES)
-    _create_signal(db_session, account_id, user_id, "AAPL", date(2026, 1, 10), ml_prob_up=0.8)
+    _create_signal(db_session, account_id, org_id, user_id, "AAPL", date(2026, 1, 10), ml_prob_up=0.8)
 
     pipeline = EvaluationPipeline(db_session)
-    results = pipeline.run(evaluation_date=date(2026, 1, 10), user_id=user_id)
+    results = pipeline.run(evaluation_date=date(2026, 1, 10), org_id=org_id)
 
     assert results == []
 
@@ -111,12 +117,13 @@ def test_evaluation_pipeline_does_not_evaluate_signals_from_the_evaluation_date_
 def test_evaluation_pipeline_does_not_re_evaluate_an_already_evaluated_signal(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "No Duplicate Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     _ingest_price_history(client, "AAPL", PRICES)
-    _create_signal(db_session, account_id, user_id, "AAPL", date(2026, 1, 1), ml_prob_up=0.8, volatility_forecast=0.2)
+    _create_signal(db_session, account_id, org_id, user_id, "AAPL", date(2026, 1, 1), ml_prob_up=0.8, volatility_forecast=0.2)
 
     pipeline = EvaluationPipeline(db_session)
-    first_run = pipeline.run(evaluation_date=date(2026, 1, 10), user_id=user_id)
-    second_run = pipeline.run(evaluation_date=date(2026, 1, 10), user_id=user_id)
+    first_run = pipeline.run(evaluation_date=date(2026, 1, 10), org_id=org_id)
+    second_run = pipeline.run(evaluation_date=date(2026, 1, 10), org_id=org_id)
 
     assert len(first_run) == 1
     assert second_run == []
@@ -124,14 +131,15 @@ def test_evaluation_pipeline_does_not_re_evaluate_an_already_evaluated_signal(cl
     assert len(all_rows) == 1
 
 
-def test_evaluation_pipeline_scopes_to_requested_user(client, second_client, db_session):
+def test_evaluation_pipeline_scopes_to_requested_org(client, second_client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Scoping Test"}).json()["id"]
     user_id = user_id_of(client)
-    second_user_id = user_id_of(second_client)
+    org_id = org_id_of(client)
+    second_org_id = org_id_of(second_client)
     _ingest_price_history(client, "AAPL", PRICES)
-    _create_signal(db_session, account_id, user_id, "AAPL", date(2026, 1, 1), ml_prob_up=0.8, volatility_forecast=0.2)
+    _create_signal(db_session, account_id, org_id, user_id, "AAPL", date(2026, 1, 1), ml_prob_up=0.8, volatility_forecast=0.2)
 
     pipeline = EvaluationPipeline(db_session)
-    results = pipeline.run(evaluation_date=date(2026, 1, 10), user_id=second_user_id)
+    results = pipeline.run(evaluation_date=date(2026, 1, 10), org_id=second_org_id)
 
     assert results == []

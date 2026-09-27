@@ -30,6 +30,7 @@ class ProvisionOrgRequest(BaseModel):
     status: str = "active"
     seats: int | None = None
     owner_email: EmailStr | None = None
+    kind: str = "firm"
 
 
 class PatchSubscriptionRequest(BaseModel):

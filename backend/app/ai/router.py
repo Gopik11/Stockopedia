@@ -1,10 +1,12 @@
+import uuid
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.ai import service
 from app.ai.company_synopsis import generate_company_synopsis
 from app.ai.schemas import CompanySynopsisResponse, DailyBriefingRequest, DailyBriefingResponse, SummaryResponse
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_org_id, get_current_user
 from app.db.models.user import User
 from app.db.session import get_db
 from app.intelligence.repository import SignalRepository
@@ -29,9 +31,9 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 
 @router.post("/summary/{account_id}", response_model=SummaryResponse)
 def summarize(
-    account_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> SummaryResponse:
-    require_account(db, account_id, current_user.id)
+    require_account(db, account_id, org_id)
     result = service.summarize_account(db, account_id)
     return SummaryResponse(**result)
 
@@ -74,31 +76,34 @@ def predictive_insights(
 
 @router.get("/daily_intelligence", response_model=DailyIntelligenceSummaryResponse)
 def daily_intelligence(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> DailyIntelligenceSummaryResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = SignalRepository(db)
-    signals = repository.get_latest(portfolio_id, current_user.id)
+    signals = repository.get_latest(portfolio_id, org_id)
     result = generate_daily_intelligence_summary(signals)
     return DailyIntelligenceSummaryResponse(**result)
 
 
 @router.get("/alpha_analyst", response_model=AlphaAnalystResponse)
 def alpha_analyst(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> AlphaAnalystResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     result = generate_alpha_analysis(db, current_user.id, portfolio_id)
     return AlphaAnalystResponse(**result)
 
 
 @router.get("/weekly_report", response_model=WeeklyAnalystResponse)
 def weekly_report_analyst(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> WeeklyAnalystResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = WeeklyReportRepository(db)
-    record = repository.get_latest(portfolio_id, current_user.id)
+    record = repository.get_latest(portfolio_id, org_id)
 
     if record is None:
         return WeeklyAnalystResponse(
@@ -127,11 +132,11 @@ def weekly_report_analyst(
 
 @router.get("/allocation_analyst", response_model=AllocationAnalystResponse)
 def allocation_analyst(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> AllocationAnalystResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = OptimizationRepository(db)
-    record = repository.get_latest(portfolio_id, current_user.id)
+    record = repository.get_latest(portfolio_id, org_id)
 
     if record is None:
         result = generate_allocation_analysis({})

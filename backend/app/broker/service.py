@@ -19,15 +19,15 @@ from app.portfolio import crud
 from app.portfolio.service import require_account
 
 
-def connect_broker(db: Session, user_id: uuid.UUID, account_id: int, credentials: BrokerCredentials) -> None:
-    require_account(db, account_id, user_id)
-    BrokerCredentialRepository(db).upsert(user_id, account_id, credentials)
+def connect_broker(db: Session, org_id: uuid.UUID, user_id: uuid.UUID, account_id: int, credentials: BrokerCredentials) -> None:
+    require_account(db, account_id, org_id)
+    BrokerCredentialRepository(db).upsert(org_id, user_id, account_id, credentials)
 
 
 def _resolve_credentials(
-    db: Session, user_id: uuid.UUID, account_id: int, credentials: BrokerCredentials | None
+    db: Session, org_id: uuid.UUID, account_id: int, credentials: BrokerCredentials | None
 ) -> BrokerCredentials:
-    resolved = credentials or BrokerCredentialRepository(db).get(user_id, account_id)
+    resolved = credentials or BrokerCredentialRepository(db).get(org_id, account_id)
     if resolved is None:
         raise ExternalServiceError(
             f"No broker credentials stored for account {account_id}; call /broker/connect first "
@@ -37,10 +37,10 @@ def _resolve_credentials(
 
 
 def sync_positions(
-    db: Session, user_id: uuid.UUID, account_id: int, credentials: BrokerCredentials | None = None
+    db: Session, org_id: uuid.UUID, account_id: int, credentials: BrokerCredentials | None = None
 ) -> SyncPositionsResult:
-    require_account(db, account_id, user_id)
-    resolved_credentials = _resolve_credentials(db, user_id, account_id, credentials)
+    require_account(db, account_id, org_id)
+    resolved_credentials = _resolve_credentials(db, org_id, account_id, credentials)
     client = AlpacaClient(resolved_credentials)
 
     synced: list[SyncedPosition] = []
@@ -60,7 +60,7 @@ def sync_positions(
             instrument = crud.get_or_create_instrument(db, symbol)
             position = crud.get_position(db, account_id, instrument.id)
             if position is None:
-                position = Position(account_id=account_id, instrument_id=instrument.id, quantity=0.0, avg_cost=0.0)
+                position = Position(account_id=account_id, org_id=org_id, instrument_id=instrument.id, quantity=0.0, avg_cost=0.0)
                 db.add(position)
             position.quantity = quantity
             position.avg_cost = avg_cost
@@ -75,10 +75,10 @@ def sync_positions(
 
 
 def sync_trades(
-    db: Session, user_id: uuid.UUID, account_id: int, credentials: BrokerCredentials | None = None
+    db: Session, org_id: uuid.UUID, account_id: int, credentials: BrokerCredentials | None = None
 ) -> SyncTradesResult:
-    require_account(db, account_id, user_id)
-    resolved_credentials = _resolve_credentials(db, user_id, account_id, credentials)
+    require_account(db, account_id, org_id)
+    resolved_credentials = _resolve_credentials(db, org_id, account_id, credentials)
     client = AlpacaClient(resolved_credentials)
 
     synced: list[SyncedTrade] = []
@@ -101,8 +101,8 @@ def sync_trades(
             trade_date = datetime.fromisoformat(raw["filled_at"].replace("Z", "+00:00"))
 
             instrument = crud.get_or_create_instrument(db, symbol)
-            crud.create_trade(db, account_id, instrument.id, trade_type, quantity, price, 0.0, trade_date)
-            crud.recompute_position_from_trades(db, account_id, instrument.id)
+            crud.create_trade(db, account_id, org_id, instrument.id, trade_type, quantity, price, 0.0, trade_date)
+            crud.recompute_position_from_trades(db, account_id, org_id, instrument.id)
 
             synced.append(
                 SyncedTrade(

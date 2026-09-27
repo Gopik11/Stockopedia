@@ -11,7 +11,9 @@ Role = Literal["owner", "admin", "pm", "viewer"]
 class OrgOverview(BaseModel):
     id: uuid.UUID
     name: str
+    display_name: str | None
     slug: str
+    kind: str
     status: str
     role: str | None
     entitlements: EntitlementsRead

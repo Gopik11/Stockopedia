@@ -11,22 +11,31 @@ from app.db.base import Base
 from app.db.types import GUID
 
 if TYPE_CHECKING:
+    from app.db.models.organization import Organization
     from app.db.models.position import Position
     from app.db.models.trade import Trade
     from app.db.models.user import User
 
 
 class Account(Base):
+    """A book of trades/positions. `org_id` is the tenant key and the only
+    column ownership checks use (see `app.portfolio.service.require_account`)
+    — this is what lets a firm workspace's members share the same accounts.
+    `user_id` is kept only as creator/audit metadata post-migration; it is
+    never used for access control."""
+
     __tablename__ = "accounts"
-    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_account_user_name"),)
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_account_org_name"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     broker: Mapped[str | None] = mapped_column(String(100), nullable=True)
     base_currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+    organization: Mapped["Organization"] = relationship()
     user: Mapped["User"] = relationship(back_populates="accounts")
     positions: Mapped[list["Position"]] = relationship(back_populates="account", cascade="all, delete-orphan")
     trades: Mapped[list["Trade"]] = relationship(back_populates="account", cascade="all, delete-orphan")

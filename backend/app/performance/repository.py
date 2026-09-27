@@ -22,6 +22,7 @@ class PerformanceRepository:
         *,
         signal_id: uuid.UUID,
         user_id: uuid.UUID,
+        org_id: uuid.UUID,
         portfolio_id: int,
         asset: str,
         date: date_type,
@@ -32,6 +33,7 @@ class PerformanceRepository:
             for key, value in fields.items():
                 setattr(existing, key, value)
             existing.user_id = user_id
+            existing.org_id = org_id
             existing.portfolio_id = portfolio_id
             existing.asset = asset
             existing.date = date
@@ -40,7 +42,7 @@ class PerformanceRepository:
             return existing
 
         record = SignalPerformance(
-            signal_id=signal_id, user_id=user_id, portfolio_id=portfolio_id, asset=asset, date=date, **fields
+            signal_id=signal_id, user_id=user_id, org_id=org_id, portfolio_id=portfolio_id, asset=asset, date=date, **fields
         )
         self.db.add(record)
         self.db.commit()

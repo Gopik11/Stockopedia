@@ -55,8 +55,16 @@ def register_user(db: Session, payload: RegisterRequest) -> tuple[User, Organiza
     db.add(user)
     db.flush()
 
+    # Public register never asks an individual to name a company — a personal
+    # workspace's technical `name` stays "{email} workspace" (used for the
+    # slug and shown to superadmins), while `display_name` is what the UI
+    # shows the individual themselves: their email's local part, or their
+    # chosen `workspace_name` if they gave one. See app.entitlements /
+    # Organization.kind's docstring for why this is still an `organizations`
+    # row rather than a separate "personal user" concept.
     org_name = payload.org_name or f"{payload.email} workspace"
-    org = Organization(name=org_name, slug=slugify_org_name(org_name))
+    display_name = payload.org_name or payload.email.split("@", 1)[0]
+    org = Organization(name=org_name, slug=slugify_org_name(org_name), kind="personal", display_name=display_name)
     db.add(org)
     db.flush()
 

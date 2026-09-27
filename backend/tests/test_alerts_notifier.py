@@ -11,8 +11,11 @@ MIN_HISTORY_LENGTH = 40
 
 
 def _seed_position(db_session, account_id, symbol, quantity, avg_cost, prices=None):
+    org_id = crud.get_account(db_session, account_id).org_id
     instrument = crud.get_or_create_instrument(db_session, symbol)
-    db_session.add(Position(account_id=account_id, instrument_id=instrument.id, quantity=quantity, avg_cost=avg_cost))
+    db_session.add(
+        Position(account_id=account_id, org_id=org_id, instrument_id=instrument.id, quantity=quantity, avg_cost=avg_cost)
+    )
     db_session.commit()
 
     if prices is not None:
@@ -26,8 +29,11 @@ def _add_position_only(db_session, account_id, symbol, quantity, avg_cost):
     """Re-adds a Position for a symbol whose PriceHistory was already seeded
     earlier in the test — re-inserting the same (instrument_id, price_date)
     rows via `_seed_position` would violate PriceHistory's unique constraint."""
+    org_id = crud.get_account(db_session, account_id).org_id
     instrument = crud.get_or_create_instrument(db_session, symbol)
-    db_session.add(Position(account_id=account_id, instrument_id=instrument.id, quantity=quantity, avg_cost=avg_cost))
+    db_session.add(
+        Position(account_id=account_id, org_id=org_id, instrument_id=instrument.id, quantity=quantity, avg_cost=avg_cost)
+    )
     db_session.commit()
 
 

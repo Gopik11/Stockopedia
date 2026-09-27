@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.auth.jwt import decode_token
 from app.db.base import Base
+from app.db.models.account import Account
 from app.db.models.plan import Plan
 from app.db.models.price_history import PriceHistory
 from app.db.models.signal import Signal
@@ -158,6 +159,16 @@ def user_id_of(client) -> uuid.UUID:
     return decode_token(client.auth_token, expected_type="access")
 
 
+def org_id_of(client) -> uuid.UUID:
+    """Decodes the caller's workspace id from the same access token — every
+    account/trade/position/lab-artifact row is now tenant-scoped by org_id,
+    not user_id (see app.portfolio.service.require_account)."""
+    from app.auth.jwt import decode_access_claims
+
+    claims = decode_access_claims(client.auth_token)
+    return uuid.UUID(claims["org_id"])
+
+
 _SIGNAL_FIELDS = {
     "ml_prob_up",
     "regime",
@@ -191,10 +202,12 @@ def seed_performance_row(
     assert not overrides, f"Unrecognized fields: {overrides}"
 
     row_date = date(2026, 1, 1) + timedelta(days=day_offset)
+    org_id = db_session.get(Account, account_id).org_id
 
     signal = Signal(
         id=uuid.uuid4(),
         portfolio_id=account_id,
+        org_id=org_id,
         user_id=user_id,
         asset=asset,
         date=row_date,
@@ -213,6 +226,7 @@ def seed_performance_row(
         id=uuid.uuid4(),
         signal_id=signal.id,
         user_id=user_id,
+        org_id=org_id,
         portfolio_id=account_id,
         asset=asset,
         date=row_date,

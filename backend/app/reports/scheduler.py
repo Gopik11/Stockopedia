@@ -43,6 +43,7 @@ async def run_weekly_reports_once() -> int:
             pdf_bytes = generate_weekly_report_pdf(report)
             repository.upsert(
                 user_id=account.user_id,
+                org_id=account.org_id,
                 portfolio_id=account.id,
                 week_start=date_type.fromisoformat(report["week_start"]),
                 week_end=date_type.fromisoformat(report["week_end"]),

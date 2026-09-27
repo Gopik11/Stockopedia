@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 from app.optimization.repository import OptimizationRepository, to_read
-from tests.conftest import user_id_of
+from tests.conftest import org_id_of, user_id_of
 
 SAMPLE_RATIONALE = {
     "method": "mean_variance",
@@ -26,17 +26,18 @@ SAMPLE_RISK_METRICS = {
 def test_upsert_creates_then_updates(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Repo Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     repository = OptimizationRepository(db_session)
 
     created = repository.upsert(
-        user_id=user_id, portfolio_id=account_id, date=date(2026, 1, 5),
+        user_id=user_id, org_id=org_id, portfolio_id=account_id, date=date(2026, 1, 5),
         optimal_weights={"AAPL": 1.0}, rationale=SAMPLE_RATIONALE, risk_metrics=SAMPLE_RISK_METRICS,
     )
     assert created.optimal_weights == {"AAPL": 1.0}
 
     updated_weights = {"AAPL": 0.5, "MSFT": 0.5}
     updated = repository.upsert(
-        user_id=user_id, portfolio_id=account_id, date=date(2026, 1, 5),
+        user_id=user_id, org_id=org_id, portfolio_id=account_id, date=date(2026, 1, 5),
         optimal_weights=updated_weights, rationale=SAMPLE_RATIONALE, risk_metrics=SAMPLE_RISK_METRICS,
     )
 
@@ -47,18 +48,19 @@ def test_upsert_creates_then_updates(client, db_session):
 def test_get_latest_returns_the_most_recent_date(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Latest Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     repository = OptimizationRepository(db_session)
 
     repository.upsert(
-        user_id=user_id, portfolio_id=account_id, date=date(2026, 1, 5),
+        user_id=user_id, org_id=org_id, portfolio_id=account_id, date=date(2026, 1, 5),
         optimal_weights={}, rationale=SAMPLE_RATIONALE, risk_metrics=SAMPLE_RISK_METRICS,
     )
     repository.upsert(
-        user_id=user_id, portfolio_id=account_id, date=date(2026, 1, 6),
+        user_id=user_id, org_id=org_id, portfolio_id=account_id, date=date(2026, 1, 6),
         optimal_weights={"MSFT": 1.0}, rationale=SAMPLE_RATIONALE, risk_metrics=SAMPLE_RISK_METRICS,
     )
 
-    latest = repository.get_latest(account_id, user_id)
+    latest = repository.get_latest(account_id, org_id)
 
     assert latest.date == date(2026, 1, 6)
     assert latest.optimal_weights == {"MSFT": 1.0}
@@ -66,23 +68,24 @@ def test_get_latest_returns_the_most_recent_date(client, db_session):
 
 def test_get_latest_with_no_results_returns_none(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Empty Latest"}).json()["id"]
-    user_id = user_id_of(client)
+    org_id = org_id_of(client)
 
-    assert OptimizationRepository(db_session).get_latest(account_id, user_id) is None
+    assert OptimizationRepository(db_session).get_latest(account_id, org_id) is None
 
 
 def test_get_history_respects_limit(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "History Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     repository = OptimizationRepository(db_session)
 
     for i in range(4):
         repository.upsert(
-            user_id=user_id, portfolio_id=account_id, date=date(2026, 1, 5) + timedelta(days=i),
+            user_id=user_id, org_id=org_id, portfolio_id=account_id, date=date(2026, 1, 5) + timedelta(days=i),
             optimal_weights={}, rationale=SAMPLE_RATIONALE, risk_metrics=SAMPLE_RISK_METRICS,
         )
 
-    history = repository.get_history(account_id, user_id, limit=2)
+    history = repository.get_history(account_id, org_id, limit=2)
 
     assert len(history) == 2
 
@@ -90,8 +93,9 @@ def test_get_history_respects_limit(client, db_session):
 def test_to_read_reconstructs_full_result_from_rationale_and_risk_metrics(client, db_session):
     account_id = client.post("/portfolio/accounts", json={"name": "Read Test"}).json()["id"]
     user_id = user_id_of(client)
+    org_id = org_id_of(client)
     record = OptimizationRepository(db_session).upsert(
-        user_id=user_id, portfolio_id=account_id, date=date(2026, 1, 5),
+        user_id=user_id, org_id=org_id, portfolio_id=account_id, date=date(2026, 1, 5),
         optimal_weights={"AAPL": 1.0}, rationale=SAMPLE_RATIONALE, risk_metrics=SAMPLE_RISK_METRICS,
     )
 

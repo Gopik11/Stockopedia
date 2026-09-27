@@ -51,12 +51,12 @@ class DailyIntelligencePipeline:
         self.db = db
         self.repository = SignalRepository(db)
 
-    def run(self, run_date: date_type | None = None, user_id: uuid.UUID | None = None) -> list[Signal]:
-        """`user_id=None` (the scheduled/background default) runs for every user's
-        accounts; passing a specific `user_id` (used by `POST /intelligence/run_now`)
-        scopes the run to just that user's own accounts."""
+    def run(self, run_date: date_type | None = None, org_id: uuid.UUID | None = None) -> list[Signal]:
+        """`org_id=None` (the scheduled/background default) runs for every
+        workspace's accounts; passing a specific `org_id` (used by `POST
+        /intelligence/run_now`) scopes the run to just that workspace's accounts."""
         run_date = run_date or datetime.now(timezone.utc).date()
-        accounts = crud.list_accounts(self.db, user_id) if user_id is not None else crud.list_all_accounts(self.db)
+        accounts = crud.list_accounts(self.db, org_id) if org_id is not None else crud.list_all_accounts(self.db)
 
         results: list[Signal] = []
         for account in accounts:
@@ -90,7 +90,7 @@ class DailyIntelligencePipeline:
                 symbol, series.prices_by_symbol[symbol], series.returns_by_symbol, series.factor_returns, series.weights
             )
             signal = self.repository.upsert(
-                portfolio_id=account.id, asset=symbol, date=run_date, user_id=account.user_id, **fields
+                portfolio_id=account.id, org_id=account.org_id, asset=symbol, date=run_date, user_id=account.user_id, **fields
             )
             results.append(signal)
 

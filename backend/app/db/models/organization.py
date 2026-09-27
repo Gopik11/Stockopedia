@@ -30,6 +30,12 @@ class Organization(Base):
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     slug: Mapped[str] = mapped_column(String(220), unique=True, index=True, nullable=False)
+    # "personal" (an individual's own book — the default on public register, never
+    # shown an "Organization name" field) vs "firm" (a team/family-office workspace
+    # with members and seats). Purely a display/UX distinction — the tenant model,
+    # billing, and every ownership check are identical for both; see app.entitlements.
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="personal")
+    display_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     billing_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     edition_override: Mapped[str | None] = mapped_column(String(20), nullable=True)

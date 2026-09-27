@@ -19,6 +19,7 @@ class WeeklyReportRepository:
         self,
         *,
         user_id: uuid.UUID,
+        org_id: uuid.UUID,
         portfolio_id: int,
         week_start: date_type,
         week_end: date_type,
@@ -27,12 +28,13 @@ class WeeklyReportRepository:
     ) -> WeeklyReport:
         existing = self.db.scalar(
             select(WeeklyReport).where(
-                WeeklyReport.user_id == user_id,
+                WeeklyReport.org_id == org_id,
                 WeeklyReport.portfolio_id == portfolio_id,
                 WeeklyReport.week_end == week_end,
             )
         )
         if existing is not None:
+            existing.user_id = user_id
             existing.week_start = week_start
             existing.report_json = report_json
             if pdf_blob is not None:
@@ -43,6 +45,7 @@ class WeeklyReportRepository:
 
         record = WeeklyReport(
             user_id=user_id,
+            org_id=org_id,
             portfolio_id=portfolio_id,
             week_start=week_start,
             week_end=week_end,
@@ -54,19 +57,19 @@ class WeeklyReportRepository:
         self.db.refresh(record)
         return record
 
-    def get_latest(self, portfolio_id: int, user_id: uuid.UUID) -> WeeklyReport | None:
+    def get_latest(self, portfolio_id: int, org_id: uuid.UUID) -> WeeklyReport | None:
         return self.db.scalar(
             select(WeeklyReport)
-            .where(WeeklyReport.portfolio_id == portfolio_id, WeeklyReport.user_id == user_id)
+            .where(WeeklyReport.portfolio_id == portfolio_id, WeeklyReport.org_id == org_id)
             .order_by(WeeklyReport.week_end.desc())
             .limit(1)
         )
 
-    def get_history(self, portfolio_id: int, user_id: uuid.UUID, limit: int = 52) -> list[WeeklyReport]:
+    def get_history(self, portfolio_id: int, org_id: uuid.UUID, limit: int = 52) -> list[WeeklyReport]:
         return list(
             self.db.scalars(
                 select(WeeklyReport)
-                .where(WeeklyReport.portfolio_id == portfolio_id, WeeklyReport.user_id == user_id)
+                .where(WeeklyReport.portfolio_id == portfolio_id, WeeklyReport.org_id == org_id)
                 .order_by(WeeklyReport.week_end.desc())
                 .limit(limit)
             )

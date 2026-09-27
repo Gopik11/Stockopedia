@@ -40,7 +40,7 @@ def provision_org(db: Session, actor: User, payload: ProvisionOrgRequest) -> Org
     if plan is None:
         raise ValidationAppError(f"Unknown plan '{payload.plan_code}'")
 
-    org = Organization(name=payload.name, slug=slugify_org_name(payload.name))
+    org = Organization(name=payload.name, slug=slugify_org_name(payload.name), kind=payload.kind, display_name=payload.name)
     db.add(org)
     db.flush()
 

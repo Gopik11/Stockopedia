@@ -1,0 +1,128 @@
+"""The acceptance tests the multi-tenant book-schema master prompt explicitly
+required: cross-workspace isolation, invited-member visibility, platform-admin
+lockout from tenant data, and personal-workspace register semantics."""
+from app.auth.jwt import create_access_token
+
+
+def test_user_a_cannot_read_user_b_account_by_id(client, second_client):
+    account_id = client.post("/portfolio/accounts", json={"name": "Alice Book"}).json()["id"]
+
+    response = second_client.get(f"/portfolio/accounts/{account_id}")
+
+    assert response.status_code == 404
+
+
+def test_user_a_cannot_record_a_trade_against_user_b_account(client, second_client):
+    account_id = client.post("/portfolio/accounts", json={"name": "Alice Book"}).json()["id"]
+
+    response = second_client.post(
+        "/portfolio/trades",
+        json={
+            "account_id": account_id, "symbol": "AAPL", "trade_type": "BUY",
+            "quantity": 1, "price": 100.0, "fee": 0.0, "trade_date": "2026-01-01T00:00:00",
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_user_a_cannot_delete_user_b_account(client, second_client):
+    account_id = client.post("/portfolio/accounts", json={"name": "Alice Book"}).json()["id"]
+
+    response = second_client.delete(f"/portfolio/accounts/{account_id}")
+
+    assert response.status_code == 404
+    assert client.get(f"/portfolio/accounts/{account_id}").status_code == 200
+
+
+def test_invited_viewer_sees_the_inviting_workspaces_accounts_not_their_own(raw_client):
+    owner = raw_client.post("/auth/register", json={"email": "owner-iso@example.com", "password": "SecurePass123"})
+    owner_token = owner.json()["access_token"]
+    account_id = raw_client.post(
+        "/portfolio/accounts", json={"name": "Firm Book"}, headers={"Authorization": f"Bearer {owner_token}"}
+    ).json()["id"]
+
+    raw_client.post("/auth/register", json={"email": "viewer-iso@example.com", "password": "SecurePass123"})
+    invite = raw_client.post(
+        "/org/invites",
+        json={"email": "viewer-iso@example.com", "role": "viewer"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert invite.status_code == 201
+
+    # The invited viewer's own token still carries their personal workspace's
+    # org_id, not the firm's — switch-org is required to actually see the
+    # firm's accounts, matching "JWT org_id is the only tenant key".
+    viewer_login = raw_client.post("/auth/login", json={"email": "viewer-iso@example.com", "password": "SecurePass123"})
+    viewer_token = viewer_login.json()["access_token"]
+    owner_accounts = raw_client.get("/portfolio/accounts", headers={"Authorization": f"Bearer {owner_token}"}).json()
+    assert len(owner_accounts) == 1  # sanity: owner's own token still sees the firm account
+
+    firm_org_id = _org_id_from_token(owner_token)
+    switch = raw_client.post(
+        "/auth/switch-org",
+        json={"org_id": firm_org_id},
+        headers={"Authorization": f"Bearer {viewer_token}"},
+    )
+    assert switch.status_code == 200
+    new_viewer_token = switch.json()["access_token"]
+
+    accounts = raw_client.get("/portfolio/accounts", headers={"Authorization": f"Bearer {new_viewer_token}"}).json()
+    assert len(accounts) == 1
+    assert accounts[0]["id"] == account_id
+
+
+def _org_id_from_token(token: str) -> str:
+    from app.auth.jwt import decode_access_claims
+
+    return decode_access_claims(token)["org_id"]
+
+
+def test_platform_admin_without_org_cannot_list_tenant_positions(raw_client, db_session):
+    from app.auth.security import hash_password
+    from app.db.models.user import User
+
+    tenant = raw_client.post("/auth/register", json={"email": "tenant-lockout@example.com", "password": "SecurePass123"})
+    tenant_token = tenant.json()["access_token"]
+    raw_client.post(
+        "/portfolio/accounts",
+        json={"name": "Tenant Book"},
+        headers={"Authorization": f"Bearer {tenant_token}"},
+    )
+
+    admin = User(email="lockout-admin@example.com", password_hash=hash_password("AdminPass123"), is_platform_admin=True, platform_role="superadmin")
+    db_session.add(admin)
+    db_session.commit()
+    admin_token = create_access_token(admin.id, claims={"org_id": None, "platform": True, "role": "superadmin"})
+
+    response = raw_client.get("/portfolio/accounts", headers={"Authorization": f"Bearer {admin_token}"})
+
+    assert response.status_code == 403
+
+
+def test_personal_register_creates_one_personal_workspace_with_mini_entitlements_and_empty_book(raw_client):
+    response = raw_client.post("/auth/register", json={"email": "solo-investor@example.com", "password": "SecurePass123"})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["org"]["name"] == "solo-investor@example.com workspace"
+    assert body["entitlements"]["edition"] == "mini"
+    assert body["entitlements"]["access"] is True
+
+    token = body["access_token"]
+    org_response = raw_client.get("/org", headers={"Authorization": f"Bearer {token}"})
+    assert org_response.status_code == 200
+    assert org_response.json()["kind"] == "personal"
+    assert org_response.json()["display_name"] == "solo-investor"
+
+    accounts = raw_client.get("/portfolio/accounts", headers={"Authorization": f"Bearer {token}"})
+    assert accounts.status_code == 200
+    assert accounts.json() == []
+
+
+def test_public_register_never_requires_an_organization_name(raw_client):
+    """No org_name in the request body at all — the whole point of a personal
+    workspace is that an individual never has to name a company."""
+    response = raw_client.post("/auth/register", json={"email": "no-org-name@example.com", "password": "SecurePass123"})
+    assert response.status_code == 201
+    assert response.json()["org"]["id"]

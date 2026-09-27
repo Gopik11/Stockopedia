@@ -3,7 +3,7 @@ from datetime import date
 from app.intelligence.pipeline import DailyIntelligencePipeline
 from app.intelligence.repository import SignalRepository
 from app.predictive import regime_detection
-from tests.conftest import PRICE_HISTORY_SYMBOLS, user_id_of
+from tests.conftest import PRICE_HISTORY_SYMBOLS, org_id_of
 
 
 def _buy_every_tracked_symbol(client, account_id: int) -> None:
@@ -99,7 +99,7 @@ def test_pipeline_run_twice_same_day_upserts_not_duplicates(client, db_session, 
     assert len(first) == len(second) == len(PRICE_HISTORY_SYMBOLS)
 
     repository = SignalRepository(db_session)
-    stored = repository.get_history(first[0].portfolio_id, first[0].user_id, limit=1000)
+    stored = repository.get_history(first[0].portfolio_id, first[0].org_id, limit=1000)
     assert len(stored) == len(PRICE_HISTORY_SYMBOLS)
 
 
@@ -114,12 +114,12 @@ def test_pipeline_uses_real_position_weights(client, db_session, seeded_price_hi
     assert len(signals) == len(PRICE_HISTORY_SYMBOLS)
 
 
-def test_pipeline_scopes_to_requested_user(client, second_client, db_session, seeded_price_history):
+def test_pipeline_scopes_to_requested_org(client, second_client, db_session, seeded_price_history):
     account_id = client.post("/portfolio/accounts", json={"name": "Alice Account"}).json()["id"]
     _buy_every_tracked_symbol(client, account_id)
     second_client.post("/portfolio/accounts", json={"name": "Bob Account"})
 
     pipeline = DailyIntelligencePipeline(db_session)
-    signals = pipeline.run(run_date=date(2026, 1, 1), user_id=user_id_of(second_client))
+    signals = pipeline.run(run_date=date(2026, 1, 1), org_id=org_id_of(second_client))
 
     assert signals == []

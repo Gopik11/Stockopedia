@@ -1,12 +1,12 @@
+import uuid
 from datetime import date as date_type
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 from starlette.responses import Response
 
-from app.auth.dependencies import get_current_user, get_current_user_ws
+from app.auth.dependencies import get_current_org_id, get_current_user_ws
 from app.core.exceptions import NotFoundError, UnauthorizedError
-from app.db.models.user import User
 from app.db.session import get_db
 from app.portfolio import crud
 from app.portfolio.service import require_account
@@ -27,11 +27,11 @@ ws_router = APIRouter(tags=["reports"])
 
 @router.get("/latest", response_model=LatestReportResponse)
 def get_latest(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> LatestReportResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = WeeklyReportRepository(db)
-    record = repository.get_latest(portfolio_id, current_user.id)
+    record = repository.get_latest(portfolio_id, org_id)
     return LatestReportResponse(report=to_read(record) if record else None)
 
 
@@ -40,21 +40,21 @@ def get_history(
     portfolio_id: int,
     limit: int = 52,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> HistoryReportResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = WeeklyReportRepository(db)
-    records = repository.get_history(portfolio_id, current_user.id, limit)
+    records = repository.get_history(portfolio_id, org_id, limit)
     return HistoryReportResponse(reports=[to_read(record) for record in records])
 
 
 @router.post("/run_now", response_model=RunNowResponse)
 async def run_now(
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> RunNowResponse:
     builder = WeeklyReportBuilder(db)
     repository = WeeklyReportRepository(db)
-    accounts = crud.list_accounts(db, current_user.id)
+    accounts = crud.list_accounts(db, org_id)
 
     created = []
     for account in accounts:
@@ -62,6 +62,7 @@ async def run_now(
         pdf_bytes = generate_weekly_report_pdf(report)
         record = repository.upsert(
             user_id=account.user_id,
+            org_id=org_id,
             portfolio_id=account.id,
             week_start=date_type.fromisoformat(report["week_start"]),
             week_end=date_type.fromisoformat(report["week_end"]),
@@ -77,11 +78,11 @@ async def run_now(
 
 @router.get("/latest/pdf")
 def get_latest_pdf(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> Response:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = WeeklyReportRepository(db)
-    record = repository.get_latest(portfolio_id, current_user.id)
+    record = repository.get_latest(portfolio_id, org_id)
     if record is None or record.pdf_blob is None:
         raise NotFoundError("No weekly report PDF available yet for this portfolio")
 

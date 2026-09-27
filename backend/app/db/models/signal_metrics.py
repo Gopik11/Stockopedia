@@ -13,6 +13,7 @@ from app.db.types import GUID
 
 if TYPE_CHECKING:
     from app.db.models.account import Account
+    from app.db.models.organization import Organization
     from app.db.models.user import User
 
 
@@ -33,6 +34,7 @@ class SignalMetrics(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    org_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     portfolio_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
     asset: Mapped[str] = mapped_column(String(20), nullable=False)
     date: Mapped[date_type] = mapped_column(Date, nullable=False)

@@ -1,9 +1,10 @@
+import uuid
 from datetime import date as date_type
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user, get_current_user_ws
+from app.auth.dependencies import get_current_org_id, get_current_user, get_current_user_ws
 from app.core.exceptions import UnauthorizedError
 from app.db.models.user import User
 from app.db.session import get_db
@@ -37,18 +38,21 @@ def get_benchmark_comparison(
     account_id: int,
     benchmark_symbol: str = benchmark.DEFAULT_BENCHMARK_SYMBOL,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> BenchmarkComparisonResponse:
-    require_account(db, account_id, current_user.id)
+    require_account(db, account_id, org_id)
     result = benchmark.compute_benchmark_comparison(db, account_id, benchmark_symbol)
     return BenchmarkComparisonResponse(**result)
 
 
 @router.get("/today", response_model=TodayPerformanceResponse)
 def get_today(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> TodayPerformanceResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = PerformanceRepository(db)
     rows = repository.get_today(portfolio_id, current_user.id)
     return TodayPerformanceResponse(
@@ -64,8 +68,9 @@ def get_history(
     limit: int = 90,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> HistoryPerformanceResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = PerformanceRepository(db)
     rows = repository.get_history(portfolio_id, current_user.id, asset, limit)
     return HistoryPerformanceResponse(performance=[SignalPerformanceRead.model_validate(row) for row in rows])
@@ -77,12 +82,13 @@ def get_metrics(
     asset: str | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> MetricsHistoryResponse:
     """Not in the Phase 5 spec's literal endpoint list, but necessary: the frontend
     dashboard's accuracy/regime/ML/volatility panels all read `signal_metrics` rows,
     and nothing else exposes them — the same kind of small, justified addition as
     Phase 4's `/auth/me`."""
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     repository = PerformanceRepository(db)
     rows = repository.get_latest_metrics(portfolio_id, current_user.id, asset)
     return MetricsHistoryResponse(
@@ -92,10 +98,10 @@ def get_metrics(
 
 @router.post("/run_now", response_model=RunEvaluationResponse)
 async def run_now(
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> RunEvaluationResponse:
     pipeline = EvaluationPipeline(db)
-    results = pipeline.run(user_id=current_user.id)
+    results = pipeline.run(org_id=org_id)
     evaluation_date = results[0].date if results else date_type.today()
 
     await connection_manager.broadcast(
@@ -112,9 +118,12 @@ async def run_now(
 
 @router.get("/alpha", response_model=AlphaScoresResponse)
 def get_alpha_scores(
-    portfolio_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    portfolio_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> AlphaScoresResponse:
-    require_account(db, portfolio_id, current_user.id)
+    require_account(db, portfolio_id, org_id)
     rankings = alpha_engine.rank_signals(db, current_user.id, portfolio_id)
     return AlphaScoresResponse(portfolio_id=portfolio_id, rankings=[AlphaScoreEntry(**entry) for entry in rankings])
 

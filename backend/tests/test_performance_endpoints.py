@@ -4,8 +4,9 @@ from datetime import date
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from app.db.models.account import Account
 from app.db.models.signal import Signal
-from tests.conftest import user_id_of
+from tests.conftest import org_id_of, user_id_of
 
 PAST_PRICES = {
     "2020-01-01": 100.0,
@@ -27,7 +28,10 @@ def _ingest_price_history(client, symbol: str, prices: dict[str, float]) -> None
 
 
 def _create_signal(db_session, account_id, user_id, asset, signal_date, **fields) -> Signal:
-    signal = Signal(id=uuid.uuid4(), portfolio_id=account_id, user_id=user_id, asset=asset, date=signal_date, **fields)
+    org_id = db_session.get(Account, account_id).org_id
+    signal = Signal(
+        id=uuid.uuid4(), portfolio_id=account_id, org_id=org_id, user_id=user_id, asset=asset, date=signal_date, **fields
+    )
     db_session.add(signal)
     db_session.commit()
     db_session.refresh(signal)

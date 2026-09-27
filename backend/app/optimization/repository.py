@@ -20,6 +20,7 @@ class OptimizationRepository:
         self,
         *,
         user_id: uuid.UUID,
+        org_id: uuid.UUID,
         portfolio_id: int,
         date: date_type,
         optimal_weights: dict[str, float],
@@ -28,12 +29,13 @@ class OptimizationRepository:
     ) -> OptimizationResult:
         existing = self.db.scalar(
             select(OptimizationResult).where(
-                OptimizationResult.user_id == user_id,
+                OptimizationResult.org_id == org_id,
                 OptimizationResult.portfolio_id == portfolio_id,
                 OptimizationResult.date == date,
             )
         )
         if existing is not None:
+            existing.user_id = user_id
             existing.optimal_weights = optimal_weights
             existing.rationale = rationale
             existing.risk_metrics = risk_metrics
@@ -42,7 +44,7 @@ class OptimizationRepository:
             return existing
 
         record = OptimizationResult(
-            user_id=user_id, portfolio_id=portfolio_id, date=date,
+            user_id=user_id, org_id=org_id, portfolio_id=portfolio_id, date=date,
             optimal_weights=optimal_weights, rationale=rationale, risk_metrics=risk_metrics,
         )
         self.db.add(record)
@@ -50,19 +52,19 @@ class OptimizationRepository:
         self.db.refresh(record)
         return record
 
-    def get_latest(self, portfolio_id: int, user_id: uuid.UUID) -> OptimizationResult | None:
+    def get_latest(self, portfolio_id: int, org_id: uuid.UUID) -> OptimizationResult | None:
         return self.db.scalar(
             select(OptimizationResult)
-            .where(OptimizationResult.portfolio_id == portfolio_id, OptimizationResult.user_id == user_id)
+            .where(OptimizationResult.portfolio_id == portfolio_id, OptimizationResult.org_id == org_id)
             .order_by(OptimizationResult.date.desc())
             .limit(1)
         )
 
-    def get_history(self, portfolio_id: int, user_id: uuid.UUID, limit: int = 90) -> list[OptimizationResult]:
+    def get_history(self, portfolio_id: int, org_id: uuid.UUID, limit: int = 90) -> list[OptimizationResult]:
         return list(
             self.db.scalars(
                 select(OptimizationResult)
-                .where(OptimizationResult.portfolio_id == portfolio_id, OptimizationResult.user_id == user_id)
+                .where(OptimizationResult.portfolio_id == portfolio_id, OptimizationResult.org_id == org_id)
                 .order_by(OptimizationResult.date.desc())
                 .limit(limit)
             )

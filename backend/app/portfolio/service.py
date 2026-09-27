@@ -11,10 +11,15 @@ from app.portfolio.schemas import CSVIngestResult, CSVIngestRowError
 from app.utils.csv_parser import parse_trades_csv
 
 
-def require_account(db: Session, account_id: int, user_id: uuid.UUID) -> Account:
+def require_account(db: Session, account_id: int, org_id: uuid.UUID) -> Account:
+    """The single ownership gate every account-scoped resource in this codebase
+    goes through (portfolio, ai, intelligence, performance, reports,
+    optimization, predictive, broker). `org_id` — not `user_id` — is the
+    tenant key, so any member of the account's workspace passes this check,
+    matching a firm workspace's members sharing the same books."""
     account = crud.get_account(db, account_id)
-    if account is None or account.user_id != user_id:
-        # 404, not 403: don't reveal whether an account ID exists for another user.
+    if account is None or account.org_id != org_id:
+        # 404, not 403: don't reveal whether an account ID exists for another workspace.
         raise NotFoundError(f"Account {account_id} not found")
     return account
 
@@ -28,9 +33,9 @@ def record_trade(
     price: float,
     fee: float,
     trade_date: datetime,
-    user_id: uuid.UUID,
+    org_id: uuid.UUID,
 ) -> Trade:
-    require_account(db, account_id, user_id)
+    require_account(db, account_id, org_id)
     instrument = crud.get_or_create_instrument(db, symbol)
 
     if trade_type == TradeType.SELL:
@@ -41,12 +46,12 @@ def record_trade(
                 f"Cannot sell {quantity} of {instrument.symbol}: only {current_quantity} held"
             )
 
-    trade = crud.create_trade(db, account_id, instrument.id, trade_type, quantity, price, fee, trade_date)
-    crud.recompute_position_from_trades(db, account_id, instrument.id)
+    trade = crud.create_trade(db, account_id, org_id, instrument.id, trade_type, quantity, price, fee, trade_date)
+    crud.recompute_position_from_trades(db, account_id, org_id, instrument.id)
     return trade
 
 
-def ingest_trades_csv(db: Session, file_bytes: bytes, user_id: uuid.UUID) -> CSVIngestResult:
+def ingest_trades_csv(db: Session, file_bytes: bytes, org_id: uuid.UUID) -> CSVIngestResult:
     try:
         rows, parse_errors = parse_trades_csv(file_bytes)
     except ValueError as exc:
@@ -66,7 +71,7 @@ def ingest_trades_csv(db: Session, file_bytes: bytes, user_id: uuid.UUID) -> CSV
                 price=row["price"],
                 fee=row["fee"],
                 trade_date=row["trade_date"],
-                user_id=user_id,
+                org_id=org_id,
             )
             successful += 1
         except Exception as exc:

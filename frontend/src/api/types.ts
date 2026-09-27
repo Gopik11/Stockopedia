@@ -12,6 +12,7 @@ export interface Instrument {
 
 export interface Account {
   id: number;
+  org_id: string;
   name: string;
   broker: string | null;
   base_currency: string;

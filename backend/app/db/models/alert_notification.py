@@ -33,6 +33,7 @@ class AlertNotification(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     account_id: Mapped[int] = mapped_column(Integer, ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
+    org_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     alert_type: Mapped[str] = mapped_column(String(50), nullable=False)
     alert_key: Mapped[str] = mapped_column(String(300), nullable=False)
     message: Mapped[str] = mapped_column(String(500), nullable=False)

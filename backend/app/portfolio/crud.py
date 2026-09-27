@@ -11,8 +11,10 @@ from app.db.models.trade import Trade, TradeType
 from app.portfolio.schemas import AccountCreate, AccountUpdate
 
 
-def create_account(db: Session, data: AccountCreate, user_id: uuid.UUID) -> Account:
-    account = Account(name=data.name, broker=data.broker, base_currency=data.base_currency, user_id=user_id)
+def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id: uuid.UUID) -> Account:
+    """`org_id` is the tenant key (stamped from the caller's JWT, never
+    client-supplied); `user_id` is retained only as creator/audit metadata."""
+    account = Account(name=data.name, broker=data.broker, base_currency=data.base_currency, org_id=org_id, user_id=user_id)
     db.add(account)
     db.commit()
     db.refresh(account)
@@ -23,12 +25,12 @@ def get_account(db: Session, account_id: int) -> Account | None:
     return db.get(Account, account_id)
 
 
-def get_account_by_name(db: Session, name: str, user_id: uuid.UUID) -> Account | None:
-    return db.scalar(select(Account).where(Account.name == name, Account.user_id == user_id))
+def get_account_by_name(db: Session, name: str, org_id: uuid.UUID) -> Account | None:
+    return db.scalar(select(Account).where(Account.name == name, Account.org_id == org_id))
 
 
-def list_accounts(db: Session, user_id: uuid.UUID) -> list[Account]:
-    return list(db.scalars(select(Account).where(Account.user_id == user_id).order_by(Account.id)))
+def list_accounts(db: Session, org_id: uuid.UUID) -> list[Account]:
+    return list(db.scalars(select(Account).where(Account.org_id == org_id).order_by(Account.id)))
 
 
 def list_all_accounts(db: Session) -> list[Account]:
@@ -68,12 +70,12 @@ def get_position(db: Session, account_id: int, instrument_id: int) -> Position |
     )
 
 
-def list_positions(db: Session, account_id: int | None = None, user_id: uuid.UUID | None = None) -> list[Position]:
+def list_positions(db: Session, account_id: int | None = None, org_id: uuid.UUID | None = None) -> list[Position]:
     stmt = select(Position).order_by(Position.id)
     if account_id is not None:
         stmt = stmt.where(Position.account_id == account_id)
-    elif user_id is not None:
-        stmt = stmt.join(Account, Position.account_id == Account.id).where(Account.user_id == user_id)
+    elif org_id is not None:
+        stmt = stmt.where(Position.org_id == org_id)
     return list(db.scalars(stmt))
 
 
@@ -98,7 +100,7 @@ def _replay_trades_into_position(trades: list[Trade]) -> tuple[float, float]:
     return quantity, avg_cost
 
 
-def recompute_position_from_trades(db: Session, account_id: int, instrument_id: int) -> Position:
+def recompute_position_from_trades(db: Session, account_id: int, org_id: uuid.UUID, instrument_id: int) -> Position:
     """Recomputes `quantity`/`avg_cost` from the full, chronologically-ordered
     `Trade` ledger for this (account, instrument) pair, rather than
     incrementally mutating a running total on each new trade. `Trade` rows are
@@ -119,7 +121,7 @@ def recompute_position_from_trades(db: Session, account_id: int, instrument_id: 
 
     position = get_position(db, account_id, instrument_id)
     if position is None:
-        position = Position(account_id=account_id, instrument_id=instrument_id, quantity=0.0, avg_cost=0.0)
+        position = Position(account_id=account_id, org_id=org_id, instrument_id=instrument_id, quantity=0.0, avg_cost=0.0)
         db.add(position)
 
     position.quantity = quantity
@@ -132,6 +134,7 @@ def recompute_position_from_trades(db: Session, account_id: int, instrument_id: 
 def create_trade(
     db: Session,
     account_id: int,
+    org_id: uuid.UUID,
     instrument_id: int,
     trade_type: TradeType,
     quantity: float,
@@ -141,6 +144,7 @@ def create_trade(
 ) -> Trade:
     trade = Trade(
         account_id=account_id,
+        org_id=org_id,
         instrument_id=instrument_id,
         trade_type=trade_type,
         quantity=quantity,
@@ -154,10 +158,10 @@ def create_trade(
     return trade
 
 
-def list_trades(db: Session, account_id: int | None = None, user_id: uuid.UUID | None = None) -> list[Trade]:
+def list_trades(db: Session, account_id: int | None = None, org_id: uuid.UUID | None = None) -> list[Trade]:
     stmt = select(Trade).order_by(Trade.id)
     if account_id is not None:
         stmt = stmt.where(Trade.account_id == account_id)
-    elif user_id is not None:
-        stmt = stmt.join(Account, Trade.account_id == Account.id).where(Account.user_id == user_id)
+    elif org_id is not None:
+        stmt = stmt.where(Trade.org_id == org_id)
     return list(db.scalars(stmt))

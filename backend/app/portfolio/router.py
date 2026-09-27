@@ -1,8 +1,10 @@
+import uuid
+
 from fastapi import APIRouter, Depends, File, UploadFile
 
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_org_id, get_current_user
 from app.db.models.user import User
 from app.db.session import get_db
 from app.portfolio import crud, service
@@ -23,24 +25,25 @@ router = APIRouter(prefix="/portfolio", tags=["portfolio"])
 
 @router.post("/accounts", response_model=AccountRead, status_code=201)
 def create_account(
-    payload: AccountCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    payload: AccountCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> AccountRead:
-    account = crud.create_account(db, payload, current_user.id)
+    account = crud.create_account(db, payload, org_id, current_user.id)
     return AccountRead.model_validate(account)
 
 
 @router.get("/accounts", response_model=list[AccountRead])
-def list_accounts(
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
-) -> list[AccountRead]:
-    return [AccountRead.model_validate(a) for a in crud.list_accounts(db, current_user.id)]
+def list_accounts(db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)) -> list[AccountRead]:
+    return [AccountRead.model_validate(a) for a in crud.list_accounts(db, org_id)]
 
 
 @router.get("/accounts/{account_id}", response_model=AccountRead)
 def get_account(
-    account_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> AccountRead:
-    account = service.require_account(db, account_id, current_user.id)
+    account = service.require_account(db, account_id, org_id)
     return AccountRead.model_validate(account)
 
 
@@ -49,18 +52,18 @@ def update_account(
     account_id: int,
     payload: AccountUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> AccountRead:
-    account = service.require_account(db, account_id, current_user.id)
+    account = service.require_account(db, account_id, org_id)
     account = crud.update_account(db, account, payload)
     return AccountRead.model_validate(account)
 
 
 @router.delete("/accounts/{account_id}", status_code=204)
 def delete_account(
-    account_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> None:
-    account = service.require_account(db, account_id, current_user.id)
+    account = service.require_account(db, account_id, org_id)
     crud.delete_account(db, account)
 
 
@@ -68,28 +71,28 @@ def delete_account(
 def list_positions(
     account_id: int | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> list[PositionRead]:
     if account_id is not None:
-        service.require_account(db, account_id, current_user.id)
-    return [PositionRead.model_validate(p) for p in crud.list_positions(db, account_id, current_user.id)]
+        service.require_account(db, account_id, org_id)
+    return [PositionRead.model_validate(p) for p in crud.list_positions(db, account_id, org_id)]
 
 
 @router.get("/positions/summary", response_model=PortfolioMarketSummary)
 def get_positions_summary(
     account_id: int | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> PortfolioMarketSummary:
     if account_id is not None:
-        service.require_account(db, account_id, current_user.id)
-    positions = crud.list_positions(db, account_id, current_user.id)
+        service.require_account(db, account_id, org_id)
+    positions = crud.list_positions(db, account_id, org_id)
     return build_portfolio_market_summary(db, positions)
 
 
 @router.post("/trades", response_model=TradeRead, status_code=201)
 def create_trade(
-    payload: TradeCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    payload: TradeCreate, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> TradeRead:
     trade = service.record_trade(
         db,
@@ -100,7 +103,7 @@ def create_trade(
         price=payload.price,
         fee=payload.fee,
         trade_date=payload.trade_date,
-        user_id=current_user.id,
+        org_id=org_id,
     )
     return TradeRead.model_validate(trade)
 
@@ -109,18 +112,18 @@ def create_trade(
 def list_trades(
     account_id: int | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> list[TradeRead]:
     if account_id is not None:
-        service.require_account(db, account_id, current_user.id)
-    return [TradeRead.model_validate(t) for t in crud.list_trades(db, account_id, current_user.id)]
+        service.require_account(db, account_id, org_id)
+    return [TradeRead.model_validate(t) for t in crud.list_trades(db, account_id, org_id)]
 
 
 @router.post("/ingest/csv", response_model=CSVIngestResult)
 async def ingest_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> CSVIngestResult:
     file_bytes = await file.read()
-    return service.ingest_trades_csv(db, file_bytes, current_user.id)
+    return service.ingest_trades_csv(db, file_bytes, org_id)
