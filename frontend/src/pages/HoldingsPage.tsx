@@ -95,9 +95,19 @@ export function HoldingsPage() {
       {summaryError && <ErrorBanner message={summaryError.message} />}
 
       <Card title="Accounts">
-        <p className="mb-3 text-sm text-slate-500">
+        <p className="mb-1 text-sm text-slate-500">
           {accounts.length} of {accountLimit ?? "unlimited"} account{accountLimit === 1 ? "" : "s"} used.
         </p>
+        <p className="mb-3 text-xs text-slate-400">
+          The number in parentheses is the <code className="text-xs">account_id</code> to use for CSV import.
+        </p>
+        <ul className="mb-4 space-y-1 text-sm text-slate-700">
+          {accounts.map((account) => (
+            <li key={account.id}>
+              {account.name} <span className="text-slate-400">(#{account.id})</span>
+            </li>
+          ))}
+        </ul>
         {atAccountLimit ? (
           <p className="text-sm text-slate-400">Account limit reached for your plan — contact us to raise it.</p>
         ) : (

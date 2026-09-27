@@ -13,6 +13,16 @@ REQUIRED_COLUMNS = {"account_id", "symbol", "trade_type", "quantity", "price", "
 _TRADE_DATE_FORMATS = ("%m/%d/%Y", "%m/%d/%y", "%Y/%m/%d")
 
 
+def _parse_account_id(raw: str) -> int:
+    raw = raw.strip()
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ValueError(
+            f"account_id '{raw}' isn't a number — use the numeric ID shown on the Holdings page's Accounts list"
+        ) from exc
+
+
 def _parse_trade_date(raw: str) -> datetime:
     raw = raw.strip()
     try:
@@ -44,7 +54,7 @@ def parse_trades_csv(file_bytes: bytes) -> tuple[list[dict], list[CSVIngestRowEr
             rows.append(
                 {
                     "row_number": row_number,
-                    "account_id": int(raw_row["account_id"]),
+                    "account_id": _parse_account_id(raw_row["account_id"]),
                     "symbol": raw_row["symbol"].strip().upper(),
                     "trade_type": TradeType(raw_row["trade_type"].strip().upper()),
                     "quantity": float(raw_row["quantity"]),

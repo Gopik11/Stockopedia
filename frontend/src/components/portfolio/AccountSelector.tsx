@@ -16,7 +16,7 @@ export function AccountSelector({ accounts, selectedId, onChange }: AccountSelec
       <option value="">All accounts</option>
       {accounts.map((account) => (
         <option key={account.id} value={account.id}>
-          {account.name}
+          {account.name} (#{account.id})
         </option>
       ))}
     </select>

@@ -74,6 +74,23 @@ def test_csv_ingestion_reports_a_clear_error_for_an_unparseable_date(client):
     assert "isn't a recognized date" in result["errors"][0]["error"]
 
 
+def test_csv_ingestion_reports_a_clear_error_for_a_non_numeric_account_id(client):
+    """A real user typed a placeholder-looking label ('trial1') into the
+    account_id column instead of the numeric ID — this checks the error tells
+    them where to find the real one, not a bare Python ValueError."""
+    csv_content = "account_id,symbol,trade_type,quantity,price,fee,trade_date\ntrial1,AAPL,BUY,10,150.0,1.0,2026-01-05\n"
+
+    response = client.post(
+        "/portfolio/ingest/csv",
+        files={"file": ("trades.csv", csv_content, "text/csv")},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["failed"] == 1
+    assert "isn't a number" in result["errors"][0]["error"]
+    assert "Holdings" in result["errors"][0]["error"]
+
+
 def test_csv_ingestion_reports_row_errors(client):
     account_response = client.post("/portfolio/accounts", json={"name": "Errors"})
     account_id = account_response.json()["id"]
