@@ -56,7 +56,8 @@ def test_invited_viewer_sees_the_inviting_workspaces_accounts_not_their_own(raw_
     viewer_login = raw_client.post("/auth/login", json={"email": "viewer-iso@example.com", "password": "SecurePass123"})
     viewer_token = viewer_login.json()["access_token"]
     owner_accounts = raw_client.get("/portfolio/accounts", headers={"Authorization": f"Bearer {owner_token}"}).json()
-    assert len(owner_accounts) == 1  # sanity: owner's own token still sees the firm account
+    # 2: the auto-provisioned "Personal" account from registration, plus "Firm Book".
+    assert len(owner_accounts) == 2  # sanity: owner's own token still sees the firm account
 
     firm_org_id = _org_id_from_token(owner_token)
     switch = raw_client.post(
@@ -68,8 +69,8 @@ def test_invited_viewer_sees_the_inviting_workspaces_accounts_not_their_own(raw_
     new_viewer_token = switch.json()["access_token"]
 
     accounts = raw_client.get("/portfolio/accounts", headers={"Authorization": f"Bearer {new_viewer_token}"}).json()
-    assert len(accounts) == 1
-    assert accounts[0]["id"] == account_id
+    assert len(accounts) == 2
+    assert account_id in [a["id"] for a in accounts]
 
 
 def _org_id_from_token(token: str) -> str:
@@ -100,7 +101,7 @@ def test_platform_admin_without_org_cannot_list_tenant_positions(raw_client, db_
     assert response.status_code == 403
 
 
-def test_personal_register_creates_one_personal_workspace_with_mini_entitlements_and_empty_book(raw_client):
+def test_personal_register_creates_one_personal_workspace_with_mini_entitlements_and_one_account(raw_client):
     response = raw_client.post("/auth/register", json={"email": "solo-investor@example.com", "password": "SecurePass123"})
 
     assert response.status_code == 201
@@ -117,7 +118,9 @@ def test_personal_register_creates_one_personal_workspace_with_mini_entitlements
 
     accounts = raw_client.get("/portfolio/accounts", headers={"Authorization": f"Bearer {token}"})
     assert accounts.status_code == 200
-    assert accounts.json() == []
+    # Mini is auto-provisioned exactly one account at registration (see
+    # app.auth.service.register_user) — no manual account-creation step needed.
+    assert [a["name"] for a in accounts.json()] == ["Personal"]
 
 
 def test_public_register_never_requires_an_organization_name(raw_client):

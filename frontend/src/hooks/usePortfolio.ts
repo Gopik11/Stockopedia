@@ -1,11 +1,31 @@
 import { useCallback, useState } from "react";
-import { portfolioApi, type CreateTradeInput } from "../api/portfolio";
+import { portfolioApi, type CreateAccountInput, type CreateTradeInput } from "../api/portfolio";
 import type { Account, Position, PortfolioMarketSummary, Trade, CsvIngestResult } from "../api/types";
 import { useAsync } from "./useAsync";
 
 export function useAccounts() {
   const { data, loading, error, refetch } = useAsync<Account[]>(() => portfolioApi.listAccounts(), []);
   return { accounts: data ?? [], loading, error, refetch };
+}
+
+export function useCreateAccount() {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const submit = useCallback(async (input: CreateAccountInput) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      return await portfolioApi.createAccount(input);
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
+
+  return { submit, submitting, error };
 }
 
 export function usePositions(accountId?: number) {

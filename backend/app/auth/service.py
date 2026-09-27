@@ -10,6 +10,7 @@ from app.auth.schemas import LoginRequest, RegisterRequest
 from app.auth.security import hash_password, verify_password
 from app.core.config import settings
 from app.core.exceptions import ConflictError, ForbiddenError, PaymentRequiredError, UnauthorizedError, ValidationAppError
+from app.db.models.account import Account
 from app.db.models.membership import Membership
 from app.db.models.organization import Organization
 from app.db.models.plan import Plan
@@ -88,6 +89,12 @@ def register_user(db: Session, payload: RegisterRequest) -> tuple[User, Organiza
     )
     db.add(subscription)
     db.add(Membership(org_id=org.id, user_id=user.id, role="owner"))
+
+    # Mini is capped at exactly one Account (see Plan.account_limit / migration
+    # 0015) and self-serve register never shows an account-creation step, so
+    # provision it here — a Mini user always has one real account to see on
+    # Holdings and use for CSV import, with no manual setup required.
+    db.add(Account(name="Personal", org_id=org.id, user_id=user.id))
 
     user.last_org_id = org.id
     db.commit()

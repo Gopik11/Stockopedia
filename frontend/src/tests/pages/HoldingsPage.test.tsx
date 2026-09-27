@@ -3,6 +3,36 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { HoldingsPage } from "../../pages/HoldingsPage";
+import { useAuth } from "../../auth/useAuth";
+
+vi.mock("../../auth/useAuth");
+
+vi.mocked(useAuth).mockReturnValue({
+  accessToken: "token",
+  refreshToken: "refresh",
+  currentUser: { id: "u1", email: "user@example.com" },
+  org: { id: "o1", name: "Org", slug: "org" },
+  entitlements: {
+    edition: "mini",
+    access: true,
+    grace: false,
+    features: {},
+    plan_code: "mini",
+    status: "trialing",
+    role: "owner",
+    seats_used: 1,
+    seat_limit: 3,
+    accounts_used: 1,
+    account_limit: 1,
+    entitlements_ver: 1,
+  },
+  login: vi.fn(),
+  register: vi.fn(),
+  logout: vi.fn(),
+  refreshAccessToken: vi.fn(),
+  switchOrg: vi.fn(),
+  isAuthenticated: () => true,
+});
 
 vi.mock("../../hooks/usePortfolio", () => ({
   useAccounts: () => ({
@@ -44,6 +74,7 @@ vi.mock("../../hooks/usePortfolio", () => ({
     refetch: vi.fn(),
   }),
   useCreateTrade: () => ({ submit: submitMock, submitting: false, error: null }),
+  useCreateAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
   useCsvIngest: () => ({ upload: vi.fn(), submitting: false, error: null }),
 }));
 

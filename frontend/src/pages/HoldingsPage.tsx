@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useAuth } from "../auth/useAuth";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
+import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
 import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { TradeForm } from "../components/portfolio/TradeForm";
 import { CsvUploadForm } from "../components/portfolio/CsvUploadForm";
@@ -8,7 +10,7 @@ import { Spinner } from "../components/ui/Spinner";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { StatTile } from "../components/ui/StatTile";
 import { Modal } from "../components/ui/Modal";
-import { useAccounts, useCreateTrade, useCsvIngest, usePositionsSummary } from "../hooks/usePortfolio";
+import { useAccounts, useCreateAccount, useCreateTrade, useCsvIngest, usePositionsSummary } from "../hooks/usePortfolio";
 import type { TradeType } from "../api/types";
 
 function formatMoney(value: number): string {
@@ -32,7 +34,8 @@ function pnlValueClass(value: number): string {
 }
 
 export function HoldingsPage() {
-  const { accounts, loading: accountsLoading, error: accountsError } = useAccounts();
+  const { entitlements } = useAuth();
+  const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
   const {
     summary,
@@ -41,8 +44,18 @@ export function HoldingsPage() {
     refetch,
   } = usePositionsSummary(accountId ?? undefined);
   const { submit } = useCreateTrade();
+  const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
+
+  const accountLimit = entitlements?.account_limit ?? null;
+  const atAccountLimit = accountLimit !== null && accounts.length >= accountLimit;
+
+  async function handleCreateAccount(name: string) {
+    const account = await createAccount({ name });
+    await refetchAccounts();
+    return account;
+  }
 
   async function handleTradeSubmit(values: {
     accountId: number;
@@ -80,6 +93,17 @@ export function HoldingsPage() {
 
       {accountsError && <ErrorBanner message={accountsError.message} />}
       {summaryError && <ErrorBanner message={summaryError.message} />}
+
+      <Card title="Accounts">
+        <p className="mb-3 text-sm text-slate-500">
+          {accounts.length} of {accountLimit ?? "unlimited"} account{accountLimit === 1 ? "" : "s"} used.
+        </p>
+        {atAccountLimit ? (
+          <p className="text-sm text-slate-400">Account limit reached for your plan — contact us to raise it.</p>
+        ) : (
+          <CreateAccountForm onCreate={handleCreateAccount} />
+        )}
+      </Card>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <StatTile label="Invested Value" value={formatMoney(summary.invested_value)} />

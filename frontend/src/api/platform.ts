@@ -14,6 +14,7 @@ export interface OrgSummary {
 export interface OrgDetail extends OrgSummary {
   edition_override: string | null;
   seat_limit_override: number | null;
+  account_limit_override: number | null;
   entitlements_ver: number;
   entitlements: EntitlementsRead;
 }
@@ -47,6 +48,7 @@ export interface PatchSubscriptionInput {
   cancel_at_period_end?: boolean;
   edition_override?: string;
   seat_limit_override?: number;
+  account_limit_override?: number;
 }
 
 export interface UserSummary {

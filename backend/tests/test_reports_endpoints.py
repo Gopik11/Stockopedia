@@ -2,14 +2,15 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 
-def test_run_now_with_no_accounts_beyond_one_generates_a_report(client):
+def test_run_now_generates_a_report_per_account(client):
     client.post("/portfolio/accounts", json={"name": "Run Now Report"})
 
     response = client.post("/reports/run_now")
 
     assert response.status_code == 200
     body = response.json()
-    assert body["generated_count"] == 1
+    # 2: the auto-provisioned "Personal" account plus "Run Now Report".
+    assert body["generated_count"] == 2
     assert body["reports"][0]["report"]["summary"] is not None
 
 
@@ -109,8 +110,9 @@ def test_run_now_only_generates_reports_for_the_calling_users_own_accounts(clien
     alice_response = client.post("/reports/run_now")
     bob_response = second_client.post("/reports/run_now")
 
-    assert alice_response.json()["generated_count"] == 1
-    assert bob_response.json()["generated_count"] == 2
+    # +1 each for the auto-provisioned "Personal" account from registration.
+    assert alice_response.json()["generated_count"] == 2
+    assert bob_response.json()["generated_count"] == 3
 
 
 def test_unauthenticated_request_is_rejected(raw_client):

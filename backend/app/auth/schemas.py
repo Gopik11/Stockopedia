@@ -63,6 +63,8 @@ class EntitlementsRead(BaseModel):
     role: str | None
     seats_used: int
     seat_limit: int | None
+    accounts_used: int
+    account_limit: int | None
     entitlements_ver: int
 
 

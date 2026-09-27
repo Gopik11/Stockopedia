@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.db.models.account import Account
 from app.db.models.membership import Membership
 from app.db.models.organization import Organization
 from app.db.models.plan import Plan
@@ -49,6 +50,8 @@ class Entitlements:
     role: str | None
     seats_used: int
     seat_limit: int | None
+    accounts_used: int
+    account_limit: int | None
     entitlements_ver: int
 
     def as_dict(self) -> dict[str, Any]:
@@ -63,6 +66,8 @@ class Entitlements:
             "role": self.role,
             "seats_used": self.seats_used,
             "seat_limit": self.seat_limit,
+            "accounts_used": self.accounts_used,
+            "account_limit": self.account_limit,
             "entitlements_ver": self.entitlements_ver,
         }
 
@@ -103,6 +108,13 @@ def resolve(db: Session, org: Organization, user_id: UUID | None = None) -> Enti
         org.seat_limit_override if org.seat_limit_override is not None else (plan.seat_limit if plan else None)
     )
 
+    accounts_used = db.scalar(select(func.count()).select_from(Account).where(Account.org_id == org.id)) or 0
+    account_limit = (
+        org.account_limit_override
+        if org.account_limit_override is not None
+        else (plan.account_limit if plan else None)
+    )
+
     role = None
     if user_id is not None:
         membership = db.scalar(select(Membership).where(Membership.org_id == org.id, Membership.user_id == user_id))
@@ -121,5 +133,7 @@ def resolve(db: Session, org: Organization, user_id: UUID | None = None) -> Enti
         role=role,
         seats_used=seats_used,
         seat_limit=seat_limit,
+        accounts_used=accounts_used,
+        account_limit=account_limit,
         entitlements_ver=org.entitlements_ver,
     )

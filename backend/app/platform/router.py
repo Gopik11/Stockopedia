@@ -37,6 +37,8 @@ def _entitlements_read(ent: Entitlements) -> EntitlementsRead:
         role=ent.role,
         seats_used=ent.seats_used,
         seat_limit=ent.seat_limit,
+        accounts_used=ent.accounts_used,
+        account_limit=ent.account_limit,
         entitlements_ver=ent.entitlements_ver,
     )
 
@@ -75,6 +77,7 @@ def get_org(org_id: uuid.UUID, db: Session = Depends(get_db)) -> OrgDetail:
         **summary.model_dump(),
         edition_override=org.edition_override,
         seat_limit_override=org.seat_limit_override,
+        account_limit_override=org.account_limit_override,
         entitlements_ver=org.entitlements_ver,
         entitlements=_entitlements_read(ent),
     )

@@ -41,7 +41,13 @@ def provision_org(db: Session, actor: User, payload: ProvisionOrgRequest) -> Org
     if plan is None:
         raise ValidationAppError(f"Unknown plan '{payload.plan_code}'")
 
-    org = Organization(name=payload.name, slug=slugify_org_name(payload.name), kind=payload.kind, display_name=payload.name)
+    org = Organization(
+        name=payload.name,
+        slug=slugify_org_name(payload.name),
+        kind=payload.kind,
+        display_name=payload.name,
+        account_limit_override=payload.account_limit,
+    )
     db.add(org)
     db.flush()
 
@@ -94,6 +100,9 @@ def patch_subscription(db: Session, actor: User, org_id: uuid.UUID, payload: Pat
     if payload.seat_limit_override is not None:
         org.seat_limit_override = payload.seat_limit_override
         changes["seat_limit_override"] = payload.seat_limit_override
+    if payload.account_limit_override is not None:
+        org.account_limit_override = payload.account_limit_override
+        changes["account_limit_override"] = payload.account_limit_override
 
     # Any change here can flip what a cached client-side token is allowed to
     # do, so every patch bumps the version — `/auth/me` compares it against

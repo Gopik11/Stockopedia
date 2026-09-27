@@ -27,6 +27,7 @@ class Plan(Base):
     interval: Mapped[str] = mapped_column(String(20), nullable=False, default="month")
     trial_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     seat_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    account_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     features: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

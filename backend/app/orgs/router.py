@@ -27,6 +27,8 @@ def _entitlements_read(ent: Entitlements) -> EntitlementsRead:
         role=ent.role,
         seats_used=ent.seats_used,
         seat_limit=ent.seat_limit,
+        accounts_used=ent.accounts_used,
+        account_limit=ent.account_limit,
         entitlements_ver=ent.entitlements_ver,
     )
 

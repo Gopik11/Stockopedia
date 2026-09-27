@@ -41,10 +41,11 @@ export function PlatformPage() {
   const [userQuery, setUserQuery] = useState("");
   const [opsReport, setOpsReport] = useState<OpsReport | null>(null);
 
-  const [form, setForm] = useState<{ plan_code: string; status: string; seats: string }>({
+  const [form, setForm] = useState<{ plan_code: string; status: string; seats: string; account_limit: string }>({
     plan_code: "",
     status: "",
     seats: "",
+    account_limit: "",
   });
   const manageCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -87,7 +88,7 @@ export function PlatformPage() {
     await run(async () => {
       const detail = await platformApi.getOrg(orgId);
       setSelected(detail);
-      setForm({ plan_code: detail.plan_code ?? "", status: detail.subscription_status ?? "", seats: "" });
+      setForm({ plan_code: detail.plan_code ?? "", status: detail.subscription_status ?? "", seats: "", account_limit: "" });
       setAudit(await platformApi.listAudit(orgId));
     });
   }
@@ -108,6 +109,7 @@ export function PlatformPage() {
       if (form.plan_code) payload.plan_code = form.plan_code;
       if (form.status) payload.status = form.status;
       if (form.seats) payload.seats = Number(form.seats);
+      if (form.account_limit) payload.account_limit_override = Number(form.account_limit);
       const updated = await platformApi.patchSubscription(selected.id, payload);
       setSelected(updated);
       setOrgs((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
@@ -251,7 +253,7 @@ export function PlatformPage() {
       {selected && (
         <div ref={manageCardRef}>
         <Card title={`Manage: ${selected.name}`}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm text-slate-600">
               Plan
               <select
@@ -293,7 +295,21 @@ export function PlatformPage() {
                 onChange={(e) => setForm((f) => ({ ...f, seats: e.target.value }))}
               />
             </label>
+            <label className="text-sm text-slate-600">
+              Account limit
+              <input
+                type="number"
+                min={1}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder={`(unchanged — currently ${selected.entitlements.account_limit ?? "unlimited"})`}
+                value={form.account_limit}
+                onChange={(e) => setForm((f) => ({ ...f, account_limit: e.target.value }))}
+              />
+            </label>
           </div>
+          <p className="mt-2 text-xs text-slate-400">
+            {selected.entitlements.accounts_used} of {selected.entitlements.account_limit ?? "unlimited"} accounts used.
+          </p>
           <div className="mt-4 flex items-center justify-between">
             <p className="text-xs text-slate-400">Entitlements version {selected.entitlements_ver}</p>
             <Button onClick={saveSubscription}>Save subscription</Button>

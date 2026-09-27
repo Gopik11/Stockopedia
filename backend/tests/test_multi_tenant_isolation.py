@@ -14,8 +14,9 @@ def test_account_list_only_shows_own_accounts(client, second_client):
     alice_accounts = client.get("/portfolio/accounts").json()
     bob_accounts = second_client.get("/portfolio/accounts").json()
 
-    assert [a["name"] for a in alice_accounts] == ["Alice's Account"]
-    assert [a["name"] for a in bob_accounts] == ["Bob's Account"]
+    # Each client's registration also auto-provisions a "Personal" account.
+    assert [a["name"] for a in alice_accounts] == ["Personal", "Alice's Account"]
+    assert [a["name"] for a in bob_accounts] == ["Personal", "Bob's Account"]
 
 
 def test_cannot_read_another_users_account_by_id(client, second_client):

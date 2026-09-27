@@ -26,13 +26,13 @@ engine = create_engine(
 )
 TestingSessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
-# Mirrors the seed data inserted by alembic migration 0010 for real deployments —
-# the test DB is built from the ORM metadata directly (never via alembic), so it
-# needs its own copy of this reference data.
+# Mirrors the seed data inserted by alembic migrations 0010 and 0015 for real
+# deployments — the test DB is built from the ORM metadata directly (never via
+# alembic), so it needs its own copy of this reference data.
 _SEED_PLANS = [
     Plan(
         code="mini", name="Mini", edition="mini", price_cents=4900, currency="usd",
-        interval="month", trial_days=14, seat_limit=3, is_public=True, active=True,
+        interval="month", trial_days=14, seat_limit=3, account_limit=1, is_public=True, active=True,
         features={
             "labs": False, "roles": False, "audit": False, "multi_book_rollup": False,
             "ai_notes": True, "weekly_pdf": True, "broker_import": True, "sso": False,
@@ -40,7 +40,7 @@ _SEED_PLANS = [
     ),
     Plan(
         code="enterprise", name="Enterprise", edition="enterprise", price_cents=249000, currency="usd",
-        interval="month", trial_days=14, seat_limit=25, is_public=True, active=True,
+        interval="month", trial_days=14, seat_limit=25, account_limit=5, is_public=True, active=True,
         features={
             "labs": True, "roles": True, "audit": True, "multi_book_rollup": True,
             "ai_notes": True, "weekly_pdf": True, "broker_import": True, "sso": True,
@@ -48,7 +48,7 @@ _SEED_PLANS = [
     ),
     Plan(
         code="internal", name="Internal", edition="enterprise", price_cents=0, currency="usd",
-        interval="month", trial_days=0, seat_limit=None, is_public=False, active=True,
+        interval="month", trial_days=0, seat_limit=None, account_limit=None, is_public=False, active=True,
         features={
             "labs": True, "roles": True, "audit": True, "multi_book_rollup": True,
             "ai_notes": True, "weekly_pdf": True, "broker_import": True, "sso": True,

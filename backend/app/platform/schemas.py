@@ -20,6 +20,7 @@ class OrgSummary(BaseModel):
 class OrgDetail(OrgSummary):
     edition_override: str | None
     seat_limit_override: int | None
+    account_limit_override: int | None
     entitlements_ver: int
     entitlements: EntitlementsRead
 
@@ -29,6 +30,10 @@ class ProvisionOrgRequest(BaseModel):
     plan_code: str
     status: str = "active"
     seats: int | None = None
+    # How many portfolio Accounts this org may hold — set here at provisioning
+    # time per product decision (Enterprise accounts aren't self-serve), and
+    # adjustable later via PatchSubscriptionRequest.account_limit_override.
+    account_limit: int | None = None
     owner_email: EmailStr | None = None
     kind: str = "firm"
 
@@ -40,6 +45,7 @@ class PatchSubscriptionRequest(BaseModel):
     cancel_at_period_end: bool | None = None
     edition_override: str | None = None
     seat_limit_override: int | None = None
+    account_limit_override: int | None = None
 
 
 class UserSummary(BaseModel):

@@ -41,6 +41,7 @@ class Organization(Base):
     edition_override: Mapped[str | None] = mapped_column(String(20), nullable=True)
     feature_overrides: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     seat_limit_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    account_limit_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")  # active | suspended
     entitlements_ver: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

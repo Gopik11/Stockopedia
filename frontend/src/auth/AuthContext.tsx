@@ -23,6 +23,8 @@ export interface AuthEntitlements {
   role: string | null;
   seats_used: number;
   seat_limit: number | null;
+  accounts_used: number;
+  account_limit: number | null;
   entitlements_ver: number;
 }
 

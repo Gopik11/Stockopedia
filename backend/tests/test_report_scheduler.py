@@ -58,7 +58,8 @@ async def test_run_weekly_reports_once_generates_one_report_per_account(client, 
 
     generated = await scheduler.run_weekly_reports_once()
 
-    assert generated == 2
+    # 4: each client's auto-provisioned "Personal" account plus the one they explicitly created.
+    assert generated == 4
 
 
 @pytest.mark.asyncio
