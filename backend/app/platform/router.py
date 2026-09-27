@@ -15,6 +15,7 @@ from app.entitlements import Entitlements
 from app.platform import service
 from app.platform.schemas import (
     AuditLogEntry,
+    OpsReport,
     OrgDetail,
     OrgSummary,
     PatchSubscriptionRequest,
@@ -114,3 +115,8 @@ def disable_user(user_id: uuid.UUID, actor: User = Depends(get_platform_admin), 
 def get_audit_log(org_id: uuid.UUID | None = Query(default=None), db: Session = Depends(get_db)) -> list[AuditLogEntry]:
     entries = service.list_audit_log(db, org_id)
     return [AuditLogEntry.model_validate(entry, from_attributes=True) for entry in entries]
+
+
+@router.get("/reports/overview", response_model=OpsReport)
+def get_ops_report(db: Session = Depends(get_db)) -> OpsReport:
+    return OpsReport(**service.get_ops_report(db))

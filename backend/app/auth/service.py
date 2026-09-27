@@ -47,6 +47,15 @@ def register_user(db: Session, payload: RegisterRequest) -> tuple[User, Organiza
     if existing is not None:
         raise ValidationAppError(f"An account with email {payload.email} already exists")
 
+    # Public self-serve register is Mini-only, by product decision — Enterprise
+    # is operator-provisioned (POST /platform/orgs) or a future sales/checkout
+    # flow, never something anyone can grant themselves by posting a field.
+    if payload.plan_code != "mini":
+        raise ValidationAppError(
+            "Enterprise isn't available through self-serve registration yet — "
+            "start on the free Mini trial and contact us to upgrade your workspace."
+        )
+
     plan = db.get(Plan, payload.plan_code)
     if plan is None or not plan.is_public or not plan.active:
         raise ValidationAppError(f"Unknown plan '{payload.plan_code}'")

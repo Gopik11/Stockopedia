@@ -13,7 +13,11 @@ class RegisterRequest(BaseModel):
     # contract (email+password only) keeps working unchanged for every caller
     # that predates organizations — including the test suite's
     # `make_authenticated_client` fixture. "internal" is intentionally not a
-    # valid literal here: it's a superadmin-provisioned-only plan.
+    # valid literal here: it's a superadmin-provisioned-only plan. "enterprise"
+    # is accepted at this schema layer (so the API recognizes it as a real
+    # plan) but rejected in app.auth.service.register_user with a clear
+    # message — self-serve register is Mini-only by product decision;
+    # Enterprise is operator-provisioned via POST /platform/orgs.
     org_name: str | None = Field(default=None, max_length=200)
     plan_code: Literal["mini", "enterprise"] = "mini"
 

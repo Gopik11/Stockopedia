@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import entitlements as entitlements_module
@@ -10,7 +11,7 @@ from app.db.models.audit_log import AuditLog
 from app.db.models.membership import Membership
 from app.db.models.organization import Organization
 from app.db.models.plan import Plan
-from app.db.models.subscription import Subscription
+from app.db.models.subscription import OPEN_STATUSES, Subscription
 from app.db.models.user import User
 from app.platform.schemas import PatchSubscriptionRequest, ProvisionOrgRequest
 
@@ -130,3 +131,51 @@ def list_audit_log(db: Session, org_id: uuid.UUID | None) -> list[AuditLog]:
     if org_id is not None:
         stmt = stmt.where(AuditLog.org_id == org_id)
     return list(db.scalars(stmt.limit(500)))
+
+
+def get_ops_report(db: Session) -> dict:
+    """Real, computed-on-the-fly counts — no cached/estimated numbers beyond
+    the MRR figure's own inherent definition (sum of *active* subscriptions'
+    real plan price; trialing orgs pay nothing yet, so they're excluded)."""
+    now = datetime.now(timezone.utc)
+    seven_days_ago = now - timedelta(days=7)
+    thirty_days_ago = now - timedelta(days=30)
+
+    total_orgs = db.scalar(select(func.count()).select_from(Organization)) or 0
+    total_users = db.scalar(select(func.count()).select_from(User)) or 0
+    platform_admin_count = db.scalar(select(func.count()).select_from(User).where(User.is_platform_admin.is_(True))) or 0
+    disabled_user_count = db.scalar(select(func.count()).select_from(User).where(User.disabled_at.is_not(None))) or 0
+    new_orgs_last_7_days = db.scalar(
+        select(func.count()).select_from(Organization).where(Organization.created_at >= seven_days_ago)
+    ) or 0
+    new_orgs_last_30_days = db.scalar(
+        select(func.count()).select_from(Organization).where(Organization.created_at >= thirty_days_ago)
+    ) or 0
+    total_seats_used = db.scalar(select(func.count()).select_from(Membership)) or 0
+
+    orgs_by_plan: dict[str, int] = {}
+    orgs_by_status: dict[str, int] = {}
+    for plan_code, status in db.execute(
+        select(Subscription.plan_code, Subscription.status).where(Subscription.status.in_(OPEN_STATUSES))
+    ).all():
+        orgs_by_plan[plan_code] = orgs_by_plan.get(plan_code, 0) + 1
+        orgs_by_status[status] = orgs_by_status.get(status, 0) + 1
+
+    estimated_mrr_cents = sum(
+        db.scalars(
+            select(Plan.price_cents).join(Subscription, Subscription.plan_code == Plan.code).where(Subscription.status == "active")
+        ).all()
+    )
+
+    return {
+        "total_orgs": total_orgs,
+        "total_users": total_users,
+        "platform_admin_count": platform_admin_count,
+        "orgs_by_plan": orgs_by_plan,
+        "orgs_by_subscription_status": orgs_by_status,
+        "new_orgs_last_7_days": new_orgs_last_7_days,
+        "new_orgs_last_30_days": new_orgs_last_30_days,
+        "total_seats_used": total_seats_used,
+        "estimated_mrr_cents": estimated_mrr_cents,
+        "disabled_user_count": disabled_user_count,
+    }

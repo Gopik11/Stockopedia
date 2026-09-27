@@ -26,13 +26,13 @@ def test_register_defaults_to_mini_with_trial_entitlements(raw_client):
     assert body["entitlements"]["role"] == "owner"
 
 
-def test_register_enterprise_plan_grants_labs(raw_client):
+def test_register_rejects_self_serve_enterprise(raw_client):
+    """Enterprise is operator-provisioned only (POST /platform/orgs) — public
+    self-serve register can never grant it, no matter what plan_code is sent."""
     response = _register(raw_client, "enterprise-signup@example.com", org_name="Big Co", plan_code="enterprise")
 
-    assert response.status_code == 201
-    body = response.json()
-    assert body["entitlements"]["edition"] == "enterprise"
-    assert body["entitlements"]["features"]["labs"] is True
+    assert response.status_code == 422
+    assert "Enterprise isn't available" in response.json()["detail"]
 
 
 def test_register_rejects_internal_plan(raw_client):
@@ -216,3 +216,36 @@ def test_platform_admin_with_no_org_can_log_in_through_the_real_endpoint(raw_cli
     assert body["access_token"]
     assert body["refresh_token"]
     assert body["org"] is None
+
+
+def test_ops_report_reflects_real_registered_data(raw_client, db_session):
+    _register(raw_client, "ops-report-user@example.com")
+
+    admin = User(email="ops-report-admin@example.com", password_hash="x", is_platform_admin=True, platform_role="superadmin")
+    db_session.add(admin)
+    db_session.commit()
+    admin_token = _issue_admin_token(admin.id)
+
+    response = raw_client.get("/platform/reports/overview", headers={"Authorization": f"Bearer {admin_token}"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_orgs"] >= 1
+    assert body["total_users"] >= 1
+    assert body["orgs_by_plan"].get("mini", 0) >= 1
+    assert body["orgs_by_subscription_status"].get("trialing", 0) >= 1
+    assert body["new_orgs_last_7_days"] >= 1
+    assert body["total_seats_used"] >= 1
+    # A fresh trialing Mini org contributes nothing to MRR yet — no assertion
+    # on the exact figure (other tests may have created active subscriptions),
+    # just that it's a real non-negative number, never fabricated.
+    assert body["estimated_mrr_cents"] >= 0
+
+
+def test_ops_report_requires_platform_admin(raw_client):
+    tenant = _register(raw_client, "ops-report-tenant@example.com")
+    token = tenant.json()["access_token"]
+
+    response = raw_client.get("/platform/reports/overview", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403

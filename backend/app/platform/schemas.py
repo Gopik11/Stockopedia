@@ -62,3 +62,19 @@ class AuditLogEntry(BaseModel):
     target: str | None
     meta: dict[str, Any]
     created_at: datetime
+
+
+class OpsReport(BaseModel):
+    """A simple, real-time snapshot for the superadmin console — no time-series
+    charting, just the counts an operator actually checks day to day."""
+
+    total_orgs: int
+    total_users: int
+    platform_admin_count: int
+    orgs_by_plan: dict[str, int]
+    orgs_by_subscription_status: dict[str, int]
+    new_orgs_last_7_days: int
+    new_orgs_last_30_days: int
+    total_seats_used: int
+    estimated_mrr_cents: int
+    disabled_user_count: int

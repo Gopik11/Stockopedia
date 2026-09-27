@@ -1,12 +1,17 @@
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { PlatformLayout } from "./components/layout/PlatformLayout";
+import { PublicLayout } from "./components/layout/PublicLayout";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { PlatformProtectedRoute } from "./auth/PlatformProtectedRoute";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { PlatformPage } from "./pages/PlatformPage";
 import { UpgradePage } from "./pages/UpgradePage";
+import { RootRoute } from "./pages/RootRoute";
+import { PricingPage } from "./pages/PricingPage";
+import { TermsPage } from "./pages/legal/TermsPage";
+import { PrivacyPage } from "./pages/legal/PrivacyPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HoldingsPage } from "./pages/HoldingsPage";
 import { StockDetailPage } from "./pages/StockDetailPage";
@@ -57,14 +62,21 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <PlatformPage /> }],
   },
   {
-    path: "/",
+    element: <PublicLayout />,
+    children: [
+      { index: true, element: <RootRoute /> },
+      { path: "pricing", element: <PricingPage /> },
+      { path: "legal/terms", element: <TermsPage /> },
+      { path: "legal/privacy", element: <PrivacyPage /> },
+    ],
+  },
+  {
     element: (
       <ProtectedRoute>
         <AppLayout />
       </ProtectedRoute>
     ),
     children: [
-      { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: "upgrade", element: <UpgradePage /> },
       { path: "dashboard", element: <DashboardPage /> },
       { path: "holdings", element: <HoldingsPage /> },

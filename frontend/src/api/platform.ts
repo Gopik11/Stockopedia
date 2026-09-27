@@ -59,6 +59,19 @@ export interface UserSummary {
   created_at: string;
 }
 
+export interface OpsReport {
+  total_orgs: number;
+  total_users: number;
+  platform_admin_count: number;
+  orgs_by_plan: Record<string, number>;
+  orgs_by_subscription_status: Record<string, number>;
+  new_orgs_last_7_days: number;
+  new_orgs_last_30_days: number;
+  total_seats_used: number;
+  estimated_mrr_cents: number;
+  disabled_user_count: number;
+}
+
 export const platformApi = {
   listOrgs: (q?: string) => apiRequest<OrgSummary[]>("/platform/orgs", { query: { q } }),
   getOrg: (orgId: string) => apiRequest<OrgDetail>(`/platform/orgs/${orgId}`),
@@ -68,4 +81,5 @@ export const platformApi = {
   listAudit: (orgId?: string) => apiRequest<AuditLogEntry[]>("/platform/audit", { query: { org_id: orgId } }),
   listUsers: (q?: string) => apiRequest<UserSummary[]>("/platform/users", { query: { q } }),
   disableUser: (userId: string) => apiRequest<UserSummary>(`/platform/users/${userId}/disable`, { method: "POST" }),
+  getOpsReport: () => apiRequest<OpsReport>("/platform/reports/overview"),
 };

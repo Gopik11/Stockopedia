@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import {
   platformApi,
   type AuditLogEntry,
+  type OpsReport,
   type OrgDetail,
   type OrgSummary,
   type PlanRead,
@@ -12,6 +13,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Spinner } from "../components/ui/Spinner";
+import { StatTile } from "../components/ui/StatTile";
 
 function useErrorMessage() {
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +39,7 @@ export function PlatformPage() {
 
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [userQuery, setUserQuery] = useState("");
+  const [opsReport, setOpsReport] = useState<OpsReport | null>(null);
 
   const [form, setForm] = useState<{ plan_code: string; status: string; seats: string }>({
     plan_code: "",
@@ -46,14 +49,16 @@ export function PlatformPage() {
 
   useEffect(() => {
     run(async () => {
-      const [orgList, planList, userList] = await Promise.all([
+      const [orgList, planList, userList, report] = await Promise.all([
         platformApi.listOrgs(),
         platformApi.listPlans(),
         platformApi.listUsers(),
+        platformApi.getOpsReport(),
       ]);
       setOrgs(orgList);
       setPlans(planList);
       setUsers(userList);
+      setOpsReport(report);
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,6 +112,41 @@ export function PlatformPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-slate-900">Platform Admin</h1>
       {error && <ErrorBanner message={error} />}
+
+      {opsReport && (
+        <Card title="Ops Overview">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <StatTile label="Workspaces" value={String(opsReport.total_orgs)} />
+            <StatTile label="Users" value={String(opsReport.total_users)} />
+            <StatTile label="New (7d)" value={String(opsReport.new_orgs_last_7_days)} />
+            <StatTile label="New (30d)" value={String(opsReport.new_orgs_last_30_days)} />
+            <StatTile label="Seats Used" value={String(opsReport.total_seats_used)} />
+            <StatTile label="Est. MRR" value={`$${(opsReport.estimated_mrr_cents / 100).toLocaleString()}`} />
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">By Plan</p>
+              <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                {Object.entries(opsReport.orgs_by_plan).map(([plan, count]) => (
+                  <span key={plan} className="rounded-full bg-slate-100 px-2.5 py-1">
+                    {plan}: {count}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">By Subscription Status</p>
+              <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                {Object.entries(opsReport.orgs_by_subscription_status).map(([status, count]) => (
+                  <span key={status} className="rounded-full bg-slate-100 px-2.5 py-1">
+                    {status}: {count}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Card title="Organizations">
         <div className="mb-3 flex gap-2">
