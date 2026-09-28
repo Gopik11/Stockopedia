@@ -10,12 +10,17 @@ export interface Instrument {
   exchange: string | null;
 }
 
+export type RegistrationType = "taxable" | "ira_traditional" | "ira_roth" | "401k" | "other";
+export type LotMethod = "fifo" | "spec_id";
+
 export interface Account {
   id: number;
   org_id: string;
   name: string;
   broker: string | null;
   base_currency: string;
+  registration_type: RegistrationType;
+  lot_method: LotMethod;
   created_at: string;
 }
 
@@ -55,6 +60,7 @@ export interface PortfolioMarketSummary {
   day_pnl: number;
   day_pnl_pct: number;
   positions: PositionMarketData[];
+  as_of: string | null;
 }
 
 export interface Trade {
@@ -979,4 +985,42 @@ export interface RunBacktestInput {
   model_type?: "gradient_boosting" | "random_forest";
   fee_bps?: number;
   slippage_bps?: number;
+}
+
+// --- Tax (FIFO lots / wash-sale candidates) ---
+// Not tax software. Not investment advice. Candidate flags for a CPA, not a
+// determination under IRC Section 1091 and not a Form 1099-B.
+
+export interface RealizedGain {
+  lot_close_id: number;
+  account_id: number;
+  account_name: string;
+  registration_type: RegistrationType;
+  symbol: string;
+  qty: number;
+  date_acquired: string;
+  date_sold: string;
+  proceeds: number;
+  cost_basis: number;
+  gain_loss: number;
+  st_or_lt: "ST" | "LT";
+  wash_candidate: boolean;
+  wash_disallowed_estimate: number | null;
+  ira_trap: boolean;
+}
+
+export interface RealizedGainsResponse {
+  org_id: string;
+  year: number | null;
+  realized: RealizedGain[];
+}
+
+export interface WashCandidatesResponse {
+  org_id: string;
+  year: number | null;
+  candidates: RealizedGain[];
+}
+
+export interface RecomputeResponse {
+  pairs_rebuilt: number;
 }

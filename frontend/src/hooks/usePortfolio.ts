@@ -44,6 +44,7 @@ const EMPTY_SUMMARY: PortfolioMarketSummary = {
   day_pnl: 0,
   day_pnl_pct: 0,
   positions: [],
+  as_of: null,
 };
 
 export function usePositionsSummary(accountId?: number) {

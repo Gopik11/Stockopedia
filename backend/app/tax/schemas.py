@@ -1,0 +1,57 @@
+import uuid
+from datetime import date, datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class LotRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    account_id: int
+    instrument_id: int
+    symbol: str
+    qty_open: float
+    qty_original: float
+    cost_per_share: float
+    acquired_at: datetime
+    status: str
+
+
+class RealizedGainRead(BaseModel):
+    """One closed lot, shaped for both the `/tax/realized` JSON response and
+    the `/tax/realized.csv` export. Candidate figures for a CPA, not a
+    determination under IRC Section 1091 and not a Form 1099-B — the
+    broker's own tax documents always govern."""
+
+    lot_close_id: int
+    account_id: int
+    account_name: str
+    registration_type: str
+    symbol: str
+    qty: float
+    date_acquired: date
+    date_sold: date
+    proceeds: float
+    cost_basis: float
+    gain_loss: float
+    st_or_lt: str
+    wash_candidate: bool
+    wash_disallowed_estimate: float | None
+    ira_trap: bool
+
+
+class RealizedGainsResponse(BaseModel):
+    org_id: uuid.UUID
+    year: int | None
+    realized: list[RealizedGainRead]
+
+
+class WashCandidatesResponse(BaseModel):
+    org_id: uuid.UUID
+    year: int | None
+    candidates: list[RealizedGainRead]
+
+
+class RecomputeResponse(BaseModel):
+    pairs_rebuilt: int

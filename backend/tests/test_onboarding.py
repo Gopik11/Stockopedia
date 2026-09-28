@@ -14,6 +14,7 @@ EXPECTED_KEYS = {
     "regime_classification",
     "fundamentals",
     "news",
+    "tax",
 }
 
 REQUIRED_FIELDS = [

@@ -5,6 +5,8 @@ export interface CreateAccountInput {
   name: string;
   broker?: string;
   base_currency?: string;
+  registration_type?: string;
+  lot_method?: string;
 }
 
 export interface CreateTradeInput {

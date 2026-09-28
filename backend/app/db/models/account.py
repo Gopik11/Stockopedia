@@ -33,6 +33,13 @@ class Account(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     broker: Mapped[str | None] = mapped_column(String(100), nullable=True)
     base_currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    # taxable | ira_traditional | ira_roth | 401k | other — drives wash-sale IRA-trap
+    # detection (app.tax.wash_sale) and the realized-gains CSV export. Defaults to
+    # "taxable" so every pre-existing account behaves exactly as before.
+    registration_type: Mapped[str] = mapped_column(String(20), nullable=False, default="taxable")
+    # fifo | spec_id — stored for a future lot-selection UI; the FIFO engine
+    # (app.tax.lots) is the only one implemented in this pass regardless of value.
+    lot_method: Mapped[str] = mapped_column(String(20), nullable=False, default="fifo")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     organization: Mapped["Organization"] = relationship()

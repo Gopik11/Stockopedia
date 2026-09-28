@@ -206,3 +206,32 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   return toResult<T>(response);
 }
+
+/** For endpoints that return a file body (e.g. a CSV export) rather than
+ * JSON — `apiRequest`'s `toResult` always calls `.json()`, which can't
+ * handle this. Triggers a browser download via a synthetic `<a>` click, the
+ * same pattern `CsvUploadForm`'s client-built template download already
+ * uses, just fed from a real fetch response instead of an in-memory string. */
+export async function downloadFile(path: string, query: RequestOptions["query"], filename: string): Promise<void> {
+  const stored = readStoredAuth();
+  const url = buildUrl(path, query);
+  const response = await fetch(url, buildRequestInit({}, stored.access_token));
+  if (!response.ok) {
+    let message = response.statusText;
+    try {
+      const payload = await response.json();
+      message = extractErrorMessage((payload as { detail?: unknown }).detail, message);
+    } catch {
+      // Response body was not JSON; fall back to statusText.
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(objectUrl);
+}

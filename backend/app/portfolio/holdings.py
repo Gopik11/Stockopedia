@@ -97,6 +97,7 @@ def build_portfolio_market_summary(db: Session, positions: list[Position]) -> Po
     # so they shouldn't be counted in the denominator either.
     day_base = sum(row.current_value for row in rows if row.day_change_pct is not None)
     day_pnl_pct = (day_pnl / day_base) if day_base else 0.0
+    as_of_dates = [row.price_as_of for row in rows if row.price_as_of is not None]
 
     return PortfolioMarketSummary(
         invested_value=invested_value,
@@ -106,4 +107,5 @@ def build_portfolio_market_summary(db: Session, positions: list[Position]) -> Po
         day_pnl=day_pnl,
         day_pnl_pct=day_pnl_pct,
         positions=rows,
+        as_of=max(as_of_dates) if as_of_dates else None,
     )

@@ -338,6 +338,46 @@ MODULE_GUIDES: list[dict] = [
             "a screening filter or signal in the model portfolio or anywhere else — display and alerting only."
         ),
     },
+    {
+        "key": "tax",
+        "title": "Tax: FIFO Lots and Wash-Sale Candidates",
+        "what_it_does": (
+            "Tracks every BUY as its own FIFO lot and, when a SELL closes one or more lots, records the "
+            "realized gain/loss, holding period (short- vs. long-term), and — for a loss — whether a "
+            "same-symbol BUY anywhere in the workspace within 30 calendar days before or after the sale (61 "
+            "days total) makes it a wash-sale candidate. Available on the Tax page as a realized-gains table, "
+            "a wash-candidates report, and a downloadable CSV — identically on Mini and Enterprise, since this "
+            "reads the same trade ledger and official EOD prices every other screen does."
+        ),
+        "why_it_matters": (
+            "A self-directed investor doing their own recordkeeping usually has to reconstruct FIFO cost basis "
+            "and spot wash sales by hand from a spreadsheet. This surfaces both automatically from trades "
+            "already entered, and flags the specific trap of replacing a taxable loss with a purchase in an "
+            "IRA or 401(k), where the disallowed loss typically can't be recovered by adding to that account's "
+            "basis (Pub 550 / Rev. Rul. 2008-5)."
+        ),
+        "how_to_interpret": (
+            "Each account has a registration_type (taxable, traditional/Roth IRA, 401(k), other) set on the "
+            "account form. A closed lot's 'Wash' column shows 'Candidate' plus an estimated disallowed-loss "
+            "amount (the loss scaled by how much of the sold quantity was actually replaced) when a matching "
+            "same-symbol buy exists in the window; it says '· IRA' when a replacement was in a "
+            "IRA/401(k) account specifically."
+        ),
+        "high_low_implications": (
+            "This has no 'high/low' reading — a lot either closes clean or gets flagged as a wash-sale "
+            "candidate. An unflagged loss is simply a loss with no same-symbol replacement found in the "
+            "window; it is not a guarantee the IRS would agree, just that this app's own scan found nothing."
+        ),
+        "limitations": (
+            "Not tax software. Not investment advice. These are candidate flags for a CPA, not a "
+            "determination under IRC Section 1091, and the CSV export is not a Form 1099-B — the broker's own "
+            "tax documents always govern. Only FIFO is implemented (spec-lot selection is stored on the "
+            "account but not yet used); wash-sale matching is same-symbol only, with no 'substantially "
+            "identical security' logic across different tickers (e.g. two different companies in the same "
+            "sector); and figures are computed in floating point, not fixed-point decimal, since this is an "
+            "estimate tool, not a filing one."
+        ),
+    },
 ]
 
 

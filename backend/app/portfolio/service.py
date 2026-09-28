@@ -10,6 +10,7 @@ from app.db.models.organization import Organization
 from app.db.models.trade import Trade, TradeType
 from app.portfolio import crud
 from app.portfolio.schemas import AccountCreate, CSVIngestResult, CSVIngestRowError
+from app.tax.service import on_trade_recorded
 from app.utils.csv_parser import parse_trades_csv
 
 
@@ -65,6 +66,7 @@ def record_trade(
 
     trade = crud.create_trade(db, account_id, org_id, instrument.id, trade_type, quantity, price, fee, trade_date)
     crud.recompute_position_from_trades(db, account_id, org_id, instrument.id)
+    on_trade_recorded(db, account_id, org_id, instrument.id)
     return trade
 
 

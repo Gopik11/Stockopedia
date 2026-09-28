@@ -1,14 +1,23 @@
 import { useState, type FormEvent } from "react";
-import type { Account } from "../../api/types";
+import type { Account, LotMethod, RegistrationType } from "../../api/types";
 import { ApiError } from "../../api/client";
 import { Button } from "../ui/Button";
 
 interface CreateAccountFormProps {
-  onCreate: (name: string) => Promise<Account>;
+  onCreate: (name: string, registrationType: RegistrationType, lotMethod: LotMethod) => Promise<Account>;
 }
+
+const REGISTRATION_TYPE_OPTIONS: { value: RegistrationType; label: string }[] = [
+  { value: "taxable", label: "Taxable" },
+  { value: "ira_traditional", label: "Traditional IRA" },
+  { value: "ira_roth", label: "Roth IRA" },
+  { value: "401k", label: "401(k)" },
+  { value: "other", label: "Other" },
+];
 
 export function CreateAccountForm({ onCreate }: CreateAccountFormProps) {
   const [name, setName] = useState("");
+  const [registrationType, setRegistrationType] = useState<RegistrationType>("taxable");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -17,8 +26,12 @@ export function CreateAccountForm({ onCreate }: CreateAccountFormProps) {
     setError(null);
     setSubmitting(true);
     try {
-      await onCreate(name.trim());
+      // spec_id isn't implemented yet (FIFO is the only engine this pass
+      // supports) — the field is stored for a future lot-selection UI, so
+      // every account created here defaults to fifo.
+      await onCreate(name.trim(), registrationType, "fifo");
       setName("");
+      setRegistrationType("taxable");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not create account");
     } finally {
@@ -27,7 +40,7 @@ export function CreateAccountForm({ onCreate }: CreateAccountFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex items-center gap-3">
+    <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-3">
       <input
         className="w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 text-sm"
         placeholder="Account name (e.g. Roth IRA)"
@@ -35,6 +48,17 @@ export function CreateAccountForm({ onCreate }: CreateAccountFormProps) {
         onChange={(e) => setName(e.target.value)}
         required
       />
+      <select
+        className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        value={registrationType}
+        onChange={(e) => setRegistrationType(e.target.value as RegistrationType)}
+      >
+        {REGISTRATION_TYPE_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
       <Button type="submit" variant="secondary" disabled={submitting}>
         {submitting ? "Creating…" : "Create Account"}
       </Button>

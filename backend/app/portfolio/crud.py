@@ -14,7 +14,15 @@ from app.portfolio.schemas import AccountCreate, AccountUpdate
 def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id: uuid.UUID) -> Account:
     """`org_id` is the tenant key (stamped from the caller's JWT, never
     client-supplied); `user_id` is retained only as creator/audit metadata."""
-    account = Account(name=data.name, broker=data.broker, base_currency=data.base_currency, org_id=org_id, user_id=user_id)
+    account = Account(
+        name=data.name,
+        broker=data.broker,
+        base_currency=data.base_currency,
+        registration_type=data.registration_type,
+        lot_method=data.lot_method,
+        org_id=org_id,
+        user_id=user_id,
+    )
     db.add(account)
     db.commit()
     db.refresh(account)

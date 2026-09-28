@@ -1,0 +1,182 @@
+"""US self-directed tax-lot endpoints: FIFO realized gains and wash-sale
+*candidates*. Not tax software. Not investment advice. Every figure here is a
+candidate for the account holder's CPA, not a determination under IRC
+Section 1091 and not a Form 1099-B — the broker's own tax documents govern.
+
+Reads (lots/realized/wash-candidates/CSV) use `get_current_org_id`, so a
+`viewer` can see everything; the one write (`recompute`) uses
+`require_write_access`, matching every other writer-only endpoint in this
+codebase."""
+
+import csv
+import io
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.responses import Response
+
+from app.auth.dependencies import get_current_org_id, require_write_access
+from app.db.models.account import Account
+from app.db.models.instrument import Instrument
+from app.db.models.lot import Lot
+from app.db.models.lot_close import LotClose
+from app.db.session import get_db
+from app.tax.schemas import LotRead, RealizedGainRead, RealizedGainsResponse, RecomputeResponse, WashCandidatesResponse
+from app.tax.service import recompute_org
+
+router = APIRouter(prefix="/tax", tags=["tax"])
+
+CSV_DISCLAIMER = (
+    "# Not an official 1099-B; your broker's tax form governs. Candidate "
+    "flags for your CPA, not a determination under IRC Section 1091."
+)
+
+
+def _realized_query(org_id: uuid.UUID, year: int | None, account_id: int | None, wash_only: bool):
+    stmt = (
+        select(LotClose, Lot, Account, Instrument)
+        .join(Lot, LotClose.lot_id == Lot.id)
+        .join(Account, Lot.account_id == Account.id)
+        .join(Instrument, Lot.instrument_id == Instrument.id)
+        .where(LotClose.org_id == org_id)
+        .order_by(LotClose.sold_at)
+    )
+    if account_id is not None:
+        stmt = stmt.where(Lot.account_id == account_id)
+    if year is not None:
+        stmt = stmt.where(LotClose.sold_at >= date(year, 1, 1), LotClose.sold_at < date(year + 1, 1, 1))
+    if wash_only:
+        stmt = stmt.where(LotClose.wash_candidate.is_(True))
+    return stmt
+
+
+def _to_realized_read(close: LotClose, account: Account, instrument: Instrument) -> RealizedGainRead:
+    return RealizedGainRead(
+        lot_close_id=close.id,
+        account_id=account.id,
+        account_name=account.name,
+        registration_type=account.registration_type,
+        symbol=instrument.symbol,
+        qty=close.qty,
+        date_acquired=close.acquired_at.date(),
+        date_sold=close.sold_at.date(),
+        proceeds=close.proceeds,
+        cost_basis=close.cost_basis,
+        gain_loss=close.gain_loss,
+        st_or_lt=close.term,
+        wash_candidate=close.wash_candidate,
+        wash_disallowed_estimate=close.wash_disallowed_estimate,
+        ira_trap=close.ira_trap,
+    )
+
+
+@router.get("/lots", response_model=list[LotRead])
+def list_lots(
+    account_id: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> list[LotRead]:
+    stmt = select(Lot, Instrument).join(Instrument, Lot.instrument_id == Instrument.id).where(Lot.org_id == org_id)
+    if account_id is not None:
+        stmt = stmt.where(Lot.account_id == account_id)
+    rows = db.execute(stmt.order_by(Lot.acquired_at)).all()
+    return [
+        LotRead(
+            id=lot.id,
+            account_id=lot.account_id,
+            instrument_id=lot.instrument_id,
+            symbol=instrument.symbol,
+            qty_open=lot.qty_open,
+            qty_original=lot.qty_original,
+            cost_per_share=lot.cost_per_share,
+            acquired_at=lot.acquired_at,
+            status=lot.status,
+        )
+        for lot, instrument in rows
+    ]
+
+
+@router.get("/realized", response_model=RealizedGainsResponse)
+def get_realized(
+    year: int | None = None,
+    account_id: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> RealizedGainsResponse:
+    rows = db.execute(_realized_query(org_id, year, account_id, wash_only=False)).all()
+    return RealizedGainsResponse(
+        org_id=org_id,
+        year=year,
+        realized=[_to_realized_read(close, account, instrument) for close, _lot, account, instrument in rows],
+    )
+
+
+@router.get("/wash-candidates", response_model=WashCandidatesResponse)
+def get_wash_candidates(
+    year: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> WashCandidatesResponse:
+    rows = db.execute(_realized_query(org_id, year, account_id=None, wash_only=True)).all()
+    return WashCandidatesResponse(
+        org_id=org_id,
+        year=year,
+        candidates=[_to_realized_read(close, account, instrument) for close, _lot, account, instrument in rows],
+    )
+
+
+@router.get("/realized.csv")
+def get_realized_csv(
+    year: int | None = None,
+    account_id: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> Response:
+    rows = db.execute(_realized_query(org_id, year, account_id, wash_only=False)).all()
+
+    buffer = io.StringIO()
+    buffer.write(CSV_DISCLAIMER + "\n")
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "account_name", "registration_type", "symbol", "qty", "date_acquired", "date_sold",
+            "proceeds", "cost_basis", "gain_loss", "st_or_lt", "wash_candidate",
+            "wash_disallowed_estimate", "ira_trap", "price_as_of",
+        ]
+    )
+    generated_as_of = date.today().isoformat()
+    for close, _lot, account, instrument in rows:
+        writer.writerow(
+            [
+                account.name,
+                account.registration_type,
+                instrument.symbol,
+                close.qty,
+                close.acquired_at.date().isoformat(),
+                close.sold_at.date().isoformat(),
+                close.proceeds,
+                close.cost_basis,
+                close.gain_loss,
+                close.term,
+                close.wash_candidate,
+                close.wash_disallowed_estimate if close.wash_disallowed_estimate is not None else "",
+                close.ira_trap,
+                generated_as_of,
+            ]
+        )
+
+    filename = f"realized-gains-{year}.csv" if year is not None else "realized-gains.csv"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/recompute", response_model=RecomputeResponse)
+def recompute(db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)) -> RecomputeResponse:
+    pairs_rebuilt = recompute_org(db, org_id)
+    return RecomputeResponse(pairs_rebuilt=pairs_rebuilt)

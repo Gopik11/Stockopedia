@@ -16,7 +16,16 @@ describe("useAccounts", () => {
 
   it("loads accounts on mount", async () => {
     vi.mocked(portfolioApi.listAccounts).mockResolvedValue([
-      { id: 1, org_id: "org-1", name: "Main", broker: null, base_currency: "USD", created_at: "2026-01-01T00:00:00Z" },
+      {
+        id: 1,
+        org_id: "org-1",
+        name: "Main",
+        broker: null,
+        base_currency: "USD",
+        registration_type: "taxable",
+        lot_method: "fifo",
+        created_at: "2026-01-01T00:00:00Z",
+      },
     ]);
 
     const { result } = renderHook(() => useAccounts());

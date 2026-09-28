@@ -41,6 +41,7 @@ from app.reports.router import ws_router as reports_ws_router
 from app.reports.scheduler import run_weekly_report_scheduler_forever
 from app.streaming.market_stream import market_stream
 from app.streaming.router import router as streaming_router
+from app.tax.router import router as tax_router
 
 configure_logging(settings.LOG_LEVEL)
 logger = get_logger(__name__)
@@ -144,6 +145,7 @@ app.include_router(live_data_router)
 app.include_router(backtesting_router)
 app.include_router(model_portfolio_router)
 app.include_router(onboarding_router)
+app.include_router(tax_router)
 
 
 @app.get("/health", tags=["health"])

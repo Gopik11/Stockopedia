@@ -13,7 +13,7 @@ import { StatTile } from "../components/ui/StatTile";
 import { Modal } from "../components/ui/Modal";
 import { useAccounts, useCreateAccount, useCreateTrade, useCsvIngest, usePositionsSummary } from "../hooks/usePortfolio";
 import { useLiveData } from "../hooks/useLiveData";
-import type { TradeType } from "../api/types";
+import type { LotMethod, RegistrationType, TradeType } from "../api/types";
 
 function formatMoney(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -61,8 +61,8 @@ export function HoldingsPage() {
   const accountLimit = entitlements?.account_limit ?? null;
   const atAccountLimit = accountLimit !== null && accounts.length >= accountLimit;
 
-  async function handleCreateAccount(name: string) {
-    const account = await createAccount({ name });
+  async function handleCreateAccount(name: string, registrationType: RegistrationType, lotMethod: LotMethod) {
+    const account = await createAccount({ name, registration_type: registrationType, lot_method: lotMethod });
     await refetchAccounts();
     return account;
   }
@@ -143,6 +143,9 @@ export function HoldingsPage() {
       </div>
 
       <Card title="Positions">
+        {summary.as_of && (
+          <p className="mb-2 text-xs text-slate-400">Official EOD as-of {summary.as_of}</p>
+        )}
         {missingPriceDataCount > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
             <p className="text-sm text-amber-800">

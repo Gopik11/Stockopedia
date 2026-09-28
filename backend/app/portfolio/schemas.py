@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,16 +19,24 @@ class InstrumentRead(BaseModel):
     exchange: str | None
 
 
+RegistrationType = Literal["taxable", "ira_traditional", "ira_roth", "401k", "other"]
+LotMethod = Literal["fifo", "spec_id"]
+
+
 class AccountCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     broker: str | None = None
     base_currency: str = Field(default="USD", min_length=3, max_length=10)
+    registration_type: RegistrationType = "taxable"
+    lot_method: LotMethod = "fifo"
 
 
 class AccountUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     broker: str | None = None
     base_currency: str | None = Field(default=None, min_length=3, max_length=10)
+    registration_type: RegistrationType | None = None
+    lot_method: LotMethod | None = None
 
 
 class AccountRead(BaseModel):
@@ -38,6 +47,8 @@ class AccountRead(BaseModel):
     name: str
     broker: str | None
     base_currency: str
+    registration_type: str
+    lot_method: str
     created_at: datetime
 
 
@@ -117,6 +128,11 @@ class PortfolioMarketSummary(BaseModel):
     day_pnl: float
     day_pnl_pct: float
     positions: list[PositionMarketData]
+    # The most recent ingested EOD date backing any position below — None
+    # when no position has price data yet. Every "official" figure here is
+    # already as-of this date; the field just surfaces it in the UI (the
+    # "Official EOD as-of ..." banner).
+    as_of: date | None = None
 
 
 class CSVIngestResult(BaseModel):

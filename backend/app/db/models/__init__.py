@@ -6,6 +6,8 @@ from app.db.models.billing_event import BillingEvent
 from app.db.models.broker_credential import BrokerCredential
 from app.db.models.instrument import Instrument
 from app.db.models.investor_profile import InvestorProfile
+from app.db.models.lot import Lot
+from app.db.models.lot_close import LotClose
 from app.db.models.membership import Membership
 from app.db.models.optimization_result import OptimizationResult
 from app.db.models.organization import Organization
@@ -19,6 +21,7 @@ from app.db.models.signal_performance import SignalPerformance
 from app.db.models.subscription import Subscription
 from app.db.models.trade import Trade, TradeType
 from app.db.models.user import User
+from app.db.models.wash_sale_flag import WashSaleFlag
 from app.db.models.weekly_report import WeeklyReport
 
 __all__ = [
@@ -30,6 +33,8 @@ __all__ = [
     "BrokerCredential",
     "Instrument",
     "InvestorProfile",
+    "Lot",
+    "LotClose",
     "Membership",
     "OptimizationResult",
     "Organization",
@@ -44,5 +49,6 @@ __all__ = [
     "Trade",
     "TradeType",
     "User",
+    "WashSaleFlag",
     "WeeklyReport",
 ]
