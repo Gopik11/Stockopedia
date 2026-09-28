@@ -2,11 +2,13 @@ import uuid
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import jwt as jwt_service
 from app.auth import service as auth_service
 from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.db.models.membership import Membership
 from app.db.models.user import User
 from app.db.session import get_db
 
@@ -103,6 +105,25 @@ def get_current_org_id(claims: dict = Depends(get_current_access_claims)) -> uui
     if not org_id:
         raise ForbiddenError("This action requires a workspace — platform tokens have none")
     return uuid.UUID(org_id)
+
+
+def require_write_access(
+    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+    db: Session = Depends(get_db),
+) -> uuid.UUID:
+    """Drop-in replacement for `get_current_org_id` on any route that writes
+    to the workspace's book (trades, accounts, CSV ingest, broker connect/sync)
+    — blocks the `viewer` role, returning the same `org_id` so call sites need
+    no other change. Deliberately re-checks `Membership.role` against the
+    database rather than trusting the access token's cached `role` claim: a
+    role downgrade (owner demotes a member to viewer) must block writes
+    immediately, unlike `org_id`'s documented staleness tolerance above. A
+    missing membership row (org left, or removed) fails closed the same way."""
+    membership = db.scalar(select(Membership).where(Membership.org_id == org_id, Membership.user_id == current_user.id))
+    if membership is None or membership.role == "viewer":
+        raise ForbiddenError("Viewer accounts are read-only")
+    return org_id
 
 
 def get_current_org_id_ws(token: str | None) -> uuid.UUID:

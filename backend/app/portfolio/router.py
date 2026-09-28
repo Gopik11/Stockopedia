@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_org_id, get_current_user
+from app.auth.dependencies import get_current_org_id, get_current_user, require_write_access
 from app.db.models.user import User
 from app.db.session import get_db
 from app.portfolio import crud, service
@@ -28,7 +28,7 @@ def create_account(
     payload: AccountCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    org_id: uuid.UUID = Depends(get_current_org_id),
+    org_id: uuid.UUID = Depends(require_write_access),
 ) -> AccountRead:
     account = service.create_account(db, payload, org_id, current_user.id)
     return AccountRead.model_validate(account)
@@ -52,7 +52,7 @@ def update_account(
     account_id: int,
     payload: AccountUpdate,
     db: Session = Depends(get_db),
-    org_id: uuid.UUID = Depends(get_current_org_id),
+    org_id: uuid.UUID = Depends(require_write_access),
 ) -> AccountRead:
     account = service.require_account(db, account_id, org_id)
     account = crud.update_account(db, account, payload)
@@ -61,7 +61,7 @@ def update_account(
 
 @router.delete("/accounts/{account_id}", status_code=204)
 def delete_account(
-    account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
+    account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> None:
     account = service.require_account(db, account_id, org_id)
     crud.delete_account(db, account)
@@ -92,7 +92,7 @@ def get_positions_summary(
 
 @router.post("/trades", response_model=TradeRead, status_code=201)
 def create_trade(
-    payload: TradeCreate, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
+    payload: TradeCreate, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> TradeRead:
     trade = service.record_trade(
         db,
@@ -123,7 +123,7 @@ def list_trades(
 async def ingest_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    org_id: uuid.UUID = Depends(get_current_org_id),
+    org_id: uuid.UUID = Depends(require_write_access),
 ) -> CSVIngestResult:
     file_bytes = await file.read()
     return service.ingest_trades_csv(db, file_bytes, org_id)

@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_org_id, get_current_user
+from app.auth.dependencies import get_current_user, require_write_access
 from app.broker import service
 from app.broker.schemas import (
     BrokerConnectRequest,
@@ -24,7 +24,7 @@ def connect(
     payload: BrokerConnectRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    org_id: uuid.UUID = Depends(get_current_org_id),
+    org_id: uuid.UUID = Depends(require_write_access),
 ) -> BrokerConnectResponse:
     service.connect_broker(db, org_id, current_user.id, payload.account_id, payload.credentials)
     return BrokerConnectResponse(
@@ -36,7 +36,7 @@ def connect(
 def sync_positions(
     payload: SyncPositionsRequest,
     db: Session = Depends(get_db),
-    org_id: uuid.UUID = Depends(get_current_org_id),
+    org_id: uuid.UUID = Depends(require_write_access),
 ) -> SyncPositionsResult:
     return service.sync_positions(db, org_id, payload.account_id, payload.credentials)
 
@@ -45,6 +45,6 @@ def sync_positions(
 def sync_trades(
     payload: SyncTradesRequest,
     db: Session = Depends(get_db),
-    org_id: uuid.UUID = Depends(get_current_org_id),
+    org_id: uuid.UUID = Depends(require_write_access),
 ) -> SyncTradesResult:
     return service.sync_trades(db, org_id, payload.account_id, payload.credentials)
