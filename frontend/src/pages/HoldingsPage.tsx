@@ -5,12 +5,14 @@ import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
 import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { TradeForm } from "../components/portfolio/TradeForm";
 import { CsvUploadForm } from "../components/portfolio/CsvUploadForm";
+import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { StatTile } from "../components/ui/StatTile";
 import { Modal } from "../components/ui/Modal";
 import { useAccounts, useCreateAccount, useCreateTrade, useCsvIngest, usePositionsSummary } from "../hooks/usePortfolio";
+import { useLiveData } from "../hooks/useLiveData";
 import type { TradeType } from "../api/types";
 
 function formatMoney(value: number): string {
@@ -46,7 +48,15 @@ export function HoldingsPage() {
   const { submit } = useCreateTrade();
   const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
+  const { runningIngestion, error: ingestionError, runIngestion } = useLiveData();
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
+
+  const missingPriceDataCount = summary.positions.filter((p) => !p.has_price_data).length;
+
+  async function handleFetchPriceHistory() {
+    await runIngestion();
+    refetch();
+  }
 
   const accountLimit = entitlements?.account_limit ?? null;
   const atAccountLimit = accountLimit !== null && accounts.length >= accountLimit;
@@ -133,6 +143,18 @@ export function HoldingsPage() {
       </div>
 
       <Card title="Positions">
+        {missingPriceDataCount > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+            <p className="text-sm text-amber-800">
+              {missingPriceDataCount} position{missingPriceDataCount === 1 ? "" : "s"} showing "No price data" —
+              real price history hasn't been fetched for {missingPriceDataCount === 1 ? "it" : "them"} yet.
+            </p>
+            <Button variant="secondary" onClick={handleFetchPriceHistory} disabled={runningIngestion}>
+              {runningIngestion ? "Fetching…" : "Fetch Price History"}
+            </Button>
+          </div>
+        )}
+        {ingestionError && <ErrorBanner message={ingestionError.message} />}
         {summaryLoading ? (
           <Spinner />
         ) : (

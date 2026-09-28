@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HoldingsPage } from "../../pages/HoldingsPage";
 import { useAuth } from "../../auth/useAuth";
 
@@ -34,6 +34,26 @@ vi.mocked(useAuth).mockReturnValue({
   isAuthenticated: () => true,
 });
 
+const AAPL_POSITION = {
+  id: 1,
+  symbol: "AAPL",
+  name: "Apple Inc.",
+  quantity: 10,
+  avg_cost: 100,
+  invested_value: 1000,
+  has_price_data: true,
+  last_price: 110,
+  previous_close: 108,
+  price_as_of: "2026-01-05",
+  current_value: 1100,
+  unrealized_pnl: 100,
+  unrealized_pnl_pct: 0.1,
+  day_change_pct: 0.0185,
+  day_pnl: 10,
+};
+
+let mockPositions: unknown[] = [AAPL_POSITION];
+
 vi.mock("../../hooks/usePortfolio", () => ({
   useAccounts: () => ({
     accounts: [{ id: 1, name: "Main", broker: null, base_currency: "USD", created_at: "2026-01-01T00:00:00Z" }],
@@ -49,29 +69,11 @@ vi.mock("../../hooks/usePortfolio", () => ({
       unrealized_pnl_pct: 0.1,
       day_pnl: 10,
       day_pnl_pct: 0.01,
-      positions: [
-        {
-          id: 1,
-          symbol: "AAPL",
-          name: "Apple Inc.",
-          quantity: 10,
-          avg_cost: 100,
-          invested_value: 1000,
-          has_price_data: true,
-          last_price: 110,
-          previous_close: 108,
-          price_as_of: "2026-01-05",
-          current_value: 1100,
-          unrealized_pnl: 100,
-          unrealized_pnl_pct: 0.1,
-          day_change_pct: 0.0185,
-          day_pnl: 10,
-        },
-      ],
+      positions: mockPositions,
     },
     loading: false,
     error: null,
-    refetch: vi.fn(),
+    refetch: refetchSummaryMock,
   }),
   useCreateTrade: () => ({ submit: submitMock, submitting: false, error: null }),
   useCreateAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
@@ -79,15 +81,36 @@ vi.mock("../../hooks/usePortfolio", () => ({
 }));
 
 const submitMock = vi.fn().mockResolvedValue({ id: 1 });
+const refetchSummaryMock = vi.fn();
+const runIngestionMock = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("../../hooks/useLiveData", () => ({
+  useLiveData: () => ({
+    tickers: [],
+    loading: false,
+    runningIngestion: false,
+    error: null,
+    runIngestion: runIngestionMock,
+    refresh: vi.fn(),
+  }),
+}));
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <HoldingsPage />
+    </MemoryRouter>,
+  );
+}
 
 describe("HoldingsPage", () => {
+  afterEach(() => {
+    mockPositions = [AAPL_POSITION];
+  });
+
   it("opens a prefilled Buy/Sell modal from a position row and submits the trade", async () => {
     const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <HoldingsPage />
-      </MemoryRouter>,
-    );
+    renderPage();
 
     // Select the account so accountId is set for the modal's TradeForm.
     await user.selectOptions(screen.getByRole("combobox"), "1");
@@ -107,5 +130,24 @@ describe("HoldingsPage", () => {
       ),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("does not show the fetch-price-history banner when every position has real price data", () => {
+    renderPage();
+
+    expect(screen.queryByRole("button", { name: /fetch price history/i })).not.toBeInTheDocument();
+  });
+
+  it("offers to fetch price history for positions missing it, and refreshes on success", async () => {
+    mockPositions = [AAPL_POSITION, { ...AAPL_POSITION, id: 2, symbol: "AMZN", has_price_data: false, last_price: null }];
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.getByText(/1 position showing "No price data"/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /fetch price history/i }));
+
+    await waitFor(() => expect(runIngestionMock).toHaveBeenCalled());
+    expect(refetchSummaryMock).toHaveBeenCalled();
   });
 });

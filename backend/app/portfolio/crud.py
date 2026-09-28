@@ -79,6 +79,19 @@ def list_positions(db: Session, account_id: int | None = None, org_id: uuid.UUID
     return list(db.scalars(stmt))
 
 
+def list_distinct_held_symbols(db: Session, org_id: uuid.UUID) -> list[str]:
+    """Every symbol this org actually, currently holds (quantity != 0) across
+    all of its accounts — the real, per-tenant answer to "what do I need
+    price history for", as opposed to any fixed/curated ticker list."""
+    stmt = (
+        select(Instrument.symbol)
+        .join(Position, Position.instrument_id == Instrument.id)
+        .where(Position.org_id == org_id, Position.quantity != 0)
+        .distinct()
+    )
+    return sorted(db.scalars(stmt))
+
+
 def _replay_trades_into_position(trades: list[Trade]) -> tuple[float, float]:
     """Replays a chronologically-ordered trade list into `(quantity, avg_cost)`
     — the standard weighted-average-cost convention: a BUY updates the average

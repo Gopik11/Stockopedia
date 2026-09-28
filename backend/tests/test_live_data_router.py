@@ -87,6 +87,58 @@ def test_status_and_run_ingestion_reject_unauthenticated_requests(raw_client):
     assert raw_client.post("/live_data/run_ingestion", json={}).status_code == 401
 
 
+def _hold(client, symbol: str) -> None:
+    account_id = client.post("/portfolio/accounts", json={"name": f"{symbol} Holder"}).json()["id"]
+    client.post(
+        "/portfolio/trades",
+        json={
+            "account_id": account_id, "symbol": symbol, "trade_type": "BUY",
+            "quantity": 10, "price": 100.0, "fee": 0.0, "trade_date": "2026-01-01T00:00:00",
+        },
+    )
+
+
+def test_status_default_includes_a_real_held_symbol_outside_the_curated_universe(client):
+    assert "AMZN" not in TICKER_UNIVERSE  # the real gap this fix closes
+    _hold(client, "AMZN")
+
+    response = client.get("/live_data/status")
+
+    assert response.status_code == 200
+    symbols = {t["symbol"] for t in response.json()["tickers"]}
+    assert "AMZN" in symbols
+    assert set(TICKER_UNIVERSE).issubset(symbols)
+
+
+def test_run_ingestion_with_no_symbols_also_fetches_a_held_symbol_outside_the_universe(client, monkeypatch):
+    assert "AMZN" not in TICKER_UNIVERSE
+    _hold(client, "AMZN")
+
+    fetched_symbols = []
+
+    def fake_fetch(symbol, range_="1y"):
+        fetched_symbols.append(symbol)
+        return [{**row, "symbol": symbol} for row in SAMPLE_ROWS] if symbol == "AMZN" else []
+
+    monkeypatch.setattr("app.live_data.router.fetch_market_data.fetch_ohlcv", fake_fetch)
+    monkeypatch.setattr("app.live_data.router.time.sleep", lambda seconds: None)
+
+    response = client.post("/live_data/run_ingestion", json={})
+
+    assert response.status_code == 200
+    assert "AMZN" in fetched_symbols
+    amzn = next(t for t in response.json()["tickers"] if t["symbol"] == "AMZN")
+    assert amzn["row_count"] == 2
+
+
+def test_status_default_holdings_are_scoped_to_the_calling_org(client, second_client):
+    assert "AMZN" not in TICKER_UNIVERSE
+    _hold(client, "AMZN")
+
+    bob_symbols = {t["symbol"] for t in second_client.get("/live_data/status").json()["tickers"]}
+    assert "AMZN" not in bob_symbols  # Bob doesn't hold it, so it's not part of *his* default set
+
+
 def test_price_history_is_shared_across_users_not_isolated_per_tenant(client, second_client, monkeypatch):
     """PriceHistory is global market reference data (see router.py's own
     docstring) — unlike every account-scoped resource in this app, it is

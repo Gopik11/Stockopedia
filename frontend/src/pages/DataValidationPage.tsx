@@ -22,9 +22,10 @@ export function DataValidationPage() {
       </div>
 
       <p className="text-sm text-slate-500">
-        Real daily OHLCV data for the ticker universe, fetched from Yahoo Finance and stored as shared market
-        reference data — not scoped to any one portfolio. See the backend README's Phase 0 section for how to run
-        this from the command line instead.
+        Real daily OHLCV data from Yahoo Finance, stored as shared market reference data — not scoped to any one
+        portfolio. "Run Ingestion" with no changes covers a small curated list of common tickers plus every symbol
+        your own workspace currently holds, so a real holding is never permanently stuck without price history.
+        See the backend README's Phase 0 section for how to run this from the command line instead.
       </p>
 
       {error && <ErrorBanner message={error.message} />}
