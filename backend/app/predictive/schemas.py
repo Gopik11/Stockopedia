@@ -161,6 +161,25 @@ class StressResponse(BaseModel):
     stress_propagation: StressPropagationResult
 
 
+class SectorRotationRequest(BaseModel):
+    returns_by_symbol: dict[str, list[float]] = Field(min_length=1)
+    weights: dict[str, float] = Field(min_length=1)
+    # Real sector per symbol (see app.model_portfolio.screening's classification) —
+    # caller-supplied, same data-source-agnostic pattern as returns_by_symbol/weights
+    # above, so this works for both "my holdings" and manually pasted data.
+    sector_by_symbol: dict[str, str] = Field(min_length=1)
+    shock_sector: str
+    shock_pct: float = -0.10
+
+
+class SectorRotationResult(BaseModel):
+    shock_sector: str
+    shock_pct: float
+    position_impacts: dict[str, float]
+    sector_impacts: dict[str, float]
+    portfolio_impact_pct: float
+
+
 # --- ML signal engine ---
 
 
@@ -217,6 +236,10 @@ class PortfolioDataResponse(BaseModel):
     weights: dict[str, float]
     skipped_symbols: list[str]
     min_history_length: int
+    # Real classified sector per symbol (see app.model_portfolio.screening) —
+    # a symbol simply isn't a key here if it has no real sector classification
+    # yet, never a fabricated "Unclassified" placeholder.
+    sector_by_symbol: dict[str, str]
 
 
 # --- Actionable insight engine ---

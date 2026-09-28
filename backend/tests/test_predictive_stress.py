@@ -55,3 +55,60 @@ def test_stress_propagation_known_linear_sensitivity():
 def test_stress_propagation_requires_shock_symbol_present():
     with pytest.raises(ValidationAppError):
         sp.stress_propagation("ZZZ", -0.1, {"AAPL": [0.01, 0.02]}, {"AAPL": 1.0})
+
+
+def test_sector_rotation_shock_full_passthrough_for_the_shocked_sector():
+    # Two Technology symbols with different returns, one Staples symbol with
+    # zero variance (a CASH-like series): the basket is their real mean, and
+    # a symbol perfectly following that mean gets the full shock.
+    returns_by_symbol = {
+        "AAA": [0.01, -0.02, 0.03, 0.01, -0.01, 0.02],
+        "BBB": [0.02, -0.04, 0.01, 0.03, -0.02, 0.01],
+        "CCC": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    }
+    weights = {"AAA": 0.4, "BBB": 0.4, "CCC": 0.2}
+    sector_by_symbol = {"AAA": "Technology", "BBB": "Technology", "CCC": "Staples"}
+
+    result = sp.sector_rotation_shock("Technology", -0.10, returns_by_symbol, weights, sector_by_symbol)
+
+    assert result["shock_sector"] == "Technology"
+    assert result["position_impacts"]["CCC"] == pytest.approx(0.0)
+    assert result["sector_impacts"]["Staples"] == pytest.approx(0.0)
+    # The basket average of AAA/BBB has full sensitivity to itself; AAA and
+    # BBB together anchor the Technology bucket's aggregate impact.
+    assert result["sector_impacts"]["Technology"] < 0
+    assert "Staples" in result["sector_impacts"] and "Technology" in result["sector_impacts"]
+
+
+def test_sector_rotation_shock_captures_cross_sector_spillover():
+    # A symbol outside the shocked sector, but with real historical
+    # co-movement with it, must still get a non-zero implied impact — the
+    # whole point of a basket shock over a single-symbol one.
+    sector_returns = [0.01, -0.02, 0.03, 0.015, -0.01, 0.02]
+    correlated_outsider = [0.5 * r for r in sector_returns]
+    returns_by_symbol = {"AAA": sector_returns, "BBB": sector_returns, "OUT": correlated_outsider}
+    weights = {"AAA": 0.4, "BBB": 0.4, "OUT": 0.2}
+    sector_by_symbol = {"AAA": "Technology", "BBB": "Technology", "OUT": "Industrials"}
+
+    result = sp.sector_rotation_shock("Technology", -0.10, returns_by_symbol, weights, sector_by_symbol)
+
+    assert result["position_impacts"]["OUT"] == pytest.approx(0.5 * -0.10, abs=1e-6)
+    assert result["sector_impacts"]["Industrials"] == pytest.approx(0.5 * -0.10, abs=1e-6)
+
+
+def test_sector_rotation_shock_requires_at_least_one_symbol_in_the_sector():
+    with pytest.raises(ValidationAppError):
+        sp.sector_rotation_shock(
+            "Energy", -0.1, {"AAPL": [0.01, 0.02]}, {"AAPL": 1.0}, {"AAPL": "Technology"}
+        )
+
+
+def test_sector_rotation_shock_requires_equal_length_series():
+    with pytest.raises(ValidationAppError):
+        sp.sector_rotation_shock(
+            "Technology",
+            -0.1,
+            {"AAA": [0.01, 0.02], "BBB": [0.01, 0.02, 0.03]},
+            {"AAA": 1.0, "BBB": 1.0},
+            {"AAA": "Technology", "BBB": "Technology"},
+        )

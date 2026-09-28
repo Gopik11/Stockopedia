@@ -19,6 +19,7 @@ const SAMPLE_RESPONSE: PortfolioDataResponse = {
   weights: { AAPL: 1000, MSFT: 2000 },
   skipped_symbols: [],
   min_history_length: 35,
+  sector_by_symbol: { AAPL: "Technology", MSFT: "Technology" },
 };
 
 describe("usePortfolioData", () => {

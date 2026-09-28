@@ -494,6 +494,14 @@ export interface StressResponse {
   stress_propagation: StressPropagationResult;
 }
 
+export interface SectorRotationResult {
+  shock_sector: string;
+  shock_pct: number;
+  position_impacts: Record<string, number>;
+  sector_impacts: Record<string, number>;
+  portfolio_impact_pct: number;
+}
+
 export interface MLSignalResponse {
   model_type: string;
   probability_up: number;
@@ -530,6 +538,7 @@ export interface PortfolioDataResponse {
   weights: Record<string, number>;
   skipped_symbols: string[];
   min_history_length: number;
+  sector_by_symbol: Record<string, string>;
 }
 
 // --- Daily intelligence ---

@@ -5,6 +5,7 @@ import {
   type MLSignalInput,
   type PortfolioRiskForecastInput,
   type RegimeInput,
+  type SectorRotationInput,
   type StressInput,
   type VolatilityForecastInput,
 } from "../api/predictive";
@@ -13,6 +14,7 @@ import type {
   MLSignalResponse,
   PortfolioRiskForecastResponse,
   RegimeResponse,
+  SectorRotationResult,
   StressResponse,
   VolatilityForecastResponse,
 } from "../api/types";
@@ -96,6 +98,29 @@ export function useStressForecast() {
     setError(null);
     try {
       const result = await predictiveApi.stress(input);
+      setData(result);
+      return result;
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { data, loading, error, compute };
+}
+
+export function useSectorRotationForecast() {
+  const [data, setData] = useState<SectorRotationResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const compute = useCallback(async (input: SectorRotationInput) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await predictiveApi.sectorRotation(input);
       setData(result);
       return result;
     } catch (err) {

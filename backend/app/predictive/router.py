@@ -1,9 +1,11 @@
 import uuid
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_org_id, get_current_user
+from app.db.models.instrument import Instrument
 from app.db.session import get_db
 from app.market_data.portfolio_series import MIN_HISTORY_LENGTH, build_portfolio_return_series
 from app.portfolio import crud
@@ -30,6 +32,8 @@ from app.predictive.schemas import (
     RegimeHistoryPoint,
     RegimeRequest,
     RegimeResponse,
+    SectorRotationRequest,
+    SectorRotationResult,
     StressPropagationResult,
     StressRequest,
     StressResponse,
@@ -54,6 +58,14 @@ def get_portfolio_data(
     require_account(db, account_id, org_id)
     positions = crud.list_positions(db, account_id)
     series = build_portfolio_return_series(db, positions)
+
+    sector_rows = db.execute(
+        select(Instrument.symbol, Instrument.sector).where(
+            Instrument.symbol.in_(series.symbols), Instrument.sector.is_not(None)
+        )
+    ).all()
+    sector_by_symbol = {symbol: sector for symbol, sector in sector_rows}
+
     return PortfolioDataResponse(
         symbols=series.symbols,
         prices_by_symbol=series.prices_by_symbol,
@@ -63,6 +75,7 @@ def get_portfolio_data(
         weights=series.weights,
         skipped_symbols=series.skipped_symbols,
         min_history_length=MIN_HISTORY_LENGTH,
+        sector_by_symbol=sector_by_symbol,
     )
 
 
@@ -153,6 +166,14 @@ def predict_stress(payload: StressRequest) -> StressResponse:
         correlation_forecasts=correlation_forecasts,
         stress_propagation=StressPropagationResult(**stress_result),
     )
+
+
+@router.post("/stress/sector-rotation", response_model=SectorRotationResult)
+def predict_sector_rotation(payload: SectorRotationRequest) -> SectorRotationResult:
+    result = stress_propagation_module.sector_rotation_shock(
+        payload.shock_sector, payload.shock_pct, payload.returns_by_symbol, payload.weights, payload.sector_by_symbol
+    )
+    return SectorRotationResult(**result)
 
 
 @router.post("/signals", response_model=MLSignalResponse)

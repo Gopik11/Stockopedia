@@ -5,6 +5,7 @@ import type {
   PortfolioDataResponse,
   PortfolioRiskForecastResponse,
   RegimeResponse,
+  SectorRotationResult,
   StressResponse,
   VolatilityForecastResponse,
 } from "./types";
@@ -41,6 +42,14 @@ export interface StressInput {
   spike_threshold?: number;
 }
 
+export interface SectorRotationInput {
+  returns_by_symbol: Record<string, number[]>;
+  weights: Record<string, number>;
+  sector_by_symbol: Record<string, string>;
+  shock_sector: string;
+  shock_pct?: number;
+}
+
 export interface MLSignalInput {
   prices: number[];
   model_type?: "random_forest" | "gradient_boosting";
@@ -67,6 +76,9 @@ export const predictiveApi = {
     apiRequest<FactorForecastResponse>("/predict/factors", { method: "POST", body: input }),
 
   stress: (input: StressInput) => apiRequest<StressResponse>("/predict/stress", { method: "POST", body: input }),
+
+  sectorRotation: (input: SectorRotationInput) =>
+    apiRequest<SectorRotationResult>("/predict/stress/sector-rotation", { method: "POST", body: input }),
 
   signals: (input: MLSignalInput) =>
     apiRequest<MLSignalResponse>("/predict/signals", { method: "POST", body: input }),

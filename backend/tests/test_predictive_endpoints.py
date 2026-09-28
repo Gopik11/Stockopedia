@@ -123,6 +123,72 @@ def test_portfolio_data_endpoint_returns_real_aligned_returns_for_held_symbols(c
         assert body["weights"][symbol] == 10 * 100.0
 
 
+def test_portfolio_data_endpoint_includes_real_sector_classification(client, db_session, seeded_price_history):
+    from app.live_data.sector_classification import backfill_sector_classification
+
+    account_id = client.post("/portfolio/accounts", json={"name": "Sector Data"}).json()["id"]
+    for symbol in PRICE_HISTORY_SYMBOLS:
+        client.post(
+            "/portfolio/trades",
+            json={
+                "account_id": account_id, "symbol": symbol, "trade_type": "BUY",
+                "quantity": 10, "price": 100.0, "fee": 0.0, "trade_date": "2026-01-01T00:00:00",
+            },
+        )
+    backfill_sector_classification(db_session)
+
+    response = client.get(f"/predict/portfolio_data/{account_id}")
+    assert response.status_code == 200
+    body = response.json()
+
+    # AAPL/MSFT/GOOGL are real, curated Technology tickers; AMZN isn't in the
+    # classification map at all — it must simply be absent, not "Unclassified".
+    assert body["sector_by_symbol"]["AAPL"] == "Technology"
+    assert body["sector_by_symbol"]["MSFT"] == "Technology"
+    assert body["sector_by_symbol"]["GOOGL"] == "Technology"
+    assert "AMZN" not in body["sector_by_symbol"]
+
+
+def test_predict_sector_rotation_endpoint(client):
+    payload = {
+        "returns_by_symbol": {"AAA": _returns(40, 10), "BBB": _returns(40, 11), "CCC": _returns(40, 12)},
+        "weights": {"AAA": 0.4, "BBB": 0.4, "CCC": 0.2},
+        "sector_by_symbol": {"AAA": "Technology", "BBB": "Technology", "CCC": "Financials"},
+        "shock_sector": "Technology",
+        "shock_pct": -0.15,
+    }
+    response = client.post("/predict/stress/sector-rotation", json=payload)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["shock_sector"] == "Technology"
+    assert set(body["sector_impacts"].keys()) == {"Technology", "Financials"}
+    assert "AAA" in body["position_impacts"] and "CCC" in body["position_impacts"]
+
+
+def test_predict_sector_rotation_endpoint_rejects_unknown_sector(client):
+    payload = {
+        "returns_by_symbol": {"AAA": _returns(40, 13)},
+        "weights": {"AAA": 1.0},
+        "sector_by_symbol": {"AAA": "Technology"},
+        "shock_sector": "Energy",
+    }
+    response = client.post("/predict/stress/sector-rotation", json=payload)
+    assert response.status_code == 422
+
+
+def test_predict_sector_rotation_endpoint_requires_auth(raw_client):
+    response = raw_client.post(
+        "/predict/stress/sector-rotation",
+        json={
+            "returns_by_symbol": {"AAA": [0.01, 0.02]},
+            "weights": {"AAA": 1.0},
+            "sector_by_symbol": {"AAA": "Technology"},
+            "shock_sector": "Technology",
+        },
+    )
+    assert response.status_code == 401
+
+
 def test_portfolio_data_endpoint_rejects_another_users_account(client, second_client):
     account_id = client.post("/portfolio/accounts", json={"name": "Alice Only"}).json()["id"]
     response = second_client.get(f"/predict/portfolio_data/{account_id}")
