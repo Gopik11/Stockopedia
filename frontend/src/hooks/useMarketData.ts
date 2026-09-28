@@ -1,5 +1,5 @@
 import { marketDataApi } from "../api/marketData";
-import type { FundamentalsResponse, PriceHistorySeries, PriceResponse } from "../api/types";
+import type { FundamentalsResponse, NewsItem, PriceHistorySeries, PriceResponse } from "../api/types";
 import { useAsync } from "./useAsync";
 
 export function usePrice(symbol: string | undefined) {
@@ -29,4 +29,13 @@ export function useFundamentals(symbol: string | undefined) {
   }, [symbol]);
 
   return { fundamentals: data, loading, error, refetch };
+}
+
+export function useNews(symbol: string | undefined) {
+  const { data, loading, error, refetch } = useAsync<NewsItem[]>(() => {
+    if (!symbol) return Promise.resolve([]);
+    return marketDataApi.getNews(symbol).then((r) => r.items);
+  }, [symbol]);
+
+  return { news: data ?? [], loading, error, refetch };
 }

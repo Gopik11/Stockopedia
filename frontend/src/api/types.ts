@@ -104,6 +104,21 @@ export interface SectorResponse {
   source: string;
 }
 
+export interface NewsItem {
+  id: string;
+  title: string;
+  summary: string | null;
+  publisher: string | null;
+  url: string;
+  published_at: string | null;
+}
+
+export interface NewsResponse {
+  symbol: string;
+  items: NewsItem[];
+  source: string;
+}
+
 export interface FundamentalsResponse {
   symbol: string;
   market_cap: number | null;

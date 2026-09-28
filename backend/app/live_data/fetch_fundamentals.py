@@ -19,8 +19,12 @@ Confirmed live, also while building this: Yahoo's ESG/sustainability feed
 symbol tried, including AAPL — that data has been discontinued on the free
 feed. That's why this app still has no ethical/ESG signal (see
 `app.model_portfolio`'s design notes) — not an oversight, a confirmed real
-data-availability gap. There is likewise no real news/sentiment data source
-available here, so that preference stays unsupported too.
+data-availability gap. Real news headlines are available, though, via
+`yfinance.Ticker(...).news` (see `app.live_data.fetch_news`) — a genuinely
+different endpoint from the ones above, unaffected by the same cookie+crumb
+lockdown. That's raw headlines only, not sentiment/impact scoring: Yahoo's
+free feed doesn't return a sentiment score per article, so a sentiment
+preference or signal still stays unsupported.
 
 `dividend_yield_pct` is named with an explicit `_pct` suffix (already a
 percentage number, e.g. `0.32` means 0.32%, not a `0.0032` fraction) —

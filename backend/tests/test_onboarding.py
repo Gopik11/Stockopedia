@@ -13,6 +13,7 @@ EXPECTED_KEYS = {
     "risk_scoring",
     "regime_classification",
     "fundamentals",
+    "news",
 }
 
 REQUIRED_FIELDS = [

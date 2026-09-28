@@ -12,7 +12,7 @@ import { RegimeBadge } from "../components/predictive/RegimeBadge";
 import { MLSignalGauge } from "../components/predictive/MLSignalGauge";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
 import { TradeForm, type TradeFormValues } from "../components/portfolio/TradeForm";
-import { useFundamentals, usePriceHistory } from "../hooks/useMarketData";
+import { useFundamentals, useNews, usePriceHistory } from "../hooks/useMarketData";
 import { useCompanySynopsis } from "../hooks/useAi";
 import { usePositionsSummary, useCreateTrade } from "../hooks/usePortfolio";
 import { useVolatility, useDrawdown } from "../hooks/useAnalytics";
@@ -65,6 +65,7 @@ export function StockDetailPage() {
 
   const { data: companySynopsis, loading: synopsisLoading, error: synopsisError } = useCompanySynopsis(symbol);
   const { fundamentals, loading: fundamentalsLoading, error: fundamentalsError } = useFundamentals(symbol);
+  const { news, loading: newsLoading, error: newsError } = useNews(symbol);
 
   const { summary } = usePositionsSummary(accountId ?? undefined);
   const position = summary.positions.find((p) => p.symbol === symbol) ?? null;
@@ -201,6 +202,38 @@ export function StockDetailPage() {
         )}
         <p className="mt-3 text-xs text-slate-400">
           Real figures from Yahoo Finance — a dash means Yahoo doesn't report that field for this symbol, not zero.
+        </p>
+      </Card>
+
+      <Card title="News">
+        {newsLoading ? (
+          <Spinner />
+        ) : newsError ? (
+          <ErrorBanner message={newsError.message} />
+        ) : news.length === 0 ? (
+          <p className="text-sm text-slate-400">No recent headlines for {symbol} right now.</p>
+        ) : (
+          <ul className="space-y-3">
+            {news.map((item) => (
+              <li key={item.id} className="border-b border-slate-100 pb-3 last:border-0 last:pb-0">
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-brand-700 hover:underline"
+                >
+                  {item.title}
+                </a>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {item.publisher ?? "Unknown publisher"}
+                  {item.published_at && ` · ${new Date(item.published_at).toLocaleDateString()}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-xs text-slate-400">
+          Real headlines from Yahoo Finance — no sentiment score or summarization, just the article and its source.
         </p>
       </Card>
 

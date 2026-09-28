@@ -310,6 +310,34 @@ MODULE_GUIDES: list[dict] = [
             "dividend payer/non-payer split — see the Model Portfolio Generation section above."
         ),
     },
+    {
+        "key": "news",
+        "title": "News Headlines",
+        "what_it_does": (
+            "Shows real, current news headlines for a stock on its detail page, and raises a real 'info' "
+            "alert the first time a new headline appears for a symbol you actually hold — title, publisher, "
+            "and a link to the real article, pulled live from Yahoo Finance."
+        ),
+        "why_it_matters": (
+            "A price move often has a real, reportable cause — an earnings release, a guidance change, an "
+            "executive departure. Surfacing the actual headline lets you go read the real source instead of "
+            "guessing why something moved."
+        ),
+        "how_to_interpret": (
+            "Each headline is shown exactly as its publisher wrote it — no rewriting, no summarization beyond "
+            "whatever Yahoo itself includes, and no sentiment or impact score. An empty list means Yahoo has "
+            "no recent headlines for that symbol right now, not that nothing happened."
+        ),
+        "high_low_implications": (
+            "None — a headline is a fact that something was published, not a signal about whether it's "
+            "good or bad news. Reading the actual article is how you find that out."
+        ),
+        "limitations": (
+            "No sentiment or news-impact classification is applied anywhere in this app: Yahoo's free feed "
+            "doesn't provide a sentiment score, and this app doesn't fabricate one. Headlines are not used as "
+            "a screening filter or signal in the model portfolio or anywhere else — display and alerting only."
+        ),
+    },
 ]
 
 
@@ -322,12 +350,15 @@ SYSTEM_CONSTRAINTS_SUMMARY = (
     "real historical price data plus real volatility, momentum, trend, and regime statistics. The model "
     "portfolio's own screening/allocation does NOT use valuation metrics (P/E, fundamentals) beyond a simple "
     "portfolio-relative P/E signal, dividend yield beyond a simple payer/non-payer split, or "
-    "market-capitalization tiers beyond a simple size bucket — sentiment/news data and ESG/ethical data remain "
-    "unsupported as hard filters or signals anywhere in the app, because no real data source for them was "
-    "available when they were investigated (confirmed live, not assumed — see the backend README's "
-    "model_portfolio design notes). Separately, a stock's real absolute fundamentals — trailing P/E, "
-    "price-to-book, trailing EPS, dividend yield, market cap — ARE viewable on that stock's detail page (see "
-    "the Fundamentals section above); they're just not fed into the model portfolio's own decision-making. "
+    "market-capitalization tiers beyond a simple size bucket — sentiment analysis and ESG/ethical data remain "
+    "entirely unsupported anywhere in the app, because no real data source for them was available when they "
+    "were investigated (confirmed live, not assumed — see the backend README's model_portfolio design notes). "
+    "Real news is different: raw headlines (no sentiment score) ARE viewable on a stock's detail page and "
+    "raise a real alert for symbols you hold (see the News Headlines section above) — Yahoo just doesn't "
+    "provide a sentiment score to go with them, so headlines are display/alerting only, never a screening "
+    "filter or signal. Similarly, a stock's real absolute fundamentals — trailing P/E, price-to-book, "
+    "trailing EPS, dividend yield, market cap — ARE viewable on that stock's detail page (see the "
+    "Fundamentals section above); they're just not fed into the model portfolio's own decision-making. "
     "'Blue-chip vs. mid-cap' and 'dividend vs. growth' ARE real, enforceable screening filters via real "
     "market-cap and dividend-yield data; 'value vs. momentum' as a style filter, valuation beyond the "
     "relative-P/E signal, and any ESG/ethical/sentiment preference are NOT enforceable as filters. The "

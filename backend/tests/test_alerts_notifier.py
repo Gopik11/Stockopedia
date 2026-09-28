@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+import pytest
+
 from app.alerts import notifier
 from app.core.exceptions import ExternalServiceError
 from app.db.models.alert_notification import AlertNotification
@@ -8,6 +10,15 @@ from app.db.models.price_history import PriceHistory
 from app.portfolio import crud
 
 MIN_HISTORY_LENGTH = 40
+
+
+@pytest.fixture(autouse=True)
+def no_real_news_by_default(monkeypatch):
+    """None of the symbols in this file (AAA/BBB/...) are real tickers, and
+    these tests must never make a live network call — tests that actually
+    exercise news alerts monkeypatch `notifier.get_news` themselves with a
+    more specific return value, which overrides this default."""
+    monkeypatch.setattr(notifier, "get_news", lambda symbol: [])
 
 
 def _seed_position(db_session, account_id, symbol, quantity, avg_cost, prices=None):
@@ -184,6 +195,79 @@ class TestEvaluateAndNotifyAccount:
 
         new_alerts = notifier.evaluate_and_notify_account(db_session, account)
         assert len(new_alerts) == 1  # the alert is still reported even though the email failed
+
+
+class TestNewsAlerts:
+    def test_new_headline_for_a_held_symbol_produces_a_news_alert(self, client, db_session, monkeypatch):
+        monkeypatch.setattr(notifier, "send_email", lambda *a, **k: None)
+        monkeypatch.setattr(
+            notifier,
+            "get_news",
+            lambda symbol: [{"id": "art1", "title": "Real Headline"}] if symbol == "AAA" else [],
+        )
+        account_id = _get_account(client)
+        _seed_position(db_session, account_id, "AAA", quantity=10, avg_cost=100)
+        account = crud.get_account(db_session, account_id)
+
+        alerts = notifier.evaluate_and_notify_account(db_session, account)
+        news_alerts = [a for a in alerts if a["type"] == "news"]
+
+        assert len(news_alerts) == 1
+        assert news_alerts[0]["severity"] == "info"
+        assert news_alerts[0]["message"] == "New headline for AAA: Real Headline"
+
+    def test_same_headline_is_not_renotified_on_a_second_run(self, client, db_session, monkeypatch):
+        monkeypatch.setattr(notifier, "send_email", lambda *a, **k: None)
+        monkeypatch.setattr(notifier, "get_news", lambda symbol: [{"id": "art1", "title": "Real Headline"}])
+        account_id = _get_account(client)
+        _seed_position(db_session, account_id, "AAA", quantity=10, avg_cost=100)
+        account = crud.get_account(db_session, account_id)
+
+        first = notifier.evaluate_and_notify_account(db_session, account)
+        second = notifier.evaluate_and_notify_account(db_session, account)
+
+        assert len([a for a in first if a["type"] == "news"]) == 1
+        assert [a for a in second if a["type"] == "news"] == []
+
+    def test_headline_is_not_deleted_once_it_ages_out_of_the_latest_fetch(self, client, db_session, monkeypatch):
+        monkeypatch.setattr(notifier, "send_email", lambda *a, **k: None)
+        account_id = _get_account(client)
+        _seed_position(db_session, account_id, "AAA", quantity=10, avg_cost=100)
+        account = crud.get_account(db_session, account_id)
+
+        monkeypatch.setattr(notifier, "get_news", lambda symbol: [{"id": "art1", "title": "Real Headline"}])
+        notifier.evaluate_and_notify_account(db_session, account)
+        assert db_session.query(AlertNotification).filter_by(account_id=account_id, alert_type="news").count() == 1
+
+        # The article ages out of Yahoo's latest-10 — unlike a resolved
+        # drawdown/concentration condition, its notification row must survive.
+        monkeypatch.setattr(notifier, "get_news", lambda symbol: [])
+        notifier.evaluate_and_notify_account(db_session, account)
+        assert db_session.query(AlertNotification).filter_by(account_id=account_id, alert_type="news").count() == 1
+
+        # And if it somehow reappeared, it's still recognized as already-seen.
+        monkeypatch.setattr(notifier, "get_news", lambda symbol: [{"id": "art1", "title": "Real Headline"}])
+        third = notifier.evaluate_and_notify_account(db_session, account)
+        assert [a for a in third if a["type"] == "news"] == []
+
+    def test_news_alert_key_is_scoped_by_symbol_and_article_id(self, client, db_session, monkeypatch):
+        monkeypatch.setattr(notifier, "send_email", lambda *a, **k: None)
+        monkeypatch.setattr(
+            notifier,
+            "get_news",
+            lambda symbol: [{"id": "same-id", "title": f"Headline for {symbol}"}],
+        )
+        account_id = _get_account(client)
+        _seed_position(db_session, account_id, "AAA", quantity=10, avg_cost=100)
+        _add_position_only(db_session, account_id, "BBB", quantity=10, avg_cost=100)
+        account = crud.get_account(db_session, account_id)
+
+        alerts = notifier.evaluate_and_notify_account(db_session, account)
+        news_alerts = [a for a in alerts if a["type"] == "news"]
+
+        # Same article "id" from two different symbols must not collide.
+        assert len(news_alerts) == 2
+        assert {a["key"] for a in news_alerts} == {"news:AAA:same-id", "news:BBB:same-id"}
 
 
 class TestRunNowEndpoint:

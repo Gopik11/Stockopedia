@@ -26,6 +26,24 @@ class SectorResponse(BaseModel):
     source: str
 
 
+class NewsItem(BaseModel):
+    """A real headline from Yahoo Finance (see app.live_data.fetch_news) — no
+    sentiment score or summarization beyond what Yahoo itself provides."""
+
+    id: str
+    title: str
+    summary: str | None
+    publisher: str | None
+    url: str
+    published_at: datetime | None
+
+
+class NewsResponse(BaseModel):
+    symbol: str
+    items: list[NewsItem]
+    source: str = "yfinance"
+
+
 class FundamentalsResponse(BaseModel):
     """Real fundamentals from yfinance (see app.live_data.fetch_fundamentals) —
     any field is None, not fabricated, when Yahoo doesn't report it for a

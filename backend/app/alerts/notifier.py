@@ -11,6 +11,11 @@ stored *baseline* exposure to compare against, which nothing in this app
 persists yet — inventing one would mean fabricating a comparison point, so
 it's left to the existing stateless endpoint (which takes a real baseline
 from the caller) rather than guessed at here.
+
+Also raises a real "info" alert the first time a news headline appears for a
+symbol the account currently holds (see `check_new_news_for_account` and
+`app.live_data.fetch_news`) — real headlines, not a fabricated summary or
+sentiment score.
 """
 
 import logging
@@ -23,6 +28,7 @@ from app.alerts import service
 from app.core.exceptions import ExternalServiceError
 from app.db.models.account import Account
 from app.db.models.alert_notification import AlertNotification
+from app.live_data.fetch_news import get_news
 from app.market_data.portfolio_series import build_portfolio_return_series
 from app.notifications.email_sender import send_email
 from app.portfolio import crud
@@ -31,21 +37,55 @@ logger = logging.getLogger(__name__)
 
 
 def _alert_key(alert: dict) -> str:
-    return alert["message"][:300]
+    # News alerts carry an explicit "key" (symbol + article id) distinct from
+    # their human-readable "message", since the same headline text could in
+    # theory recur for a different article; every other alert type has no
+    # separate key, so it falls back to the message as before.
+    return (alert.get("key") or alert["message"])[:300]
+
+
+def check_new_news_for_account(db: Session, account: Account) -> list[dict]:
+    """Real headlines for each symbol this account currently holds. Unlike
+    the other checks here, a headline doesn't 'resolve' the way a drawdown
+    does — `evaluate_and_notify_account` deliberately skips deleting these
+    rows when a headline later falls out of Yahoo's latest-10 list, so a seen
+    article never re-notifies just because it aged out of that window."""
+    positions = crud.list_positions(db, account.id)
+    symbols = sorted({position.instrument.symbol for position in positions if position.quantity != 0})
+
+    alerts: list[dict] = []
+    for symbol in symbols:
+        try:
+            items = get_news(symbol)
+        except ExternalServiceError:
+            logger.warning("Could not fetch news for %s while checking alerts for account %s", symbol, account.id)
+            continue
+        for item in items:
+            alerts.append(
+                {
+                    "type": "news",
+                    "severity": "info",
+                    "message": f"New headline for {symbol}: {item['title']}",
+                    "key": f"news:{symbol}:{item['id']}",
+                }
+            )
+    return alerts
 
 
 def evaluate_account_alerts(db: Session, account: Account) -> list[dict]:
-    """Real concentration, drawdown, and correlation-spike alerts computed
-    from this account's actual current positions and ingested price
+    """Real concentration, drawdown, correlation-spike, and news alerts
+    computed from this account's actual current positions and ingested price
     history."""
     positions = crud.list_positions(db, account.id)
+    news_alerts = check_new_news_for_account(db, account)
+
     position_values = {
         position.instrument.symbol: position.quantity * position.avg_cost
         for position in positions
         if position.quantity * position.avg_cost != 0
     }
     if not position_values:
-        return []
+        return news_alerts
 
     total_value = sum(position_values.values())
     weights = {symbol: value / total_value for symbol, value in position_values.items()}
@@ -74,6 +114,7 @@ def evaluate_account_alerts(db: Session, account: Account) -> list[dict]:
         correlation_matrix = frame.corr().to_numpy().tolist()
         alerts.extend(service.check_correlation_spike(correlation_matrix, series.symbols))
 
+    alerts.extend(news_alerts)
     return alerts
 
 
@@ -99,7 +140,12 @@ def evaluate_and_notify_account(db: Session, account: Account) -> list[dict]:
     this account: a condition still open from a previous run is not
     re-sent, and a condition that's disappeared has its record dropped so a
     later recurrence is treated as new again. Returns only the alerts that
-    were newly notified this run."""
+    were newly notified this run.
+
+    News alerts (alert_type == "news") are exempted from that drop-when-gone
+    rule: a headline doesn't "resolve" the way a drawdown does, it just ages
+    out of Yahoo's latest-10 list — dropping its row would let the exact same
+    article re-notify later if it ever reappeared."""
     computed_alerts = evaluate_account_alerts(db, account)
     current_keys = {(alert["type"], _alert_key(alert)) for alert in computed_alerts}
 
@@ -109,7 +155,7 @@ def evaluate_and_notify_account(db: Session, account: Account) -> list[dict]:
     existing_keys = {(row.alert_type, row.alert_key): row for row in existing_rows}
 
     for key, row in existing_keys.items():
-        if key not in current_keys:
+        if key not in current_keys and row.alert_type != "news":
             db.delete(row)
 
     new_alerts: list[dict] = []

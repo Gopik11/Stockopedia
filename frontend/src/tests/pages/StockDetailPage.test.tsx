@@ -41,6 +41,21 @@ vi.mock("../../hooks/useMarketData", () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  useNews: () => ({
+    news: [
+      {
+        id: "abc123",
+        title: "Apple Announces New Product",
+        summary: "A real summary.",
+        publisher: "Reuters",
+        url: "https://example.com/apple-news",
+        published_at: "2026-01-01T00:00:00Z",
+      },
+    ],
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock("../../hooks/useAi", () => ({
@@ -196,6 +211,8 @@ describe("StockDetailPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Fundamentals")).toBeInTheDocument();
     expect(screen.getByText("38.6")).toBeInTheDocument();
+    expect(screen.getByText("Apple Announces New Product")).toBeInTheDocument();
+    expect(screen.getByText(/Reuters/)).toBeInTheDocument();
   });
 
   it("runs the full analysis and renders volatility, regime, and ML panels from the results", async () => {

@@ -1,7 +1,7 @@
 import fakeredis
 import pytest
 
-from app.live_data import fetch_fundamentals
+from app.live_data import fetch_fundamentals, fetch_news
 from app.market_data import cache, service
 from app.market_data.schemas import PriceResponse
 
@@ -100,3 +100,48 @@ def test_get_fundamentals_endpoint_degrades_honestly_for_missing_fields(client, 
     assert body["price_to_book"] is None
     assert body["trailing_eps"] is None
     assert body["dividend_yield_pct"] is None
+
+
+class _FakeNewsTicker:
+    def __init__(self, news: list[dict]) -> None:
+        self.news = news
+
+
+def test_get_news_endpoint_returns_real_headlines(client, monkeypatch):
+    monkeypatch.setattr(
+        fetch_news.yf,
+        "Ticker",
+        lambda symbol: _FakeNewsTicker(
+            [
+                {
+                    "id": "abc123",
+                    "content": {
+                        "title": "Real Headline",
+                        "summary": "A real summary.",
+                        "pubDate": "2026-01-01T00:00:00Z",
+                        "provider": {"displayName": "Reuters"},
+                        "canonicalUrl": {"url": "https://example.com/a"},
+                    },
+                }
+            ]
+        ),
+    )
+
+    response = client.get("/market_data/news/AAPL")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["symbol"] == "AAPL"
+    assert len(body["items"]) == 1
+    assert body["items"][0]["title"] == "Real Headline"
+    assert body["items"][0]["publisher"] == "Reuters"
+    assert body["items"][0]["url"] == "https://example.com/a"
+
+
+def test_get_news_endpoint_returns_empty_list_when_no_news(client, monkeypatch):
+    monkeypatch.setattr(fetch_news.yf, "Ticker", lambda symbol: _FakeNewsTicker([]))
+
+    response = client.get("/market_data/news/ZZZZ")
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []
