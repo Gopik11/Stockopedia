@@ -26,12 +26,22 @@ class RiskEngine:
         beta_drift_threshold: float = 0.5,
         correlation_threshold: float = 0.9,
         drawdown_threshold: float = -0.1,
+        baseline_decay: float = 0.02,
     ) -> None:
         self.symbols = symbols
         self.volatility_threshold = volatility_threshold
         self.beta_drift_threshold = beta_drift_threshold
         self.correlation_threshold = correlation_threshold
         self.drawdown_threshold = drawdown_threshold
+        # Each tick nudges the baseline this fraction of the way toward the
+        # current beta. Without this, baseline_betas is a single snapshot
+        # frozen at server startup, so any lasting regime change (or just
+        # random-walk noise on the mock feed) drifts past the threshold once
+        # and then re-fires the identical "exposure drifted" alert on every
+        # tick forever. Decaying the baseline lets a sustained new level
+        # become the new normal within a few minutes, the way a real
+        # rolling-baseline drift monitor would.
+        self.baseline_decay = baseline_decay
         self.baseline_betas: dict[str, float] | None = None
         self.event_log: list[dict] = []
 
@@ -101,6 +111,9 @@ class RiskEngine:
             else:
                 for alert in check_factor_drift(betas, self.baseline_betas, self.beta_drift_threshold):
                     events.append({**alert, "type": "beta_drift"})
+                for symbol, beta in betas.items():
+                    previous = self.baseline_betas.get(symbol, beta)
+                    self.baseline_betas[symbol] = previous + self.baseline_decay * (beta - previous)
 
         returns_by_symbol = {
             symbol: _returns_from_prices(list(prices))

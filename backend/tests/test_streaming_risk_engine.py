@@ -66,3 +66,31 @@ def test_event_log_caps_at_100():
     for _ in range(60):
         engine.evaluate(history)
     assert len(engine.event_log) <= 100
+
+
+def test_beta_drift_self_resolves_as_sustained_regime_settles_into_the_baseline():
+    """A single frozen baseline would flag the same "exposure drifted" alert on
+    every tick forever once a sustained regime shift crosses the threshold —
+    this is the bug behind a live feed spamming identical warnings. The
+    baseline should instead decay toward a persistent new level so the alert
+    fires when the shift is new and clears once it's absorbed as normal."""
+    engine = RiskEngine(symbols=["AAPL", "MSFT"], beta_drift_threshold=0.1, baseline_decay=0.05)
+    prices_a = [100 + i * 0.5 for i in range(30)]
+    baseline_history = {
+        "AAPL": deque(prices_a, maxlen=60),
+        "MSFT": deque([200 - i * 0.3 for i in range(30)], maxlen=60),
+    }
+    engine.evaluate(baseline_history)
+    assert engine.baseline_betas is not None
+
+    shifted_history = {
+        "AAPL": deque(prices_a, maxlen=60),
+        "MSFT": deque([200 + i * 5.0 for i in range(30)], maxlen=60),
+    }
+    first_events = engine.evaluate(shifted_history)
+    assert any(e["type"] == "beta_drift" for e in first_events)
+
+    later_events: list[dict] = []
+    for _ in range(200):
+        later_events = engine.evaluate(shifted_history)
+    assert not any(e["type"] == "beta_drift" for e in later_events)
