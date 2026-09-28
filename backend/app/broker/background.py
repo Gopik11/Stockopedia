@@ -3,9 +3,11 @@ import logging
 
 from app.broker import service
 from app.broker.credential_repository import BrokerCredentialRepository
+from app.core.metrics import BACKGROUND_JOB_RUNS_TOTAL
 from app.db.session import SessionLocal
 
 logger = logging.getLogger(__name__)
+JOB_NAME = "broker_sync"
 
 
 async def run_periodic_sync(interval_seconds: float = 300.0) -> None:
@@ -29,7 +31,9 @@ async def run_periodic_sync(interval_seconds: float = 300.0) -> None:
                             credential.account_id,
                             trades_result.errors,
                         )
+                    BACKGROUND_JOB_RUNS_TOTAL.labels(job=JOB_NAME, outcome="success").inc()
                 except Exception:
+                    BACKGROUND_JOB_RUNS_TOTAL.labels(job=JOB_NAME, outcome="failure").inc()
                     logger.exception("Broker periodic sync failed for account %s", credential.account_id)
         finally:
             db.close()

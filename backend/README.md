@@ -412,7 +412,9 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-The API is served at `http://127.0.0.1:8000`. Interactive docs at `/docs`. Health check at `/health`.
+The API is served at `http://127.0.0.1:8000`. Interactive docs at `/docs`. Health check at `/health` (also checks real Postgres/Redis connectivity, not just "the process is alive" — see `database`/`redis` in the response). Prometheus metrics at `/metrics` (no auth, standard scrape convention) — real HTTP request counts/durations by method+route and background scheduler job outcomes (`stocknova_background_job_runs_total{job="alerts|intelligence|performance|reports|broker_sync", outcome="success|failure"}`), nothing fabricated or estimated. No Prometheus/Grafana server is deployed for this — the endpoint is a passive, always-safe data source; wiring an actual scraper on the VPS is a separate infra decision.
+
+Logs are structured JSON on stdout (`app/core/logging.py`), one object per line (`timestamp`, `level`, `logger`, `message`, plus whatever a call site passed via `extra={...}` — e.g. every HTTP request logs `method`/`path`/`status_code`/`duration_ms`). `LOG_LEVEL` in `.env` controls verbosity.
 
 ### Routers
 

@@ -3,6 +3,7 @@ import logging
 from datetime import date as date_type
 from datetime import datetime, timedelta, timezone
 
+from app.core.metrics import BACKGROUND_JOB_RUNS_TOTAL
 from app.db.session import SessionLocal
 from app.portfolio import crud
 from app.reports.pdf_builder import generate_weekly_report_pdf
@@ -11,6 +12,7 @@ from app.reports.repository import WeeklyReportRepository
 from app.streaming.connection_manager import connection_manager
 
 logger = logging.getLogger(__name__)
+JOB_NAME = "reports"
 
 TARGET_WEEKDAY = 6  # Python's date.weekday(): Monday=0 ... Sunday=6
 TARGET_HOUR_UTC = 23
@@ -65,6 +67,8 @@ async def run_weekly_report_scheduler_forever() -> None:
             logger.info("Weekly report scheduler sleeping %.0f seconds until next Sunday 23:00 UTC", delay)
             await asyncio.sleep(delay)
             await run_weekly_reports_once()
+            BACKGROUND_JOB_RUNS_TOTAL.labels(job=JOB_NAME, outcome="success").inc()
         except Exception:
+            BACKGROUND_JOB_RUNS_TOTAL.labels(job=JOB_NAME, outcome="failure").inc()
             logger.exception("Weekly report scheduler run failed")
             await asyncio.sleep(60)  # avoid a tight crash loop if something's badly wrong
