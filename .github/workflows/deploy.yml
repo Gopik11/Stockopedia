@@ -18,7 +18,12 @@ on:
     workflows: ["CI"]
     branches: [main]
     types: [completed]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      logs_only:
+        description: "Skip the redeploy, just print current container status/logs"
+        type: boolean
+        default: false
 
 jobs:
   deploy:
@@ -26,6 +31,7 @@ jobs:
     runs-on: [self-hosted, stocknova-vps]
     steps:
       - name: Pull and redeploy
+        if: ${{ github.event.inputs.logs_only != 'true' }}
         run: |
           cd ~/stocknova
           git pull origin main
