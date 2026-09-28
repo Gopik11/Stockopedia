@@ -31,3 +31,9 @@ jobs:
           git pull origin main
           docker compose -p stocknova up -d --build
           docker image prune -f
+      - name: Show backend logs (diagnostic)
+        if: always()
+        run: |
+          cd ~/stocknova
+          docker compose -p stocknova ps
+          docker compose -p stocknova logs backend --tail 200
