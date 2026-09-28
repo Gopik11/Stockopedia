@@ -4,7 +4,7 @@ from datetime import date as date_type
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_org_id, get_current_user_ws
+from app.auth.dependencies import get_current_org_id, get_current_user_ws, require_write_access
 from app.core.exceptions import UnauthorizedError
 from app.db.session import get_db
 from app.intelligence.pipeline import DailyIntelligencePipeline
@@ -50,7 +50,7 @@ def get_history(
 
 @router.post("/run_now", response_model=RunNowResponse)
 async def run_now(
-    db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
+    db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> RunNowResponse:
     pipeline = DailyIntelligencePipeline(db)
     signals = pipeline.run(org_id=org_id)

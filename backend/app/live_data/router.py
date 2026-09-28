@@ -27,7 +27,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_org_id, get_current_user
+from app.auth.dependencies import get_current_org_id, get_current_user, require_write_access
 from app.core.exceptions import ExternalServiceError
 from app.db.session import get_db
 from app.live_data import fetch_market_data
@@ -83,7 +83,7 @@ def get_status(
 
 @router.post("/run_ingestion", response_model=LiveDataStatusResponse)
 def run_ingestion(
-    payload: RunIngestionRequest, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
+    payload: RunIngestionRequest, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> LiveDataStatusResponse:
     symbols = payload.symbols if payload.symbols is not None else _default_symbols(db, org_id)
 

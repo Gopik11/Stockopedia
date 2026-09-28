@@ -164,6 +164,76 @@ def test_viewer_can_still_read_accounts_positions_and_trades(raw_client):
     assert raw_client.get("/portfolio/positions/summary", headers=headers).status_code == 200
 
 
+def test_viewer_gets_403_running_optimization(raw_client):
+    owner_token, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "opt-owner@example.com", "opt-viewer@example.com"
+    )
+    account_id = _get_auto_provisioned_account(raw_client, owner_token)
+
+    response = raw_client.post(
+        "/optimization/run",
+        json={"portfolio_id": account_id},
+        headers={"Authorization": f"Bearer {viewer_token}"},
+    )
+    assert response.status_code == 403
+
+
+def test_viewer_gets_403_running_performance_evaluation(raw_client):
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "perf-owner@example.com", "perf-viewer@example.com"
+    )
+
+    response = raw_client.post("/performance/run_now", headers={"Authorization": f"Bearer {viewer_token}"})
+    assert response.status_code == 403
+
+
+def test_viewer_gets_403_running_weekly_report(raw_client):
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "report-owner@example.com", "report-viewer@example.com"
+    )
+
+    response = raw_client.post("/reports/run_now", headers={"Authorization": f"Bearer {viewer_token}"})
+    assert response.status_code == 403
+
+
+def test_viewer_gets_403_running_daily_intelligence(raw_client):
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "intel-owner@example.com", "intel-viewer@example.com"
+    )
+
+    response = raw_client.post("/intelligence/run_now", headers={"Authorization": f"Bearer {viewer_token}"})
+    assert response.status_code == 403
+
+
+def test_viewer_gets_403_running_alert_notifications(raw_client):
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "alert-owner@example.com", "alert-viewer@example.com"
+    )
+
+    response = raw_client.post("/alerts/run_now", headers={"Authorization": f"Bearer {viewer_token}"})
+    assert response.status_code == 403
+
+
+def test_viewer_gets_403_running_price_ingestion(raw_client):
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "livedata-owner@example.com", "livedata-viewer@example.com"
+    )
+
+    response = raw_client.post(
+        "/live_data/run_ingestion", json={"symbols": []}, headers={"Authorization": f"Bearer {viewer_token}"}
+    )
+    assert response.status_code == 403
+
+
+def test_viewer_can_still_read_live_data_status(raw_client):
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "livedata-read-owner@example.com", "livedata-read-viewer@example.com"
+    )
+
+    response = raw_client.get("/live_data/status", headers={"Authorization": f"Bearer {viewer_token}"})
+    assert response.status_code == 200
+
+
 def test_owner_writes_still_work(raw_client):
     """Sanity check that require_write_access doesn't over-block a real writer role."""
     owner_token, _ = _invite_as_viewer_and_get_scoped_token(

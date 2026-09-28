@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_org_id
+from app.auth.dependencies import get_current_org_id, require_write_access
 from app.db.session import get_db
 from app.optimization.optimizer import OptimizerCore
 from app.optimization.repository import OptimizationRepository, to_read
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/optimization", tags=["optimization"])
 
 @router.post("/run", response_model=OptimizationResultRead)
 def run_optimization(
-    payload: OptimizationRunRequest, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
+    payload: OptimizationRunRequest, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> OptimizationResultRead:
     account = require_account(db, payload.portfolio_id, org_id)
 
