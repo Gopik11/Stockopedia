@@ -60,6 +60,7 @@ def check_factor_drift(
                 {
                     "type": "factor_drift",
                     "severity": "warning",
+                    "factor": factor,
                     "message": f"{factor} exposure drifted {drift:+.2f} from baseline",
                 }
             )

@@ -34,15 +34,21 @@ class RiskEngine:
         self.correlation_threshold = correlation_threshold
         self.drawdown_threshold = drawdown_threshold
         # Each tick nudges the baseline this fraction of the way toward the
-        # current beta. Without this, baseline_betas is a single snapshot
-        # frozen at server startup, so any lasting regime change (or just
-        # random-walk noise on the mock feed) drifts past the threshold once
-        # and then re-fires the identical "exposure drifted" alert on every
-        # tick forever. Decaying the baseline lets a sustained new level
-        # become the new normal within a few minutes, the way a real
-        # rolling-baseline drift monitor would.
+        # current beta, so a sustained new level is absorbed as the normal
+        # within a few minutes instead of being measured against a value
+        # pinned at server boot forever.
         self.baseline_decay = baseline_decay
         self.baseline_betas: dict[str, float] | None = None
+        # Betas are recomputed from a 60-sample *sliding* window every tick,
+        # not a one-time snapshot, so the estimate itself stays noisy
+        # indefinitely - decaying the baseline alone isn't enough, because it
+        # keeps chasing a target that keeps wobbling. Tracking which factors
+        # are *currently* past the threshold and only emitting an event on
+        # the tick a factor newly crosses into drift (not on every tick it
+        # remains there) is what actually stops the same "exposure drifted"
+        # alert from repeating every second for as long as the condition
+        # holds.
+        self._drifting_factors: set[str] = set()
         self.event_log: list[dict] = []
 
     def compute_market_proxy(self, history: dict[str, "deque[float]"]) -> list[float]:
@@ -109,8 +115,13 @@ class RiskEngine:
             if self.baseline_betas is None:
                 self.baseline_betas = dict(betas)
             else:
-                for alert in check_factor_drift(betas, self.baseline_betas, self.beta_drift_threshold):
-                    events.append({**alert, "type": "beta_drift"})
+                drift_alerts = check_factor_drift(betas, self.baseline_betas, self.beta_drift_threshold)
+                currently_drifting = {alert["factor"] for alert in drift_alerts}
+                for alert in drift_alerts:
+                    if alert["factor"] not in self._drifting_factors:
+                        events.append({**alert, "type": "beta_drift"})
+                self._drifting_factors = currently_drifting
+
                 for symbol, beta in betas.items():
                     previous = self.baseline_betas.get(symbol, beta)
                     self.baseline_betas[symbol] = previous + self.baseline_decay * (beta - previous)
