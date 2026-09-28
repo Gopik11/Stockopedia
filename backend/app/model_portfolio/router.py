@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_org_id, get_current_user
+from app.auth.dependencies import get_current_org_id, get_current_user, require_write_access
 from app.core.exceptions import NotFoundError
 from app.db.session import get_db
 from app.db.models.user import User
@@ -39,7 +39,7 @@ def build(
     payload: ModelPortfolioRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    org_id: uuid.UUID = Depends(get_current_org_id),
+    org_id: uuid.UUID = Depends(require_write_access),
 ) -> ModelPortfolioResponse:
     result = build_model_portfolio(db, payload)
     profile_crud.upsert_profile(db, org_id, payload)

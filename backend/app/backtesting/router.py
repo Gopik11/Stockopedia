@@ -4,10 +4,12 @@ directly against its own `db` session rather than looping back over HTTP.
 `GET /backtesting/results` requires no positions/portfolio_id — backtest
 results are global, shared data (see `BacktestResult`'s own docstring)."""
 
+import uuid
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, require_write_access
 from app.backtesting.repository import BacktestRepository
 from app.backtesting.schemas import BacktestResultRead, BacktestResultsResponse, RunBacktestRequest
 from app.backtesting.walk_forward import backtest_ml_direction_signal
@@ -23,7 +25,9 @@ def get_results(db: Session = Depends(get_db)) -> BacktestResultsResponse:
 
 
 @router.post("/run", response_model=BacktestResultsResponse)
-def run_backtest(payload: RunBacktestRequest, db: Session = Depends(get_db)) -> BacktestResultsResponse:
+def run_backtest(
+    payload: RunBacktestRequest, db: Session = Depends(get_db), _org_id: uuid.UUID = Depends(require_write_access)
+) -> BacktestResultsResponse:
     repository = BacktestRepository(db)
     for symbol in payload.symbols:
         result = backtest_ml_direction_signal(

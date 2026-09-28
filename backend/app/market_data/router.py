@@ -1,9 +1,10 @@
+import uuid
 from datetime import date
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, require_write_access
 from app.db.session import get_db
 from app.live_data.fetch_fundamentals import get_fundamentals
 from app.live_data.fetch_news import get_news
@@ -40,7 +41,9 @@ def get_sector(symbol: str, db: Session = Depends(get_db)) -> SectorResponse:
 
 
 @router.post("/price_history/ingest", response_model=PriceHistoryIngestResult)
-async def ingest_price_history(file: UploadFile = File(...), db: Session = Depends(get_db)) -> PriceHistoryIngestResult:
+async def ingest_price_history(
+    file: UploadFile = File(...), db: Session = Depends(get_db), _org_id: uuid.UUID = Depends(require_write_access)
+) -> PriceHistoryIngestResult:
     file_bytes = await file.read()
     return price_history_service.ingest_price_history_csv(db, file_bytes)
 

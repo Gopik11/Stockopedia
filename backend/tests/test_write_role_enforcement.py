@@ -234,6 +234,58 @@ def test_viewer_can_still_read_live_data_status(raw_client):
     assert response.status_code == 200
 
 
+def test_viewer_gets_403_building_a_model_portfolio(raw_client):
+    """POST /model_portfolio/build persists InvestorProfile via
+    profile_crud.upsert_profile — an org-scoped write missed in the first two
+    enforcement passes."""
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "modelportfolio-owner@example.com", "modelportfolio-viewer@example.com"
+    )
+
+    response = raw_client.post(
+        "/model_portfolio/build",
+        json={
+            "investment_amount": 10000,
+            "time_horizon": "long",
+            "risk_tolerance": "moderate",
+            "return_expectation": "balanced",
+        },
+        headers={"Authorization": f"Bearer {viewer_token}"},
+    )
+    assert response.status_code == 403
+
+
+def test_viewer_gets_403_ingesting_price_history(raw_client):
+    """POST /market_data/price_history/ingest writes shared PriceHistory —
+    had no org scoping at all before this fix, so it also had no role check."""
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "pricehistory-owner@example.com", "pricehistory-viewer@example.com"
+    )
+
+    csv_content = "symbol,date,close\nAAPL,2026-01-05,150.0\n"
+    response = raw_client.post(
+        "/market_data/price_history/ingest",
+        files={"file": ("prices.csv", csv_content, "text/csv")},
+        headers={"Authorization": f"Bearer {viewer_token}"},
+    )
+    assert response.status_code == 403
+
+
+def test_viewer_gets_403_running_a_backtest(raw_client):
+    """POST /backtesting/run persists shared BacktestResult rows — same
+    missing-org-scoping gap as price history ingest."""
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "backtest-owner@example.com", "backtest-viewer@example.com"
+    )
+
+    response = raw_client.post(
+        "/backtesting/run",
+        json={"symbols": ["AAPL"]},
+        headers={"Authorization": f"Bearer {viewer_token}"},
+    )
+    assert response.status_code == 403
+
+
 def test_owner_writes_still_work(raw_client):
     """Sanity check that require_write_access doesn't over-block a real writer role."""
     owner_token, _ = _invite_as_viewer_and_get_scoped_token(
