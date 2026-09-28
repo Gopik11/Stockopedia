@@ -25,7 +25,7 @@ def test_results_with_nothing_run_yet_is_empty(client):
 def test_run_backtest_persists_and_returns_results(client, monkeypatch):
     monkeypatch.setattr(
         "app.backtesting.router.backtest_ml_direction_signal",
-        lambda db, symbol, model_type="gradient_boosting": _fake_result(),
+        lambda db, symbol, model_type="gradient_boosting", fee_bps=0.0, slippage_bps=0.0: _fake_result(),
     )
 
     response = client.post("/backtesting/run", json={"symbols": ["AAPL", "MSFT"]})
@@ -55,7 +55,7 @@ def test_run_backtest_rejects_empty_symbol_list(client):
 def test_run_backtest_handles_skipped_symbols_gracefully(client, monkeypatch):
     monkeypatch.setattr(
         "app.backtesting.router.backtest_ml_direction_signal",
-        lambda db, symbol, model_type="gradient_boosting": _fake_result(sample_size=0),
+        lambda db, symbol, model_type="gradient_boosting", fee_bps=0.0, slippage_bps=0.0: _fake_result(sample_size=0),
     )
 
     response = client.post("/backtesting/run", json={"symbols": ["NOPE"]})
@@ -69,13 +69,13 @@ def test_run_backtest_handles_skipped_symbols_gracefully(client, monkeypatch):
 def test_running_twice_updates_the_same_row_not_duplicates(client, monkeypatch):
     monkeypatch.setattr(
         "app.backtesting.router.backtest_ml_direction_signal",
-        lambda db, symbol, model_type="gradient_boosting": _fake_result(hit_rate=0.55),
+        lambda db, symbol, model_type="gradient_boosting", fee_bps=0.0, slippage_bps=0.0: _fake_result(hit_rate=0.55),
     )
     client.post("/backtesting/run", json={"symbols": ["AAPL"]})
 
     monkeypatch.setattr(
         "app.backtesting.router.backtest_ml_direction_signal",
-        lambda db, symbol, model_type="gradient_boosting": _fake_result(hit_rate=0.61),
+        lambda db, symbol, model_type="gradient_boosting", fee_bps=0.0, slippage_bps=0.0: _fake_result(hit_rate=0.61),
     )
     client.post("/backtesting/run", json={"symbols": ["AAPL"]})
 
@@ -90,7 +90,7 @@ def test_backtesting_endpoints_are_shared_across_users(client, second_client, mo
     like /live_data, not per-tenant."""
     monkeypatch.setattr(
         "app.backtesting.router.backtest_ml_direction_signal",
-        lambda db, symbol, model_type="gradient_boosting": _fake_result(),
+        lambda db, symbol, model_type="gradient_boosting", fee_bps=0.0, slippage_bps=0.0: _fake_result(),
     )
     client.post("/backtesting/run", json={"symbols": ["AAPL"]})
 
@@ -98,6 +98,45 @@ def test_backtesting_endpoints_are_shared_across_users(client, second_client, mo
 
     assert len(bob_view.json()["results"]) == 1
     assert bob_view.json()["results"][0]["symbol"] == "AAPL"
+
+
+def test_run_backtest_passes_fee_and_slippage_bps_through_to_the_backtest(client, monkeypatch):
+    captured = {}
+
+    def fake_backtest(db, symbol, model_type="gradient_boosting", fee_bps=0.0, slippage_bps=0.0):
+        captured["fee_bps"] = fee_bps
+        captured["slippage_bps"] = slippage_bps
+        result = _fake_result()
+        result["fee_bps"] = fee_bps
+        result["slippage_bps"] = slippage_bps
+        result["mean_daily_strategy_return_net_of_costs"] = 0.0005
+        result["num_trades"] = 12
+        return result
+
+    monkeypatch.setattr("app.backtesting.router.backtest_ml_direction_signal", fake_backtest)
+
+    response = client.post("/backtesting/run", json={"symbols": ["AAPL"], "fee_bps": 5.0, "slippage_bps": 2.5})
+
+    assert response.status_code == 200
+    assert captured == {"fee_bps": 5.0, "slippage_bps": 2.5}
+    result = response.json()["results"][0]
+    assert result["fee_bps"] == 5.0
+    assert result["slippage_bps"] == 2.5
+    assert result["mean_daily_strategy_return_net_of_costs"] == 0.0005
+    assert result["num_trades"] == 12
+
+
+def test_run_backtest_defaults_fee_and_slippage_to_zero(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.backtesting.router.backtest_ml_direction_signal",
+        lambda db, symbol, model_type="gradient_boosting", fee_bps=0.0, slippage_bps=0.0: _fake_result(),
+    )
+
+    response = client.post("/backtesting/run", json={"symbols": ["AAPL"]})
+
+    result = response.json()["results"][0]
+    assert result["fee_bps"] == 0.0
+    assert result["slippage_bps"] == 0.0
 
 
 def test_backtesting_endpoints_reject_unauthenticated_requests(raw_client):

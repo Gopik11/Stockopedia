@@ -25,12 +25,16 @@ export function useBacktest() {
     refresh();
   }, [refresh]);
 
-  const runBacktest = useCallback(async (symbols: string[]) => {
+  const runBacktest = useCallback(async (symbols: string[], feeBps?: number, slippageBps?: number) => {
     if (symbols.length === 0) return;
     setRunningBacktest(true);
     setError(null);
     try {
-      const result = await backtestingApi.run({ symbols: symbols.slice(0, 5) });
+      const result = await backtestingApi.run({
+        symbols: symbols.slice(0, 5),
+        fee_bps: feeBps,
+        slippage_bps: slippageBps,
+      });
       setResults(result.results);
     } catch (err) {
       setError(err as Error);

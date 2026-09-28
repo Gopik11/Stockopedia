@@ -27,6 +27,20 @@ vi.mock("../../hooks/useMarketData", () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  useFundamentals: () => ({
+    fundamentals: {
+      symbol: "AAPL",
+      market_cap: 4_900_000_000_000,
+      trailing_pe: 38.6,
+      price_to_book: 52.1,
+      trailing_eps: 6.13,
+      dividend_yield_pct: 0.32,
+      source: "yfinance",
+    },
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock("../../hooks/useAi", () => ({
@@ -143,6 +157,10 @@ vi.mock("../../hooks/useBacktest", () => ({
         beats_random_baseline: true,
         mean_daily_strategy_return: 0.001,
         mean_daily_buy_and_hold_return: 0.0008,
+        mean_daily_strategy_return_net_of_costs: 0.0007,
+        num_trades: 42,
+        fee_bps: 5.0,
+        slippage_bps: 2.0,
         reason: null,
         created_at: "2026-01-01T00:00:00Z",
       },
@@ -176,6 +194,8 @@ describe("StockDetailPage", () => {
     expect(
       screen.getByText("Apple designs, manufactures, and sells consumer electronics and software."),
     ).toBeInTheDocument();
+    expect(screen.getByText("Fundamentals")).toBeInTheDocument();
+    expect(screen.getByText("38.6")).toBeInTheDocument();
   });
 
   it("runs the full analysis and renders volatility, regime, and ML panels from the results", async () => {
@@ -200,9 +220,11 @@ describe("StockDetailPage", () => {
 
     expect(screen.getByText("53.00%")).toBeInTheDocument();
     expect(screen.getAllByText("Yes").length).toBe(2);
+    expect(screen.getByText("+0.07%")).toBeInTheDocument(); // net-of-costs return
+    expect(screen.getByText("42")).toBeInTheDocument(); // trades
 
     await user.click(screen.getByRole("button", { name: /run backtest/i }));
-    expect(runBacktest).toHaveBeenCalledWith(["AAPL"]);
+    expect(runBacktest).toHaveBeenCalledWith(["AAPL"], 0, 0);
   });
 
   it("opens a prefilled Buy modal and submits against the account id from the URL", async () => {

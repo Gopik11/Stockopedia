@@ -26,7 +26,9 @@ def get_results(db: Session = Depends(get_db)) -> BacktestResultsResponse:
 def run_backtest(payload: RunBacktestRequest, db: Session = Depends(get_db)) -> BacktestResultsResponse:
     repository = BacktestRepository(db)
     for symbol in payload.symbols:
-        result = backtest_ml_direction_signal(db, symbol, model_type=payload.model_type)
+        result = backtest_ml_direction_signal(
+            db, symbol, model_type=payload.model_type, fee_bps=payload.fee_bps, slippage_bps=payload.slippage_bps
+        )
         repository.upsert(symbol=symbol, model_type=payload.model_type, result=result)
 
     return BacktestResultsResponse(results=[BacktestResultRead.model_validate(r) for r in repository.get_all()])

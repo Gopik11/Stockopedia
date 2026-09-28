@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 RiskTolerance = Literal["low", "moderate", "high"]
 TimeHorizon = Literal["short", "medium", "long"]
@@ -24,6 +24,16 @@ class ModelPortfolioRequest(BaseModel):
     cap_preference: CapPreference = "any"
     dividend_preference: DividendPreference = "any"
     notes: str | None = None
+
+
+class InvestorProfileRead(ModelPortfolioRequest):
+    """The org's saved intake — same shape as what you POST to /build, plus
+    when it was last saved. Auto-saved on every successful /build call, not a
+    separate save step; see app.model_portfolio.profile_crud."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    updated_at: datetime
 
 
 class ModelPortfolioHolding(BaseModel):

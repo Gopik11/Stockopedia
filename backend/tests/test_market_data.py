@@ -1,6 +1,7 @@
 import fakeredis
 import pytest
 
+from app.live_data import fetch_fundamentals
 from app.market_data import cache, service
 from app.market_data.schemas import PriceResponse
 
@@ -56,3 +57,46 @@ def test_get_fx_rate_fetches_and_caches(monkeypatch):
     assert call_count["count"] == 1
     assert first.rate == 1.08
     assert second.rate == 1.08
+
+
+class _FakeTicker:
+    def __init__(self, info: dict) -> None:
+        self._info = info
+
+    def get_info(self) -> dict:
+        return self._info
+
+
+def test_get_fundamentals_endpoint_returns_real_yfinance_fields(client, monkeypatch):
+    monkeypatch.setattr(
+        fetch_fundamentals.yf,
+        "Ticker",
+        lambda symbol: _FakeTicker(
+            {"marketCap": 4_900_000_000_000, "trailingPE": 38.6, "dividendYield": 0.32, "priceToBook": 52.1, "trailingEps": 6.13}
+        ),
+    )
+
+    response = client.get("/market_data/fundamentals/AAPL")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["symbol"] == "AAPL"
+    assert body["market_cap"] == 4_900_000_000_000
+    assert body["trailing_pe"] == 38.6
+    assert body["price_to_book"] == 52.1
+    assert body["trailing_eps"] == 6.13
+    assert body["dividend_yield_pct"] == 0.32
+
+
+def test_get_fundamentals_endpoint_degrades_honestly_for_missing_fields(client, monkeypatch):
+    monkeypatch.setattr(fetch_fundamentals.yf, "Ticker", lambda symbol: _FakeTicker({}))
+
+    response = client.get("/market_data/fundamentals/ZZZZ")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["market_cap"] is None
+    assert body["trailing_pe"] is None
+    assert body["price_to_book"] is None
+    assert body["trailing_eps"] is None
+    assert body["dividend_yield_pct"] is None

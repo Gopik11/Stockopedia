@@ -34,7 +34,9 @@ def cmd_run(args: argparse.Namespace) -> None:
         repository = BacktestRepository(db)
         results = []
         for symbol in symbols:
-            result = backtest_ml_direction_signal(db, symbol, model_type=args.model)
+            result = backtest_ml_direction_signal(
+                db, symbol, model_type=args.model, fee_bps=args.fee_bps, slippage_bps=args.slippage_bps
+            )
             repository.upsert(symbol=symbol, model_type=args.model, result=result)
             results.append(result)
     finally:
@@ -65,6 +67,11 @@ def cmd_run(args: argparse.Namespace) -> None:
             f"  Mean daily strategy return: {result['mean_daily_strategy_return']:+.4%}   "
             f"vs. buy-and-hold: {result['mean_daily_buy_and_hold_return']:+.4%}"
         )
+        if result.get("fee_bps") or result.get("slippage_bps"):
+            print(
+                f"  Net of {result['fee_bps']:.1f} fee bps + {result['slippage_bps']:.1f} slippage bps, "
+                f"{result['num_trades']} trade(s): {result['mean_daily_strategy_return_net_of_costs']:+.4%}"
+            )
         print()
 
     print(f"Results for {len(results)} symbol(s) saved to the backtest_results table (visible at GET /backtesting/results).")
@@ -97,6 +104,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--model", default="gradient_boosting", choices=["gradient_boosting", "random_forest"]
     )
     run_parser.add_argument("--output", default=None, help="Optional path to write full JSON results")
+    run_parser.add_argument(
+        "--fee-bps", type=float, default=0.0, dest="fee_bps", help="Per-trade fee in basis points (5.0 = 0.05%%)"
+    )
+    run_parser.add_argument(
+        "--slippage-bps",
+        type=float,
+        default=0.0,
+        dest="slippage_bps",
+        help="Per-trade slippage in basis points (5.0 = 0.05%%)",
+    )
     run_parser.set_defaults(func=cmd_run)
 
     return parser

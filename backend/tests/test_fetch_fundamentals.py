@@ -27,7 +27,13 @@ def test_get_fundamentals_extracts_and_caches(monkeypatch):
 
     def fake_ticker(symbol):
         call_count["count"] += 1
-        return FakeTicker({"marketCap": 4_900_000_000_000, "trailingPE": 38.6, "dividendYield": 0.32})
+        return FakeTicker({
+            "marketCap": 4_900_000_000_000,
+            "trailingPE": 38.6,
+            "dividendYield": 0.32,
+            "priceToBook": 52.1,
+            "trailingEps": 6.13,
+        })
 
     monkeypatch.setattr(fetch_fundamentals.yf, "Ticker", fake_ticker)
 
@@ -39,6 +45,8 @@ def test_get_fundamentals_extracts_and_caches(monkeypatch):
     assert first["market_cap"] == 4_900_000_000_000
     assert first["trailing_pe"] == 38.6
     assert first["dividend_yield_pct"] == 0.32
+    assert first["price_to_book"] == 52.1
+    assert first["trailing_eps"] == 6.13
     assert second == first
 
 
@@ -49,6 +57,8 @@ def test_get_fundamentals_handles_missing_fields(monkeypatch):
     assert result["market_cap"] is None
     assert result["trailing_pe"] is None
     assert result["dividend_yield_pct"] is None
+    assert result["price_to_book"] is None
+    assert result["trailing_eps"] is None
 
 
 def test_get_fundamentals_raises_external_service_error_on_failure(monkeypatch):

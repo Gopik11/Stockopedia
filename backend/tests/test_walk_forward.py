@@ -110,6 +110,49 @@ def test_summarize_with_a_perfect_model_beats_both_baselines():
     assert result["mean_daily_strategy_return"] > 0
 
 
+def test_summarize_with_zero_costs_net_return_equals_gross_return():
+    predictions = [
+        {"date": date(2026, 1, i), "predicted_up": up, "actual_up": up, "actual_return": 0.01 if up else -0.01, "correct": True}
+        for i, up in enumerate([True, False, True, False, True], start=1)
+    ]
+
+    result = _summarize("AAPL", predictions)
+
+    assert result["fee_bps"] == 0.0
+    assert result["slippage_bps"] == 0.0
+    assert result["mean_daily_strategy_return_net_of_costs"] == pytest.approx(result["mean_daily_strategy_return"])
+    assert result["num_trades"] == 5  # every day flips direction here
+
+
+def test_summarize_only_charges_a_trade_when_position_actually_changes():
+    # Same direction three days running, then a flip: 2 trades total (the
+    # initial entry, and the one flip), not 4.
+    predictions = [
+        {"date": date(2026, 1, 1), "predicted_up": True, "actual_up": True, "actual_return": 0.01, "correct": True},
+        {"date": date(2026, 1, 2), "predicted_up": True, "actual_up": True, "actual_return": 0.01, "correct": True},
+        {"date": date(2026, 1, 3), "predicted_up": True, "actual_up": True, "actual_return": 0.01, "correct": True},
+        {"date": date(2026, 1, 4), "predicted_up": False, "actual_up": False, "actual_return": -0.01, "correct": True},
+    ]
+
+    result = _summarize("AAPL", predictions, fee_bps=10.0, slippage_bps=5.0)
+
+    assert result["num_trades"] == 2
+    # cost_per_trade = (10+5)/10000 = 0.0015, charged on day 1 and day 4 only.
+    expected_net = np.mean([0.01 - 0.0015, 0.01, 0.01, 0.01 - 0.0015])
+    assert result["mean_daily_strategy_return_net_of_costs"] == pytest.approx(expected_net)
+    assert result["mean_daily_strategy_return_net_of_costs"] < result["mean_daily_strategy_return"]
+
+
+def test_empty_result_passes_through_fee_and_slippage_bps():
+    result = _summarize("AAPL", [], fee_bps=3.0, slippage_bps=1.0)
+
+    assert result["sample_size"] == 0
+    assert result["fee_bps"] == 3.0
+    assert result["slippage_bps"] == 1.0
+    assert result["mean_daily_strategy_return_net_of_costs"] is None
+    assert result["num_trades"] is None
+
+
 def test_summarize_with_no_predictions_returns_empty_result():
     result = _summarize("AAPL", [])
 

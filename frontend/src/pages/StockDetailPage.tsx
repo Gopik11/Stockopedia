@@ -12,7 +12,7 @@ import { RegimeBadge } from "../components/predictive/RegimeBadge";
 import { MLSignalGauge } from "../components/predictive/MLSignalGauge";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
 import { TradeForm, type TradeFormValues } from "../components/portfolio/TradeForm";
-import { usePriceHistory } from "../hooks/useMarketData";
+import { useFundamentals, usePriceHistory } from "../hooks/useMarketData";
 import { useCompanySynopsis } from "../hooks/useAi";
 import { usePositionsSummary, useCreateTrade } from "../hooks/usePortfolio";
 import { useVolatility, useDrawdown } from "../hooks/useAnalytics";
@@ -36,6 +36,14 @@ function formatUsd(value: number): string {
   return `$${value.toFixed(2)}`;
 }
 
+function formatCompactUsd(value: number): string {
+  return `$${value.toLocaleString(undefined, { notation: "compact", maximumFractionDigits: 2 })}`;
+}
+
+function formatFundamental(value: number | null, formatter: (v: number) => string): string {
+  return value === null || value === undefined ? "—" : formatter(value);
+}
+
 function formatPct(value: number, signed = false): string {
   const sign = signed && value > 0 ? "+" : "";
   return `${sign}${(value * 100).toFixed(2)}%`;
@@ -56,6 +64,7 @@ export function StockDetailPage() {
   const prices = useMemo(() => priceHistory.points.map((p) => p.close_price), [priceHistory]);
 
   const { data: companySynopsis, loading: synopsisLoading, error: synopsisError } = useCompanySynopsis(symbol);
+  const { fundamentals, loading: fundamentalsLoading, error: fundamentalsError } = useFundamentals(symbol);
 
   const { summary } = usePositionsSummary(accountId ?? undefined);
   const position = summary.positions.find((p) => p.symbol === symbol) ?? null;
@@ -79,6 +88,8 @@ export function StockDetailPage() {
   const { data: mlData, loading: mlLoading, error: mlError, compute: computeML } = useMLSignals();
   const { results: backtestResults, runningBacktest, runBacktest } = useBacktest();
   const backtestResult = backtestResults.find((r) => r.symbol === symbol) ?? null;
+  const [feeBps, setFeeBps] = useState(0);
+  const [slippageBps, setSlippageBps] = useState(0);
 
   const analysisLoading = volLoading || drawdownLoading || forecastLoading || regimeLoading || mlLoading;
   const analysisError = volError || drawdownError || forecastError || regimeError || mlError;
@@ -169,6 +180,28 @@ export function StockDetailPage() {
         ) : (
           <p className="text-sm text-slate-400">No company overview available for {symbol}.</p>
         )}
+      </Card>
+
+      <Card title="Fundamentals">
+        {fundamentalsLoading ? (
+          <Spinner />
+        ) : fundamentalsError ? (
+          <ErrorBanner message={fundamentalsError.message} />
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+            <StatTile label="Market Cap" value={formatFundamental(fundamentals?.market_cap ?? null, formatCompactUsd)} />
+            <StatTile label="Trailing P/E" value={formatFundamental(fundamentals?.trailing_pe ?? null, (v) => v.toFixed(1))} />
+            <StatTile label="Price/Book" value={formatFundamental(fundamentals?.price_to_book ?? null, (v) => v.toFixed(1))} />
+            <StatTile label="Trailing EPS" value={formatFundamental(fundamentals?.trailing_eps ?? null, formatUsd)} />
+            <StatTile
+              label="Dividend Yield"
+              value={formatFundamental(fundamentals?.dividend_yield_pct ?? null, (v) => `${v.toFixed(2)}%`)}
+            />
+          </div>
+        )}
+        <p className="mt-3 text-xs text-slate-400">
+          Real figures from Yahoo Finance — a dash means Yahoo doesn't report that field for this symbol, not zero.
+        </p>
       </Card>
 
       {position && (
@@ -344,14 +377,49 @@ export function StockDetailPage() {
               valueClassName={backtestResult.beats_always_up_baseline ? "text-green-600" : "text-red-600"}
             />
             <StatTile label="Days Tested" value={String(backtestResult.sample_size)} />
+            {backtestResult.mean_daily_strategy_return_net_of_costs !== null && (
+              <>
+                <StatTile
+                  label="Net of Costs"
+                  value={formatPct(backtestResult.mean_daily_strategy_return_net_of_costs, true)}
+                  valueClassName={pnlClass(backtestResult.mean_daily_strategy_return_net_of_costs)}
+                />
+                <StatTile label="Trades" value={String(backtestResult.num_trades ?? 0)} />
+              </>
+            )}
           </div>
         ) : (
           <p className="text-sm text-slate-400">
             {backtestResult?.reason ?? "No backtest has been run for this symbol yet."}
           </p>
         )}
-        <div className="mt-3">
-          <Button onClick={() => runBacktest([symbol])} disabled={runningBacktest || !canRunAnalysis}>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="text-xs text-slate-500">
+            Fee (bps)
+            <input
+              type="number"
+              min={0}
+              step={0.5}
+              className="mt-1 block w-24 rounded-lg border border-slate-300 px-2 py-1 text-sm"
+              value={feeBps}
+              onChange={(e) => setFeeBps(Number(e.target.value))}
+            />
+          </label>
+          <label className="text-xs text-slate-500">
+            Slippage (bps)
+            <input
+              type="number"
+              min={0}
+              step={0.5}
+              className="mt-1 block w-24 rounded-lg border border-slate-300 px-2 py-1 text-sm"
+              value={slippageBps}
+              onChange={(e) => setSlippageBps(Number(e.target.value))}
+            />
+          </label>
+          <Button
+            onClick={() => runBacktest([symbol], feeBps, slippageBps)}
+            disabled={runningBacktest || !canRunAnalysis}
+          >
             {runningBacktest ? "Running…" : "Run Backtest"}
           </Button>
         </div>

@@ -54,6 +54,8 @@ def get_fundamentals(symbol: str) -> dict:
         "market_cap": info.get("marketCap"),
         "trailing_pe": info.get("trailingPE"),
         "dividend_yield_pct": info.get("dividendYield"),
+        "price_to_book": info.get("priceToBook"),
+        "trailing_eps": info.get("trailingEps"),
     }
     cache_set(cache_key, result, ttl_seconds=FUNDAMENTALS_CACHE_TTL_SECONDS)
     return result

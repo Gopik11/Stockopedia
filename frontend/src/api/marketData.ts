@@ -1,5 +1,6 @@
 import { apiRequest } from "./client";
 import type {
+  FundamentalsResponse,
   FxRateResponse,
   PriceHistoryIngestResult,
   PriceHistorySeries,
@@ -14,6 +15,8 @@ export const marketDataApi = {
     apiRequest<FxRateResponse>("/market_data/fx", { query: { base, quote } }),
 
   getSector: (symbol: string) => apiRequest<SectorResponse>(`/market_data/sector/${symbol}`),
+
+  getFundamentals: (symbol: string) => apiRequest<FundamentalsResponse>(`/market_data/fundamentals/${symbol}`),
 
   ingestPriceHistory: (file: File) => {
     const formData = new FormData();

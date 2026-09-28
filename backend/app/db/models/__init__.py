@@ -5,6 +5,7 @@ from app.db.models.backtest_result import BacktestResult
 from app.db.models.billing_event import BillingEvent
 from app.db.models.broker_credential import BrokerCredential
 from app.db.models.instrument import Instrument
+from app.db.models.investor_profile import InvestorProfile
 from app.db.models.membership import Membership
 from app.db.models.optimization_result import OptimizationResult
 from app.db.models.organization import Organization
@@ -28,6 +29,7 @@ __all__ = [
     "BillingEvent",
     "BrokerCredential",
     "Instrument",
+    "InvestorProfile",
     "Membership",
     "OptimizationResult",
     "Organization",

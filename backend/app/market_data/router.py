@@ -5,9 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.db.session import get_db
+from app.live_data.fetch_fundamentals import get_fundamentals
 from app.market_data import price_history_service, service
 from app.market_data.price_history_schemas import PriceHistoryIngestResult, PriceHistorySeries
-from app.market_data.schemas import FXRateResponse, PriceResponse, SectorResponse
+from app.market_data.schemas import FundamentalsResponse, FXRateResponse, PriceResponse, SectorResponse
 
 router = APIRouter(prefix="/market_data", tags=["market_data"], dependencies=[Depends(get_current_user)])
 
@@ -15,6 +16,11 @@ router = APIRouter(prefix="/market_data", tags=["market_data"], dependencies=[De
 @router.get("/price/{symbol}", response_model=PriceResponse)
 def get_price(symbol: str) -> PriceResponse:
     return service.get_price(symbol)
+
+
+@router.get("/fundamentals/{symbol}", response_model=FundamentalsResponse)
+def get_fundamentals_endpoint(symbol: str) -> FundamentalsResponse:
+    return FundamentalsResponse(**get_fundamentals(symbol))
 
 
 @router.get("/fx", response_model=FXRateResponse)

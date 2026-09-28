@@ -34,15 +34,28 @@ MIN_TRAIN_WINDOW = 40
 
 
 def backtest_ml_direction_signal(
-    db: Session, symbol: str, model_type: str = "gradient_boosting", min_train_window: int = MIN_TRAIN_WINDOW
+    db: Session,
+    symbol: str,
+    model_type: str = "gradient_boosting",
+    min_train_window: int = MIN_TRAIN_WINDOW,
+    fee_bps: float = 0.0,
+    slippage_bps: float = 0.0,
 ) -> dict[str, Any]:
+    """`fee_bps`/`slippage_bps` (basis points, e.g. 5.0 = 0.05%) make the
+    strategy's own return honest about the cost of actually trading it — the
+    gross `mean_daily_strategy_return` was previously indistinguishable from a
+    free-to-trade paper return, which no real account has. Both default to 0.0
+    (unchanged prior behavior) since a real broker's actual cost varies."""
     series = price_history_service.get_price_series(db, symbol)
     prices = [point.close_price for point in series.points]
     dates = [point.price_date for point in series.points]
 
     if len(prices) < min_train_window + 2:
         return _empty_result(
-            symbol, f"Need at least {min_train_window + 2} ingested prices for {symbol}; have {len(prices)}."
+            symbol,
+            f"Need at least {min_train_window + 2} ingested prices for {symbol}; have {len(prices)}.",
+            fee_bps=fee_bps,
+            slippage_bps=slippage_bps,
         )
 
     predictions: list[dict[str, Any]] = []
@@ -72,12 +85,19 @@ def backtest_ml_direction_signal(
             }
         )
 
-    return _summarize(symbol, predictions)
+    return _summarize(symbol, predictions, fee_bps=fee_bps, slippage_bps=slippage_bps)
 
 
-def _summarize(symbol: str, predictions: list[dict[str, Any]]) -> dict[str, Any]:
+def _summarize(
+    symbol: str, predictions: list[dict[str, Any]], fee_bps: float = 0.0, slippage_bps: float = 0.0
+) -> dict[str, Any]:
     if not predictions:
-        return _empty_result(symbol, "No predictions could be made (model never converged on any training window).")
+        return _empty_result(
+            symbol,
+            "No predictions could be made (model never converged on any training window).",
+            fee_bps=fee_bps,
+            slippage_bps=slippage_bps,
+        )
 
     n = len(predictions)
     hit_rate = sum(1 for p in predictions if p["correct"]) / n
@@ -101,6 +121,23 @@ def _summarize(symbol: str, predictions: list[dict[str, Any]]) -> dict[str, Any]
     ]
     buy_and_hold_daily_returns = [prediction["actual_return"] for prediction in predictions]
 
+    # A trade — and its cost — only happens when the position actually changes
+    # (long-to-short, short-to-long, or the very first day's entry from flat).
+    # Holding the same position from the prior day costs nothing; charging a
+    # cost on every day regardless would overstate how expensive this strategy
+    # really is to run.
+    cost_per_trade = (fee_bps + slippage_bps) / 10_000.0
+    net_strategy_daily_returns: list[float] = []
+    num_trades = 0
+    previous_position_up: bool | None = None
+    for prediction, gross_return in zip(predictions, strategy_daily_returns):
+        position_up = prediction["predicted_up"]
+        traded = previous_position_up is None or previous_position_up != position_up
+        if traded:
+            num_trades += 1
+        net_strategy_daily_returns.append(gross_return - cost_per_trade if traded else gross_return)
+        previous_position_up = position_up
+
     return {
         "symbol": symbol,
         "sample_size": n,
@@ -114,11 +151,15 @@ def _summarize(symbol: str, predictions: list[dict[str, Any]]) -> dict[str, Any]
         "beats_random_baseline": hit_rate > random_hit_rate,
         "mean_daily_strategy_return": float(np.mean(strategy_daily_returns)),
         "mean_daily_buy_and_hold_return": float(np.mean(buy_and_hold_daily_returns)),
+        "mean_daily_strategy_return_net_of_costs": float(np.mean(net_strategy_daily_returns)),
+        "num_trades": num_trades,
+        "fee_bps": fee_bps,
+        "slippage_bps": slippage_bps,
         "reason": None,
     }
 
 
-def _empty_result(symbol: str, reason: str) -> dict[str, Any]:
+def _empty_result(symbol: str, reason: str, fee_bps: float = 0.0, slippage_bps: float = 0.0) -> dict[str, Any]:
     return {
         "symbol": symbol,
         "sample_size": 0,
@@ -132,5 +173,9 @@ def _empty_result(symbol: str, reason: str) -> dict[str, Any]:
         "beats_random_baseline": None,
         "mean_daily_strategy_return": None,
         "mean_daily_buy_and_hold_return": None,
+        "mean_daily_strategy_return_net_of_costs": None,
+        "num_trades": None,
+        "fee_bps": fee_bps,
+        "slippage_bps": slippage_bps,
         "reason": reason,
     }

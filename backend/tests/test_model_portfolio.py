@@ -485,3 +485,96 @@ def test_router_build_requires_auth(raw_client):
         },
     )
     assert response.status_code == 401
+
+
+def test_get_profile_returns_404_when_none_saved_yet(client):
+    response = client.get("/model_portfolio/profile")
+    assert response.status_code == 404
+
+
+def test_build_auto_saves_the_submitted_intake_as_the_org_profile(client, db_session, monkeypatch):
+    _seed_symbol(db_session, "AAA", "Technology", seed=1)
+    _seed_symbol(db_session, "BBB", "Technology", seed=2)
+    monkeypatch.setattr(service.narration, "generate_holding_narratives", _fake_narratives)
+
+    client.post(
+        "/model_portfolio/build",
+        json={
+            "investment_amount": 5000,
+            "time_horizon": "medium",
+            "risk_tolerance": "high",
+            "return_expectation": "aggressive",
+            "preferred_sectors": ["Technology"],
+            "notes": "Retirement fund",
+        },
+    )
+
+    response = client.get("/model_portfolio/profile")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["investment_amount"] == 5000
+    assert body["risk_tolerance"] == "high"
+    assert body["preferred_sectors"] == ["Technology"]
+    assert body["notes"] == "Retirement fund"
+    assert body["updated_at"]
+
+
+def test_building_again_overwrites_the_saved_profile_not_a_second_row(client, db_session, monkeypatch):
+    _seed_symbol(db_session, "AAA", "Technology", seed=1)
+    _seed_symbol(db_session, "BBB", "Technology", seed=2)
+    monkeypatch.setattr(service.narration, "generate_holding_narratives", _fake_narratives)
+
+    client.post(
+        "/model_portfolio/build",
+        json={
+            "investment_amount": 5000,
+            "time_horizon": "medium",
+            "risk_tolerance": "high",
+            "return_expectation": "aggressive",
+            "preferred_sectors": ["Technology"],
+        },
+    )
+    client.post(
+        "/model_portfolio/build",
+        json={
+            "investment_amount": 9000,
+            "time_horizon": "long",
+            "risk_tolerance": "low",
+            "return_expectation": "conservative",
+            "preferred_sectors": ["Technology"],
+        },
+    )
+
+    response = client.get("/model_portfolio/profile")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["investment_amount"] == 9000
+    assert body["risk_tolerance"] == "low"
+
+    from app.db.models.investor_profile import InvestorProfile
+    assert db_session.query(InvestorProfile).count() == 1
+
+
+def test_profile_is_isolated_per_org(client, second_client, db_session, monkeypatch):
+    _seed_symbol(db_session, "AAA", "Technology", seed=1)
+    _seed_symbol(db_session, "BBB", "Technology", seed=2)
+    monkeypatch.setattr(service.narration, "generate_holding_narratives", _fake_narratives)
+
+    client.post(
+        "/model_portfolio/build",
+        json={
+            "investment_amount": 5000,
+            "time_horizon": "medium",
+            "risk_tolerance": "high",
+            "return_expectation": "aggressive",
+            "preferred_sectors": ["Technology"],
+        },
+    )
+
+    response = second_client.get("/model_portfolio/profile")
+    assert response.status_code == 404
+
+
+def test_get_profile_requires_auth(raw_client):
+    response = raw_client.get("/model_portfolio/profile")
+    assert response.status_code == 401

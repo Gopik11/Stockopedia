@@ -41,6 +41,10 @@ class BacktestResult(Base):
     beats_random_baseline: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     mean_daily_strategy_return: Mapped[float | None] = mapped_column(Float, nullable=True)
     mean_daily_buy_and_hold_return: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mean_daily_strategy_return_net_of_costs: Mapped[float | None] = mapped_column(Float, nullable=True)
+    num_trades: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fee_bps: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    slippage_bps: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

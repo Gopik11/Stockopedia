@@ -59,10 +59,12 @@ const buildMock = vi.fn().mockResolvedValue({
 });
 
 let mockBuilderData: unknown = null;
+let mockSavedProfile: unknown = null;
 
 vi.mock("../../hooks/useModelPortfolio", () => ({
   useModelPortfolioSectors: () => ({ sectors: ["Technology", "Financials"], loading: false, error: null }),
   useModelPortfolioBuilder: () => ({ data: mockBuilderData, loading: false, error: null, build: buildMock }),
+  useSavedInvestorProfile: () => ({ profile: mockSavedProfile, loading: false }),
 }));
 
 function renderPage() {
@@ -76,6 +78,7 @@ function renderPage() {
 describe("ModelPortfolioBuilderPage", () => {
   afterEach(() => {
     mockBuilderData = null;
+    mockSavedProfile = null;
   });
 
   it("renders the profile form with all seven questions", () => {
@@ -121,6 +124,42 @@ describe("ModelPortfolioBuilderPage", () => {
 
     expect(buildMock).toHaveBeenCalledWith(
       expect.objectContaining({ cap_preference: "blue_chip", dividend_preference: "dividend" }),
+    );
+  });
+
+  it("prefills the form from a saved profile and shows when it was last saved", async () => {
+    mockSavedProfile = {
+      investment_amount: 25000,
+      contribution_frequency: "monthly",
+      time_horizon: "short",
+      risk_tolerance: "low",
+      return_expectation: "conservative",
+      preferred_sectors: ["Financials"],
+      avoid_sectors: [],
+      liquidity_tolerance: "high",
+      cap_preference: "blue_chip",
+      dividend_preference: "dividend",
+      notes: "Prefer stable income",
+      updated_at: "2026-03-01T00:00:00Z",
+    };
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.getByText(/Loaded your saved profile from/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("25000")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Prefer stable income")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /build model portfolio/i }));
+
+    expect(buildMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        investment_amount: 25000,
+        time_horizon: "short",
+        risk_tolerance: "low",
+        preferred_sectors: ["Financials"],
+        cap_preference: "blue_chip",
+        dividend_preference: "dividend",
+      }),
     );
   });
 

@@ -22,6 +22,10 @@ class BacktestResultRead(BaseModel):
     beats_random_baseline: bool | None
     mean_daily_strategy_return: float | None
     mean_daily_buy_and_hold_return: float | None
+    mean_daily_strategy_return_net_of_costs: float | None
+    num_trades: int | None
+    fee_bps: float
+    slippage_bps: float
     reason: str | None
     created_at: datetime
 
@@ -37,3 +41,7 @@ class RunBacktestRequest(BaseModel):
     # `python -m app.backtesting.cli run` for the full ticker universe instead.
     symbols: list[str] = Field(min_length=1, max_length=5)
     model_type: Literal["gradient_boosting", "random_forest"] = "gradient_boosting"
+    # Basis points (5.0 = 0.05%) — a real, honest cost only applied on days the
+    # strategy actually changes position (see walk_forward._summarize).
+    fee_bps: float = Field(default=0.0, ge=0)
+    slippage_bps: float = Field(default=0.0, ge=0)

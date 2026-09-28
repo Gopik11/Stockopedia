@@ -34,6 +34,10 @@ class BacktestRepository:
             "beats_random_baseline": result["beats_random_baseline"],
             "mean_daily_strategy_return": result["mean_daily_strategy_return"],
             "mean_daily_buy_and_hold_return": result["mean_daily_buy_and_hold_return"],
+            "mean_daily_strategy_return_net_of_costs": result.get("mean_daily_strategy_return_net_of_costs"),
+            "num_trades": result.get("num_trades"),
+            "fee_bps": result.get("fee_bps", 0.0),
+            "slippage_bps": result.get("slippage_bps", 0.0),
             "reason": result.get("reason"),
         }
 

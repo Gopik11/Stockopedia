@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { StatTile } from "../components/ui/StatTile";
 import { Spinner } from "../components/ui/Spinner";
-import { useModelPortfolioBuilder, useModelPortfolioSectors } from "../hooks/useModelPortfolio";
+import { useModelPortfolioBuilder, useModelPortfolioSectors, useSavedInvestorProfile } from "../hooks/useModelPortfolio";
 import type {
   CapPreference,
   ContributionFrequency,
@@ -114,6 +114,7 @@ function HoldingCard({ holding }: { holding: ModelPortfolioHolding }) {
 export function ModelPortfolioBuilderPage() {
   const { sectors } = useModelPortfolioSectors();
   const { data, loading, error, build } = useModelPortfolioBuilder();
+  const { profile: savedProfile, loading: savedProfileLoading } = useSavedInvestorProfile();
 
   const [investmentAmount, setInvestmentAmount] = useState(10000);
   const [contributionFrequency, setContributionFrequency] = useState<ContributionFrequency>("lump_sum");
@@ -126,6 +127,23 @@ export function ModelPortfolioBuilderPage() {
   const [capPreference, setCapPreference] = useState<CapPreference>("any");
   const [dividendPreference, setDividendPreference] = useState<DividendPreference>("any");
   const [notes, setNotes] = useState("");
+
+  // Prefill from the org's saved profile (auto-saved by a prior build) once
+  // it loads, so this doesn't need re-entering on every visit.
+  useEffect(() => {
+    if (!savedProfile) return;
+    setInvestmentAmount(savedProfile.investment_amount);
+    setContributionFrequency(savedProfile.contribution_frequency ?? "lump_sum");
+    setTimeHorizon(savedProfile.time_horizon);
+    setRiskTolerance(savedProfile.risk_tolerance);
+    setReturnExpectation(savedProfile.return_expectation);
+    setLiquidityTolerance(savedProfile.liquidity_tolerance ?? "medium");
+    setPreferredSectors(savedProfile.preferred_sectors ?? []);
+    setAvoidSectors(savedProfile.avoid_sectors ?? []);
+    setCapPreference(savedProfile.cap_preference ?? "any");
+    setDividendPreference(savedProfile.dividend_preference ?? "any");
+    setNotes(savedProfile.notes ?? "");
+  }, [savedProfile]);
 
   async function handleBuild() {
     await build({
@@ -153,6 +171,12 @@ export function ModelPortfolioBuilderPage() {
       </p>
 
       <Card title="Your Profile">
+        {!savedProfileLoading && savedProfile && (
+          <p className="mb-3 text-xs text-slate-400">
+            Loaded your saved profile from {new Date(savedProfile.updated_at).toLocaleDateString()} — change anything
+            below and building again updates it.
+          </p>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">

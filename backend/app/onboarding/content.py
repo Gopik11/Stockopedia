@@ -281,6 +281,35 @@ MODULE_GUIDES: list[dict] = [
             "shifts quickly as new data comes in."
         ),
     },
+    {
+        "key": "fundamentals",
+        "title": "Fundamentals (P/E, P/B, EPS, Dividend Yield, Market Cap)",
+        "what_it_does": (
+            "Shows a stock's real, current fundamentals on its detail page — trailing P/E, price-to-book, "
+            "trailing EPS, dividend yield, and market cap — pulled live from Yahoo Finance via yfinance, the "
+            "same data source used elsewhere in this app for market-cap bucketing and dividend classification."
+        ),
+        "why_it_matters": (
+            "Price and volatility describe how a stock has moved; fundamentals describe what the underlying "
+            "business actually looks like on paper — how expensive it is relative to earnings or book value, "
+            "and whether it pays a dividend."
+        ),
+        "how_to_interpret": (
+            "Each figure is shown as-is, with no scoring or labeling applied — a raw P/E of 38.6 means the "
+            "stock trades at 38.6 times its trailing twelve-month earnings, not 'expensive' or 'cheap' in "
+            "isolation. Any field showing '—' means Yahoo doesn't report that figure for this symbol; it's "
+            "never guessed or estimated."
+        ),
+        "high_low_implications": (
+            "No high/low band is applied here — unlike the model portfolio's relative valuation label, these "
+            "are absolute numbers with no built-in interpretation."
+        ),
+        "limitations": (
+            "This is a display-only feature: these absolute figures are not fed into the model portfolio's "
+            "screening or allocation, which still only uses a portfolio-relative P/E signal and a simple "
+            "dividend payer/non-payer split — see the Model Portfolio Generation section above."
+        ),
+    },
 ]
 
 
@@ -290,16 +319,19 @@ def get_module_guides() -> list[dict]:
 
 SYSTEM_CONSTRAINTS_SUMMARY = (
     "StockNova only screens by sector/theme as a real, hard filter. Allocations and signals are computed from "
-    "real historical price data plus real volatility, momentum, trend, and regime statistics. It does NOT use "
-    "valuation metrics (P/E, fundamentals) beyond a simple portfolio-relative P/E signal, dividend yield "
-    "beyond a simple payer/non-payer split, market-capitalization tiers beyond a simple size bucket, "
-    "sentiment/news data, or ESG/ethical data as hard filters or signals — those remain planned future "
-    "enhancements, not currently implemented, because no real data source for them was available when they "
-    "were investigated (confirmed live, not assumed — see the backend README's model_portfolio design notes). "
-    "'Blue-chip vs. mid-cap' and 'dividend vs. growth' ARE now real, enforceable filters via real market-cap "
-    "and dividend-yield data; 'value vs. momentum' as a style filter, valuation beyond the relative-P/E "
-    "signal, and any ESG/ethical/sentiment preference are NOT enforceable. The 'Smaller-Cap' sector bucket, "
-    "where present, can serve as a rough, honest proxy for a small-company tilt."
+    "real historical price data plus real volatility, momentum, trend, and regime statistics. The model "
+    "portfolio's own screening/allocation does NOT use valuation metrics (P/E, fundamentals) beyond a simple "
+    "portfolio-relative P/E signal, dividend yield beyond a simple payer/non-payer split, or "
+    "market-capitalization tiers beyond a simple size bucket — sentiment/news data and ESG/ethical data remain "
+    "unsupported as hard filters or signals anywhere in the app, because no real data source for them was "
+    "available when they were investigated (confirmed live, not assumed — see the backend README's "
+    "model_portfolio design notes). Separately, a stock's real absolute fundamentals — trailing P/E, "
+    "price-to-book, trailing EPS, dividend yield, market cap — ARE viewable on that stock's detail page (see "
+    "the Fundamentals section above); they're just not fed into the model portfolio's own decision-making. "
+    "'Blue-chip vs. mid-cap' and 'dividend vs. growth' ARE real, enforceable screening filters via real "
+    "market-cap and dividend-yield data; 'value vs. momentum' as a style filter, valuation beyond the "
+    "relative-P/E signal, and any ESG/ethical/sentiment preference are NOT enforceable as filters. The "
+    "'Smaller-Cap' sector bucket, where present, can serve as a rough, honest proxy for a small-company tilt."
 )
 
 DISCLAIMER = (

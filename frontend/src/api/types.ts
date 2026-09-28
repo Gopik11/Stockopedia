@@ -104,6 +104,16 @@ export interface SectorResponse {
   source: string;
 }
 
+export interface FundamentalsResponse {
+  symbol: string;
+  market_cap: number | null;
+  trailing_pe: number | null;
+  price_to_book: number | null;
+  trailing_eps: number | null;
+  dividend_yield_pct: number | null;
+  source: string;
+}
+
 export interface VolatilityResponse {
   volatility: number;
   annualized: boolean;
@@ -215,6 +225,10 @@ export interface ModelPortfolioRequest {
   cap_preference?: CapPreference;
   dividend_preference?: DividendPreference;
   notes?: string | null;
+}
+
+export interface InvestorProfile extends ModelPortfolioRequest {
+  updated_at: string;
 }
 
 export interface ModelPortfolioHolding {
@@ -924,6 +938,10 @@ export interface BacktestResult {
   beats_random_baseline: boolean | null;
   mean_daily_strategy_return: number | null;
   mean_daily_buy_and_hold_return: number | null;
+  mean_daily_strategy_return_net_of_costs: number | null;
+  num_trades: number | null;
+  fee_bps: number;
+  slippage_bps: number;
   reason: string | null;
   created_at: string;
 }
@@ -935,4 +953,6 @@ export interface BacktestResultsResponse {
 export interface RunBacktestInput {
   symbols: string[];
   model_type?: "gradient_boosting" | "random_forest";
+  fee_bps?: number;
+  slippage_bps?: number;
 }
