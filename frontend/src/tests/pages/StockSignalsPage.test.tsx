@@ -63,6 +63,7 @@ vi.mock("../../hooks/useStockSignals", () => ({
     data: mockData,
     loading: false,
     starting: false,
+    runActive: false,
     runMessage: null,
     error: null,
     refresh: vi.fn(),
