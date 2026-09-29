@@ -18,8 +18,10 @@ const GAIN_ROW: RealizedGain = {
   gain_loss: 500,
   st_or_lt: "ST",
   wash_candidate: false,
+  wash_matched_qty: null,
   wash_disallowed_estimate: null,
   ira_trap: false,
+  engine_version: null,
 };
 
 const WASH_ROW = {

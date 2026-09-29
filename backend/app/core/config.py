@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     STOCKNOVA_SUPERADMIN_EMAIL: str = ""
     STOCKNOVA_SUPERADMIN_PASSWORD: str = ""
 
+    # False by default: POST /broker/connect refuses to store real broker API
+    # credentials over a connection it can't tell is TLS-protected (see
+    # app.broker.router.connect). Local dev behind plain HTTP needs this set;
+    # production behind a real TLS-terminating proxy never should.
+    STOCKNOVA_ALLOW_INSECURE_BROKER: bool = False
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]

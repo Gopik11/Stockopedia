@@ -790,6 +790,26 @@ Two real, if minor, fixes made during this pass: `docker-compose.yml`'s `version
 
 **New in this pass:** `requirements.txt` gained `yfinance` (Model Portfolio Builder's real market-cap/dividend/P/E data) — pure Python, no extra system packages needed in the Dockerfile, but it does mean the backend container needs real outbound internet access at runtime (same requirement `fetch_market_data.py`'s Yahoo chart calls already had).
 
+### TLS / reverse proxy
+
+Neither `docker-compose.yml` service terminates TLS — the frontend's nginx serves plain HTTP on `8180`, the backend's uvicorn on `8100`/`8000`. That's fine behind a reverse proxy that does terminate TLS in front of them; it's not fine exposed directly to the internet, especially since `POST /broker/connect` accepts real broker API credentials (see `app.broker.router._require_https`, which refuses that endpoint unless it can tell the connection is HTTPS — see below).
+
+Two straightforward options, either terminating TLS and proxying to `127.0.0.1:8180` (frontend) and `127.0.0.1:8100` (backend):
+
+- **Caddy** (simplest — automatic cert issuance/renewal via Let's Encrypt, provided DNS for the domain points at this host):
+  ```
+  your-domain.example {
+      reverse_proxy /api/* 127.0.0.1:8100
+      reverse_proxy /* 127.0.0.1:8180
+  }
+  ```
+  Caddy sets `X-Forwarded-Proto: https` on the proxied request automatically.
+- **nginx + certbot**: a standard `proxy_pass` server block to the same two upstreams, with `proxy_set_header X-Forwarded-Proto $scheme;` set explicitly (nginx does not add this header on its own).
+
+**`STOCKNOVA_ALLOW_INSECURE_BROKER`** (`app/core/config.py`, default `False`) is the only way to bypass the HTTPS check on `/broker/connect`, meant strictly for local development against plain `http://localhost` where there's no proxy at all. Never set it in a real deployment — if you lack DNS control for a public cert yet, put the app behind Caddy/nginx on an internal domain or IP with a self-signed/internal CA cert rather than disabling the check.
+
+Broker credentials are never logged: `app/broker/service.py`/`encryption.py` pass `BrokerCredentials` straight to Fernet encryption before persisting, and no request/response logging middleware in this codebase logs request bodies.
+
 ### Connecting to PostgreSQL + Redis
 
 Both are configured entirely through `.env` / `app/core/config.py`:

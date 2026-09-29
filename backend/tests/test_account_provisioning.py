@@ -1,5 +1,6 @@
 """Real backend enforcement of Plan.account_limit / Organization.account_limit_override
-(migration 0015) — Mini is capped at its auto-provisioned single account, Enterprise gets
+(migration 0015) — Mini is capped at 3 accounts as of migration 0019 (enough for a
+taxable brokerage plus a traditional and a Roth IRA in one workspace), Enterprise gets
 whatever the platform admin set at provisioning time (or raised afterward)."""
 from app.auth.jwt import create_access_token
 from app.db.models.user import User
@@ -13,7 +14,9 @@ def _issue_admin_token(user_id) -> str:
     return create_access_token(user_id, claims={"org_id": None, "platform": True, "role": "superadmin"})
 
 
-def test_mini_org_cannot_create_a_second_account(raw_client):
+def test_mini_can_create_three_accounts(raw_client):
+    """Mini's auto-provisioned "Personal" account plus two more (e.g. a
+    taxable brokerage split out, and an IRA) must not 402 — a 4th does."""
     register = _register(raw_client, "mini-cap@example.com")
     token = register.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -21,8 +24,14 @@ def test_mini_org_cannot_create_a_second_account(raw_client):
     accounts = raw_client.get("/portfolio/accounts", headers=headers).json()
     assert [a["name"] for a in accounts] == ["Personal"]
 
-    response = raw_client.post("/portfolio/accounts", json={"name": "Second Book"}, headers=headers)
+    for name in ["Traditional IRA", "Roth IRA"]:
+        response = raw_client.post("/portfolio/accounts", json={"name": name}, headers=headers)
+        assert response.status_code == 201, response.json()
 
+    accounts = raw_client.get("/portfolio/accounts", headers=headers).json()
+    assert len(accounts) == 3
+
+    response = raw_client.post("/portfolio/accounts", json={"name": "Fourth Book"}, headers=headers)
     assert response.status_code == 402
     assert "Account limit reached" in response.json()["detail"]
 
@@ -72,7 +81,11 @@ def test_platform_admin_raising_account_limit_override_unblocks_creation(raw_cli
     org_id = register.json()["org"]["id"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    blocked = raw_client.post("/portfolio/accounts", json={"name": "Second Book"}, headers=headers)
+    # Mini's default is 3 (Personal + 2 more) — fill it up before hitting the cap.
+    for name in ["Second Book", "Third Book"]:
+        assert raw_client.post("/portfolio/accounts", json={"name": name}, headers=headers).status_code == 201
+
+    blocked = raw_client.post("/portfolio/accounts", json={"name": "Fourth Book"}, headers=headers)
     assert blocked.status_code == 402
 
     admin = User(email="raise-limit-admin@example.com", password_hash="x", is_platform_admin=True, platform_role="superadmin")
@@ -82,11 +95,11 @@ def test_platform_admin_raising_account_limit_override_unblocks_creation(raw_cli
 
     patch = raw_client.patch(
         f"/platform/orgs/{org_id}/subscription",
-        json={"account_limit_override": 3},
+        json={"account_limit_override": 4},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert patch.status_code == 200
-    assert patch.json()["entitlements"]["account_limit"] == 3
+    assert patch.json()["entitlements"]["account_limit"] == 4
 
-    allowed = raw_client.post("/portfolio/accounts", json={"name": "Second Book"}, headers=headers)
+    allowed = raw_client.post("/portfolio/accounts", json={"name": "Fourth Book"}, headers=headers)
     assert allowed.status_code == 201

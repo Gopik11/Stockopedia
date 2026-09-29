@@ -44,6 +44,15 @@ class LotClose(Base):
     wash_matched_qty: Mapped[float | None] = mapped_column(Float, nullable=True)
     wash_disallowed_estimate: Mapped[float | None] = mapped_column(Float, nullable=True)
     ira_trap: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Which version of the wash-matching rule (app.tax.wash_sale.ENGINE_VERSION)
+    # and when this row was (re)computed — audit fields for exports, populated
+    # on every close regardless of wash outcome, not just flagged ones. Nullable
+    # because these were added after lot_closes already existed in production;
+    # a row from before this column existed stays NULL (honest — we don't
+    # actually know what engine version produced it) until the next trade for
+    # that account+instrument or a POST /tax/recompute rebuilds it.
+    engine_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     lot: Mapped["Lot"] = relationship(back_populates="closes")

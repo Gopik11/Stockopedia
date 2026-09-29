@@ -13,6 +13,11 @@ from app.db.models.wash_sale_flag import WashSaleFlag
 WASH_WINDOW = timedelta(days=30)
 IRA_REGISTRATION_TYPES = {"ira_traditional", "ira_roth", "401k"}
 
+# Bumped whenever the matching rule itself changes (window length, what counts
+# as a replacement, etc.) — stamped on every LotClose (see app.tax.lots) so an
+# export or UI can tell which rule version produced a given row.
+ENGINE_VERSION = "wash-v1-same-symbol-61d"
+
 
 def detect_wash_sales_for_close(db: Session, close: LotClose, org_id: uuid.UUID, symbol: str, exclude_trade_id: int) -> None:
     """Flags `close` (a loss — callers only invoke this for gain_loss < 0)
