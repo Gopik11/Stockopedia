@@ -5,12 +5,15 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import entitlements as entitlements_module
 from app.auth import jwt as jwt_service
 from app.auth import service as auth_service
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.db.models.membership import Membership
+from app.db.models.organization import Organization
 from app.db.models.user import User
 from app.db.session import get_db
+from app.entitlements import Entitlements
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -124,6 +127,30 @@ def require_write_access(
     if membership is None or membership.role == "viewer":
         raise ForbiddenError("Viewer accounts are read-only")
     return org_id
+
+
+def require_feature(feature: str):
+    """Backend enforcement of an entitlement flag (e.g. "labs"). The nav's
+    guardRoute only hides a page; this makes the API itself refuse. Resolves
+    entitlements fresh from the database, like require_write_access, so a
+    plan downgrade takes effect immediately rather than when the token
+    expires. Returns the resolved Entitlements for callers that need the
+    edition."""
+
+    def dependency(
+        current_user: User = Depends(get_current_user),
+        org_id: uuid.UUID = Depends(get_current_org_id),
+        db: Session = Depends(get_db),
+    ) -> Entitlements:
+        org = db.get(Organization, org_id)
+        if org is None:
+            raise ForbiddenError("No organization for this token")
+        ent = entitlements_module.resolve(db, org, user_id=current_user.id)
+        if not ent.access or not ent.features.get(feature):
+            raise ForbiddenError(f"This feature requires the '{feature}' entitlement (Enterprise Lab)")
+        return ent
+
+    return dependency
 
 
 def get_current_org_id_ws(token: str | None) -> uuid.UUID:

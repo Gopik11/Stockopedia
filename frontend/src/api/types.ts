@@ -1026,3 +1026,58 @@ export interface WashCandidatesResponse {
 export interface RecomputeResponse {
   pairs_rebuilt: number;
 }
+
+// --- Stock Signals (Enterprise Lab) ---
+// Analytical signals, not investment advice; headline sentiment is LLM-scored.
+
+export type SignalDirection = "Likely Up" | "Neutral / Uncertain" | "Likely Down";
+
+export interface SelectedStock {
+  ticker: string;
+  company_name: string;
+  composite_score: number;
+  direction_next_day: SignalDirection;
+  direction_next_week: SignalDirection;
+  direction_next_month: SignalDirection;
+  key_reasons: string[];
+}
+
+export interface RankedStock {
+  rank: number;
+  ticker: string;
+  company_name: string;
+  sector: string;
+  composite_day: number;
+  composite_week: number;
+  composite_month: number;
+  direction_next_day: SignalDirection;
+  direction_next_week: SignalDirection;
+  direction_next_month: SignalDirection;
+  financial_score: number;
+  trend_score_week: number;
+  sector_score: number;
+  sentiment_score: number;
+  key_reasons: string[];
+  assumptions: string[];
+}
+
+export interface StockSignalsResponse {
+  analysis_timestamp: string | null;
+  subscription_tier: string;
+  selected_stocks: SelectedStock[];
+  run_date: string | null;
+  universe: string;
+  universe_as_of: string | null;
+  universe_size: number;
+  engine_version: string | null;
+  selection_rule: string;
+  sentiment_source: string;
+  disclaimer: string;
+  run_in_progress: boolean;
+  ranked: RankedStock[];
+}
+
+export interface RunStartedResponse {
+  started: boolean;
+  message: string;
+}

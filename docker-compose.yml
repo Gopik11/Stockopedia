@@ -83,6 +83,10 @@ services:
       # printed once if left unset here.
       STOCKNOVA_SUPERADMIN_EMAIL: ${STOCKNOVA_SUPERADMIN_EMAIL:-}
       STOCKNOVA_SUPERADMIN_PASSWORD: ${STOCKNOVA_SUPERADMIN_PASSWORD:-}
+      # Stock Signals Lab (app.stock_signals): nightly weekday run hour (UTC),
+      # and how many S&P 500 names to score (0 = all ~500).
+      STOCK_SIGNALS_RUN_HOUR_UTC: ${STOCK_SIGNALS_RUN_HOUR_UTC:-22}
+      STOCK_SIGNALS_UNIVERSE_LIMIT: ${STOCK_SIGNALS_UNIVERSE_LIMIT:-0}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     command: >

@@ -42,8 +42,14 @@ FUNDAMENTALS_CACHE_TTL_SECONDS = 21600  # 6h — fundamentals move slowly, but n
 
 
 def get_fundamentals(symbol: str) -> dict:
+    """`roe`/`roa`/`profit_margin` are fractions as Yahoo reports them (0.34
+    means 34%); `debt_to_equity` is Yahoo's percentage-style figure (150.0
+    means D/E of 1.5). Every field may be None — Yahoo omits what it doesn't
+    have, and nothing here fills gaps in."""
     symbol = symbol.upper().strip()
-    cache_key = f"fundamentals:{symbol}"
+    # v2: the ratio fields below were added later; a versioned key keeps an
+    # old-shape cached entry from being read back without them.
+    cache_key = f"fundamentals:v2:{symbol}"
     cached = cache_get(cache_key)
     if cached is not None:
         return cached
@@ -60,6 +66,12 @@ def get_fundamentals(symbol: str) -> dict:
         "dividend_yield_pct": info.get("dividendYield"),
         "price_to_book": info.get("priceToBook"),
         "trailing_eps": info.get("trailingEps"),
+        "roe": info.get("returnOnEquity"),
+        "roa": info.get("returnOnAssets"),
+        "profit_margin": info.get("profitMargins"),
+        "debt_to_equity": info.get("debtToEquity"),
+        "peg_ratio": info.get("pegRatio") if info.get("pegRatio") is not None else info.get("trailingPegRatio"),
+        "beta": info.get("beta"),
     }
     cache_set(cache_key, result, ttl_seconds=FUNDAMENTALS_CACHE_TTL_SECONDS)
     return result

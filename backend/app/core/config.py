@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     # production behind a real TLS-terminating proxy never should.
     STOCKNOVA_ALLOW_INSECURE_BROKER: bool = False
 
+    # Stock Signals Lab (app.stock_signals): the nightly run fires on weekdays
+    # at this UTC hour (22 = after the US close). UNIVERSE_LIMIT caps how many
+    # S&P 500 names are scored (0 = all ~500) — for local runs on a subset.
+    STOCK_SIGNALS_RUN_HOUR_UTC: int = 22
+    STOCK_SIGNALS_UNIVERSE_LIMIT: int = 0
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
