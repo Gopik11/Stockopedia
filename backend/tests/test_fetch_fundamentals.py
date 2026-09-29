@@ -50,6 +50,24 @@ def test_get_fundamentals_extracts_and_caches(monkeypatch):
     assert second == first
 
 
+def test_get_fundamentals_includes_quality_and_leverage_ratios(monkeypatch):
+    monkeypatch.setattr(
+        fetch_fundamentals.yf,
+        "Ticker",
+        lambda symbol: FakeTicker({
+            "returnOnEquity": 1.52, "returnOnAssets": 0.23, "profitMargins": 0.24,
+            "debtToEquity": 187.2, "trailingPegRatio": 2.1, "beta": 1.1,
+        }),
+    )
+    result = fetch_fundamentals.get_fundamentals("AAPL")
+    assert result["roe"] == 1.52
+    assert result["roa"] == 0.23
+    assert result["profit_margin"] == 0.24
+    assert result["debt_to_equity"] == 187.2
+    assert result["peg_ratio"] == 2.1  # falls back to trailingPegRatio when pegRatio is absent
+    assert result["beta"] == 1.1
+
+
 def test_get_fundamentals_handles_missing_fields(monkeypatch):
     monkeypatch.setattr(fetch_fundamentals.yf, "Ticker", lambda symbol: FakeTicker({}))
 

@@ -18,6 +18,7 @@ from app.db.models.refresh_token import RefreshToken
 from app.db.models.signal import Signal
 from app.db.models.signal_metrics import SignalMetrics
 from app.db.models.signal_performance import SignalPerformance
+from app.db.models.stock_signal import StockSignal
 from app.db.models.subscription import Subscription
 from app.db.models.trade import Trade, TradeType
 from app.db.models.user import User
@@ -45,6 +46,7 @@ __all__ = [
     "Signal",
     "SignalMetrics",
     "SignalPerformance",
+    "StockSignal",
     "Subscription",
     "Trade",
     "TradeType",
