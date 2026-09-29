@@ -1005,8 +1005,10 @@ export interface RealizedGain {
   gain_loss: number;
   st_or_lt: "ST" | "LT";
   wash_candidate: boolean;
+  wash_matched_qty: number | null;
   wash_disallowed_estimate: number | null;
   ira_trap: boolean;
+  engine_version: string | null;
 }
 
 export interface RealizedGainsResponse {

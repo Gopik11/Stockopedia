@@ -1,5 +1,13 @@
+import os
 import uuid
 from datetime import date, timedelta
+
+# Must run before any import that touches app.core.config's cached Settings
+# singleton: TestClient requests are plain http://testserver, with no TLS and
+# no reverse proxy to set X-Forwarded-Proto, so the broker-connect HTTPS
+# guard (app.broker.router._require_https) needs the documented local/test
+# escape hatch — exactly the non-TLS environment it exists for.
+os.environ.setdefault("STOCKNOVA_ALLOW_INSECURE_BROKER", "true")
 
 import numpy as np
 import pytest
@@ -26,13 +34,13 @@ engine = create_engine(
 )
 TestingSessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
-# Mirrors the seed data inserted by alembic migrations 0010 and 0015 for real
-# deployments — the test DB is built from the ORM metadata directly (never via
-# alembic), so it needs its own copy of this reference data.
+# Mirrors the seed data inserted by alembic migrations 0010, 0015, and 0019
+# for real deployments — the test DB is built from the ORM metadata directly
+# (never via alembic), so it needs its own copy of this reference data.
 _SEED_PLANS = [
     Plan(
         code="mini", name="Mini", edition="mini", price_cents=4900, currency="usd",
-        interval="month", trial_days=14, seat_limit=3, account_limit=1, is_public=True, active=True,
+        interval="month", trial_days=14, seat_limit=3, account_limit=3, is_public=True, active=True,
         features={
             "labs": False, "roles": False, "audit": False, "multi_book_rollup": False,
             "ai_notes": True, "weekly_pdf": True, "broker_import": True, "sso": False,

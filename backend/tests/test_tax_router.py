@@ -63,7 +63,7 @@ def test_wash_candidates_endpoint_only_returns_flagged_closes(client):
     assert candidates[0]["symbol"] == "MSFT"
 
 
-def test_realized_csv_has_disclaimer_and_expected_columns(client):
+def test_csv_contains_disclaimer_and_engine_version(client):
     account_id = client.post("/portfolio/accounts", json={"name": "CSV"}).json()["id"]
     _buy(client, account_id, "AAPL", 10, 100.0, "2026-01-01T00:00:00")
     _sell(client, account_id, "AAPL", 10, 150.0, "2026-02-01T00:00:00")
@@ -74,9 +74,13 @@ def test_realized_csv_has_disclaimer_and_expected_columns(client):
     lines = response.text.splitlines()
     assert lines[0].startswith("# Not an official 1099-B")
     header = lines[1].split(",")
-    for column in ["account_name", "registration_type", "symbol", "wash_candidate", "wash_disallowed_estimate", "ira_trap"]:
+    for column in [
+        "account_name", "registration_type", "symbol", "wash_candidate", "wash_matched_qty",
+        "wash_disallowed_estimate", "ira_trap", "engine_version",
+    ]:
         assert column in header
     assert "AAPL" in lines[2]
+    assert "wash-v1-same-symbol-61d" in lines[2]
 
 
 def test_second_org_never_sees_first_orgs_realized_gains(client, second_client):

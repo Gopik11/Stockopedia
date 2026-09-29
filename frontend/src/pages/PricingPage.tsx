@@ -54,7 +54,16 @@ export function PricingPage() {
       )}
 
       {!loading && !error && (
-        <div className="mt-12 grid grid-cols-1 gap-8 sm:grid-cols-2">
+        <div className="mt-12 space-y-8">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
+            <p className="text-sm font-semibold text-slate-900">Every workspace includes real US tax tooling</p>
+            <p className="mt-1 text-sm text-slate-600">
+              FIFO cost-basis lots, wash-sale candidate detection, a 1099-style CSV export, and support for
+              taxable + IRA accounts in one workspace — the same on Mini and Enterprise. Not tax software, not
+              investment advice.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
           {plans.map((plan) => {
             const isEnterprise = plan.code === "enterprise";
             return (
@@ -103,6 +112,7 @@ export function PricingPage() {
               </div>
             );
           })}
+          </div>
         </div>
       )}
     </div>

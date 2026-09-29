@@ -37,8 +37,10 @@ class RealizedGainRead(BaseModel):
     gain_loss: float
     st_or_lt: str
     wash_candidate: bool
+    wash_matched_qty: float | None
     wash_disallowed_estimate: float | None
     ira_trap: bool
+    engine_version: str | None
 
 
 class RealizedGainsResponse(BaseModel):

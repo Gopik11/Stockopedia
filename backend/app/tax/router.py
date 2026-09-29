@@ -68,8 +68,10 @@ def _to_realized_read(close: LotClose, account: Account, instrument: Instrument)
         gain_loss=close.gain_loss,
         st_or_lt=close.term,
         wash_candidate=close.wash_candidate,
+        wash_matched_qty=close.wash_matched_qty,
         wash_disallowed_estimate=close.wash_disallowed_estimate,
         ira_trap=close.ira_trap,
+        engine_version=close.engine_version,
     )
 
 
@@ -143,8 +145,8 @@ def get_realized_csv(
     writer.writerow(
         [
             "account_name", "registration_type", "symbol", "qty", "date_acquired", "date_sold",
-            "proceeds", "cost_basis", "gain_loss", "st_or_lt", "wash_candidate",
-            "wash_disallowed_estimate", "ira_trap", "price_as_of",
+            "proceeds", "cost_basis", "gain_loss", "st_or_lt", "wash_candidate", "wash_matched_qty",
+            "wash_disallowed_estimate", "ira_trap", "engine_version", "price_as_of",
         ]
     )
     generated_as_of = date.today().isoformat()
@@ -162,8 +164,10 @@ def get_realized_csv(
                 close.gain_loss,
                 close.term,
                 close.wash_candidate,
+                close.wash_matched_qty if close.wash_matched_qty is not None else "",
                 close.wash_disallowed_estimate if close.wash_disallowed_estimate is not None else "",
                 close.ira_trap,
+                close.engine_version or "",
                 generated_as_of,
             ]
         )
