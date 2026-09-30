@@ -22,10 +22,12 @@ function DirectionBadge({ label, direction }: { label: string; direction: Signal
 }
 
 export function StockSignalsPage() {
-  const { entitlements } = useAuth();
-  const { data, loading, starting, runMessage, error, runNow } = useStockSignals();
+  const { currentUser } = useAuth();
+  const { data, loading, starting, runActive, runMessage, error, runNow } = useStockSignals();
   const [expanded, setExpanded] = useState<string | null>(null);
-  const canRun = entitlements?.role !== "viewer";
+  // Starting a run is superadmin-only (enforced by the backend too): it's a
+  // platform-wide 15-25 minute job, so tenants rely on the nightly run.
+  const canRun = Boolean(currentUser?.is_platform_admin && currentUser.platform_role === "superadmin");
 
   return (
     <div className="space-y-6">
@@ -40,8 +42,8 @@ export function StockSignalsPage() {
           )}
         </div>
         {canRun && (
-          <Button variant="secondary" onClick={runNow} disabled={starting || data?.run_in_progress}>
-            {data?.run_in_progress ? "Run in progress…" : starting ? "Starting…" : "Run now"}
+          <Button variant="secondary" onClick={runNow} disabled={starting || runActive}>
+            {runActive ? "Run in progress…" : starting ? "Starting…" : "Run now"}
           </Button>
         )}
       </div>
@@ -54,6 +56,9 @@ export function StockSignalsPage() {
 
       {error && <ErrorBanner message={error.message} />}
       {runMessage && <p className="text-sm text-slate-500">{runMessage}</p>}
+      {runActive && (
+        <p className="text-sm text-slate-400">This page checks for results every 30 seconds while the run is in progress.</p>
+      )}
       {loading && !data && <p className="text-sm text-slate-400">Loading…</p>}
 
       {data && data.ranked.length === 0 && (

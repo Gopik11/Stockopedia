@@ -9,6 +9,8 @@ import {
   type PlanRead,
   type UserSummary,
 } from "../api/platform";
+import { useAuth } from "../auth/useAuth";
+import { StockSignalsRunCard } from "../components/platform/StockSignalsRunCard";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -29,6 +31,7 @@ function useErrorMessage() {
 }
 
 export function PlatformPage() {
+  const { currentUser } = useAuth();
   const [orgs, setOrgs] = useState<OrgSummary[]>([]);
   const [plans, setPlans] = useState<PlanRead[]>([]);
   const [query, setQuery] = useState("");
@@ -158,6 +161,8 @@ export function PlatformPage() {
           </div>
         </Card>
       )}
+
+      {currentUser?.platform_role === "superadmin" && <StockSignalsRunCard />}
 
       <Card title="Organizations">
         <div className="mb-3 flex gap-2">

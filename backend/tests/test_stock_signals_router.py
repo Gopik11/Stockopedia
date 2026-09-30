@@ -5,9 +5,10 @@ from datetime import date, datetime, timezone
 import fakeredis
 import pytest
 
-from app.auth.jwt import decode_access_claims
+from app.auth.jwt import create_access_token, decode_access_claims
 from app.db.models.organization import Organization
 from app.db.models.stock_signal import StockSignal
+from app.db.models.user import User
 from app.stock_signals import pipeline, router as stock_signals_router
 from tests.test_write_role_enforcement import _invite_as_viewer_and_get_scoped_token
 
@@ -122,26 +123,73 @@ def test_viewer_can_read_but_cannot_start_a_run(raw_client, db_session):
     assert raw_client.post("/stock-signals/run", headers=headers).status_code == 403
 
 
-def test_run_starts_in_the_background_and_a_concurrent_run_is_refused(client, db_session, monkeypatch):
+def _platform_admin_headers(db_session, email: str, role: str = "superadmin") -> dict:
+    admin = User(email=email, password_hash="x", is_platform_admin=True, platform_role=role)
+    db_session.add(admin)
+    db_session.commit()
+    token = create_access_token(admin.id, claims={"org_id": None, "platform": True, "role": role})
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_enterprise_owner_cannot_start_a_run(client, db_session, monkeypatch):
     _grant_labs(db_session, _org_id_from_token(client.auth_token))
     started: list[int] = []
     monkeypatch.setattr(stock_signals_router, "run_job", lambda limit: started.append(limit))
 
-    response = client.post("/stock-signals/run")
+    assert client.post("/stock-signals/run").status_code == 403
+    assert client.get("/stock-signals/status").status_code == 403
+    assert started == []
+
+
+def test_billing_ops_platform_admin_cannot_start_a_run(raw_client, db_session, monkeypatch):
+    headers = _platform_admin_headers(db_session, "signals-billing-ops@example.com", role="billing_ops")
+    started: list[int] = []
+    monkeypatch.setattr(stock_signals_router, "run_job", lambda limit: started.append(limit))
+
+    assert raw_client.post("/stock-signals/run", headers=headers).status_code == 403
+    assert started == []
+
+
+def test_superadmin_starts_a_run_in_the_background_and_a_concurrent_run_is_refused(
+    raw_client, client, db_session, monkeypatch
+):
+    headers = _platform_admin_headers(db_session, "signals-superadmin@example.com")
+    started: list[int] = []
+    monkeypatch.setattr(stock_signals_router, "run_job", lambda limit: started.append(limit))
+
+    response = raw_client.post("/stock-signals/run", headers=headers)
     assert response.status_code == 202
     assert started == [0]
 
     pipeline.acquire_run_lock()
-    assert client.post("/stock-signals/run").status_code == 409
+    assert raw_client.post("/stock-signals/run", headers=headers).status_code == 409
+    _grant_labs(db_session, _org_id_from_token(client.auth_token))
     assert client.get("/stock-signals/latest").json()["run_in_progress"] is True
 
 
-def test_a_stale_lock_from_a_dead_process_does_not_block_a_manual_run(client, db_session, monkeypatch, fake_redis):
-    _grant_labs(db_session, _org_id_from_token(client.auth_token))
+def test_superadmin_status_reports_the_last_run(raw_client, db_session):
+    headers = _platform_admin_headers(db_session, "signals-status-admin@example.com")
+
+    empty = raw_client.get("/stock-signals/status", headers=headers).json()
+    assert empty == {"run_in_progress": False, "last_run_date": None, "last_run_symbols": 0, "last_computed_at": None}
+
+    _seed(db_session, count=10)
+    pipeline.acquire_run_lock()
+    body = raw_client.get("/stock-signals/status", headers=headers).json()
+    assert body["run_in_progress"] is True
+    assert body["last_run_date"] == "2026-09-29"
+    assert body["last_run_symbols"] == 10
+    assert body["last_computed_at"].startswith("2026-09-29T22:30")
+
+
+def test_a_stale_lock_from_a_dead_process_does_not_block_a_manual_run(
+    raw_client, db_session, monkeypatch, fake_redis
+):
+    headers = _platform_admin_headers(db_session, "signals-stale-lock-admin@example.com")
     monkeypatch.setattr(stock_signals_router, "run_job", lambda limit: None)
     pipeline.acquire_run_lock()
     fake_redis.pexpire(pipeline.RUN_LOCK_KEY, 20)  # the owner died and stopped heartbeating
     time.sleep(0.05)
 
-    assert client.get("/stock-signals/latest").json()["run_in_progress"] is False
-    assert client.post("/stock-signals/run").status_code == 202
+    assert raw_client.get("/stock-signals/status", headers=headers).json()["run_in_progress"] is False
+    assert raw_client.post("/stock-signals/run", headers=headers).status_code == 202
