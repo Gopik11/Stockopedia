@@ -10,6 +10,7 @@ import {
   type UserSummary,
 } from "../api/platform";
 import { useAuth } from "../auth/useAuth";
+import { HiddenGemsRunCard } from "../components/platform/HiddenGemsRunCard";
 import { StockSignalsRunCard } from "../components/platform/StockSignalsRunCard";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -162,7 +163,12 @@ export function PlatformPage() {
         </Card>
       )}
 
-      {currentUser?.platform_role === "superadmin" && <StockSignalsRunCard />}
+      {currentUser?.platform_role === "superadmin" && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <StockSignalsRunCard />
+          <HiddenGemsRunCard />
+        </div>
+      )}
 
       <Card title="Organizations">
         <div className="mb-3 flex gap-2">

@@ -44,6 +44,7 @@ export const LAB_NAV: NavItem[] = [
   { to: "/model-portfolio", label: "Model Portfolio Builder" },
   { to: "/benchmark", label: "Benchmark Comparison" },
   { to: "/stock-signals", label: "Stock Signals" },
+  { to: "/hidden-gems", label: "Hidden Gems" },
 ];
 
 function hasLabAccess(entitlements: AuthEntitlements | null | undefined): boolean {

@@ -9,20 +9,16 @@ aborted batch.
 """
 
 import logging
-import os
-import socket
 import time
-import uuid
-from collections.abc import Callable
 from datetime import date, datetime, timezone
 
-import redis
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ExternalServiceError
 from app.db.models.price_history import PriceHistory
 from app.db.models.stock_signal import StockSignal
+from app.jobs import run_lock
 from app.live_data.fetch_fundamentals import get_fundamentals
 from app.live_data.fetch_market_data import RATE_LIMIT_SECONDS, fetch_ohlcv
 from app.live_data.fetch_news import get_news
@@ -37,61 +33,40 @@ logger = logging.getLogger(__name__)
 MACRO_SYMBOL = "SPY"
 FULL_HISTORY_THRESHOLD = 130  # rows; below this, pull a full year instead of the last month
 RUN_LOCK_KEY = "stock_signals:run_lock"
-# The lock is heartbeated rather than held for the length of a run: the owner
-# refreshes it every RUN_LOCK_HEARTBEAT_SECONDS, so a lock left behind by a
-# process that died mid-run (e.g. the backend container recreated by a deploy
-# while Redis persists) expires within RUN_LOCK_TTL_SECONDS instead of blocking
-# manual and scheduled runs for hours.
-RUN_LOCK_TTL_SECONDS = 120
-RUN_LOCK_HEARTBEAT_SECONDS = 30
-# Identifies this process in the lock value, for debugging who holds it.
-_PROCESS_ID = f"{socket.gethostname()}:{os.getpid()}:{int(time.time())}"
+# Heartbeated lock (see app.jobs.run_lock): a process that dies mid-run frees
+# it within RUN_LOCK_TTL_SECONDS instead of blocking runs for hours.
+RUN_LOCK_TTL_SECONDS = run_lock.DEFAULT_TTL_SECONDS
+RUN_LOCK_HEARTBEAT_SECONDS = run_lock.DEFAULT_HEARTBEAT_SECONDS
+_LOCK = run_lock.RunLock(RUN_LOCK_KEY, RUN_LOCK_TTL_SECONDS)
 
 
 def acquire_run_lock() -> str | None:
     """Returns the owner token if the lock was taken, None if another run holds it."""
-    token = f"{_PROCESS_ID}:{uuid.uuid4().hex}"
-    if cache.redis_client.set(RUN_LOCK_KEY, token, nx=True, ex=RUN_LOCK_TTL_SECONDS):
+    token = _LOCK.new_token()
+    if _LOCK.try_set(token):
         return token
     # Locks written before heartbeating carried a 3-hour TTL and a timestamp
     # value; their owner can't refresh them, so don't let one block for hours.
     legacy = cache.redis_client.get(RUN_LOCK_KEY)
     if legacy and cache.redis_client.ttl(RUN_LOCK_KEY) > RUN_LOCK_TTL_SECONDS and release_run_lock(legacy):
         logger.warning("Stock signals: cleared a legacy run lock with no heartbeat (%s)", legacy)
-        if cache.redis_client.set(RUN_LOCK_KEY, token, nx=True, ex=RUN_LOCK_TTL_SECONDS):
+        if _LOCK.try_set(token):
             return token
     return None
 
 
-def _if_owner(token: str, action: Callable[[redis.client.Pipeline], object]) -> bool:
-    """Applies `action` to the lock only if it still holds `token`, atomically
-    (WATCH/MULTI compare-and-set, so it works without server-side Lua)."""
-    with cache.redis_client.pipeline() as pipe:
-        try:
-            pipe.watch(RUN_LOCK_KEY)
-            if pipe.get(RUN_LOCK_KEY) != token:
-                pipe.unwatch()
-                return False
-            pipe.multi()
-            action(pipe)
-            pipe.execute()
-            return True
-        except redis.WatchError:
-            return False
-
-
 def refresh_run_lock(token: str) -> bool:
     """Extends the lock's TTL; False means it expired or now belongs to someone else."""
-    return _if_owner(token, lambda pipe: pipe.expire(RUN_LOCK_KEY, RUN_LOCK_TTL_SECONDS))
+    return _LOCK.refresh(token)
 
 
 def release_run_lock(token: str) -> bool:
     """Deletes the lock only if this owner still holds it."""
-    return _if_owner(token, lambda pipe: pipe.delete(RUN_LOCK_KEY))
+    return _LOCK.release(token)
 
 
 def run_in_progress() -> bool:
-    return bool(cache.redis_client.exists(RUN_LOCK_KEY))
+    return _LOCK.in_progress()
 
 
 def _upsert_closes(db: Session, instrument_id: int, rows: list[dict]) -> None:

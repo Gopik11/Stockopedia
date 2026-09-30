@@ -18,6 +18,7 @@ from app.db.models.stock_signal import StockSignal
 from app.db.models.user import User
 from app.db.session import get_db
 from app.entitlements import Entitlements
+from app.hidden_gems import scheduler as hidden_gems_scheduler
 from app.stock_signals.pipeline import run_in_progress
 from app.stock_signals.scheduler import run_job
 from app.stock_signals.schemas import (
@@ -121,6 +122,8 @@ def start_run(
 ) -> RunStartedResponse:
     if run_in_progress():
         raise ConflictError("A Stock Signals run is already in progress")
+    if hidden_gems_scheduler.run_in_progress():
+        raise ConflictError("A Hidden Gems scan is in progress; start the run after it finishes")
     # A sync callable in BackgroundTasks runs in Starlette's threadpool, off the
     # event loop — the run takes minutes and must never block other requests.
     background_tasks.add_task(run_job, settings.STOCK_SIGNALS_UNIVERSE_LIMIT)

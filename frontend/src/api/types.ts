@@ -1088,3 +1088,64 @@ export interface RunStatusResponse {
   last_run_symbols: number;
   last_computed_at: string | null;
 }
+
+export type HiddenGemScoreKey = "F" | "G" | "V" | "M" | "S" | "N" | "I" | "R";
+export type MarketCapCategory = "small" | "mid" | "large";
+
+export interface HiddenGem {
+  ticker: string;
+  company_name: string;
+  exchange: string;
+  sector: string;
+  industry: string;
+  market_cap_category: MarketCapCategory;
+  hidden_gem_score: number;
+  scores: Record<HiddenGemScoreKey, number>;
+  key_drivers: string[];
+  risk_notes: string[];
+  rank: number;
+  label: string;
+  market_cap: number | null;
+  company_sentiment: number | null;
+  sentiment_delta: number | null;
+  assumptions: string[];
+}
+
+export interface HiddenGemsResponse {
+  scan_timestamp: string | null;
+  scan_frequency: string | null;
+  universe: string;
+  hidden_gems: HiddenGem[];
+  scan_date: string | null;
+  engine_version: string | null;
+  universe_size: number;
+  finalists: number;
+  matched: number;
+  methodology: string;
+  sentiment_source: string;
+  disclaimer: string;
+  run_in_progress: boolean;
+}
+
+export interface FacetCount {
+  name: string;
+  count: number;
+}
+
+export interface HiddenGemsFacets {
+  scan_date: string | null;
+  sectors: FacetCount[];
+  industries: FacetCount[];
+  market_cap_categories: FacetCount[];
+}
+
+export interface HiddenGemsScanStatus {
+  run_in_progress: boolean;
+  stock_signals_running: boolean;
+  last_scan_date: string | null;
+  last_scan_status: string | null;
+  universe_size: number;
+  finalists: number;
+  started_at: string | null;
+  finished_at: string | null;
+}

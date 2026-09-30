@@ -40,6 +40,8 @@ from app.reports.router import router as reports_router
 from app.reports.router import ws_router as reports_ws_router
 from app.reports.scheduler import run_weekly_report_scheduler_forever
 from app.streaming.market_stream import market_stream
+from app.hidden_gems.router import router as hidden_gems_router
+from app.hidden_gems.scheduler import run_hidden_gems_forever
 from app.stock_signals.router import router as stock_signals_router
 from app.stock_signals.scheduler import run_stock_signals_forever
 from app.streaming.router import router as streaming_router
@@ -71,6 +73,7 @@ async def lifespan(app: FastAPI):
         run_alert_notifications_forever(settings.ALERT_NOTIFICATION_INTERVAL_SECONDS)
     )
     stock_signals_task = asyncio.create_task(run_stock_signals_forever())
+    hidden_gems_task = asyncio.create_task(run_hidden_gems_forever())
     yield
     market_stream.stop()
     sync_task.cancel()
@@ -79,6 +82,7 @@ async def lifespan(app: FastAPI):
     weekly_report_task.cancel()
     alert_notification_task.cancel()
     stock_signals_task.cancel()
+    hidden_gems_task.cancel()
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
@@ -151,6 +155,7 @@ app.include_router(model_portfolio_router)
 app.include_router(onboarding_router)
 app.include_router(tax_router)
 app.include_router(stock_signals_router)
+app.include_router(hidden_gems_router)
 
 
 @app.get("/health", tags=["health"])
