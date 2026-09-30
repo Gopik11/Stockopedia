@@ -1,3 +1,4 @@
+import time
 from datetime import date, timedelta
 
 import fakeredis
@@ -113,12 +114,74 @@ def test_second_run_fetches_only_the_last_month(db_session, fake_sources, monkey
     assert ranges["DDD"] == "1y"  # its first fetch failed, so it still has no stored history
 
 
-def test_run_lock_blocks_a_concurrent_run(monkeypatch):
+@pytest.fixture
+def lock_redis(monkeypatch):
     from app.market_data import cache
 
-    monkeypatch.setattr(cache, "redis_client", fakeredis.FakeRedis(decode_responses=True))
-    assert pipeline.acquire_run_lock() is True
+    client = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(cache, "redis_client", client)
+    return client
+
+
+def _let_lock_expire(client) -> None:
+    """Stands in for the owner dying: no more heartbeats, so the short TTL lapses."""
+    client.pexpire(pipeline.RUN_LOCK_KEY, 20)
+    time.sleep(0.05)
+
+
+def test_run_lock_blocks_a_concurrent_run(lock_redis):
+    token = pipeline.acquire_run_lock()
+    assert token
     assert pipeline.run_in_progress() is True
-    assert pipeline.acquire_run_lock() is False
-    pipeline.release_run_lock()
+    assert pipeline.acquire_run_lock() is None
+    assert pipeline.release_run_lock(token) is True
     assert pipeline.run_in_progress() is False
+
+
+def test_run_lock_ttl_is_short_so_a_dead_owner_frees_it_quickly(lock_redis):
+    pipeline.acquire_run_lock()
+    assert 0 < lock_redis.ttl(pipeline.RUN_LOCK_KEY) <= pipeline.RUN_LOCK_TTL_SECONDS <= 120
+    assert pipeline.RUN_LOCK_HEARTBEAT_SECONDS * 3 <= pipeline.RUN_LOCK_TTL_SECONDS
+
+
+def test_stale_lock_with_expired_heartbeat_does_not_block_a_new_run(lock_redis):
+    dead_owner = pipeline.acquire_run_lock()
+    _let_lock_expire(lock_redis)
+
+    assert pipeline.run_in_progress() is False
+    new_owner = pipeline.acquire_run_lock()
+    assert new_owner and new_owner != dead_owner
+    # The dead owner's token no longer controls the lock.
+    assert pipeline.refresh_run_lock(dead_owner) is False
+    assert pipeline.release_run_lock(dead_owner) is False
+    assert lock_redis.get(pipeline.RUN_LOCK_KEY) == new_owner
+
+
+def test_refresh_extends_only_the_owners_lock(lock_redis):
+    token = pipeline.acquire_run_lock()
+    lock_redis.expire(pipeline.RUN_LOCK_KEY, 5)
+
+    assert pipeline.refresh_run_lock("someone-else") is False
+    assert lock_redis.ttl(pipeline.RUN_LOCK_KEY) <= 5
+    assert pipeline.refresh_run_lock(token) is True
+    assert lock_redis.ttl(pipeline.RUN_LOCK_KEY) > 5
+
+
+def test_release_does_not_delete_another_owners_lock(lock_redis):
+    first = pipeline.acquire_run_lock()
+    _let_lock_expire(lock_redis)
+    second = pipeline.acquire_run_lock()
+
+    assert pipeline.release_run_lock(first) is False
+    assert lock_redis.get(pipeline.RUN_LOCK_KEY) == second
+    assert pipeline.run_in_progress() is True
+
+
+def test_a_legacy_three_hour_lock_is_cleared(lock_redis):
+    lock_redis.set(pipeline.RUN_LOCK_KEY, "2026-09-29T22:00:00+00:00", ex=3 * 3600)
+
+    token = pipeline.acquire_run_lock()
+
+    assert token
+    assert lock_redis.get(pipeline.RUN_LOCK_KEY) == token
+    assert lock_redis.ttl(pipeline.RUN_LOCK_KEY) <= pipeline.RUN_LOCK_TTL_SECONDS

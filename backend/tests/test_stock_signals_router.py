@@ -1,3 +1,4 @@
+import time
 import uuid
 from datetime import date, datetime, timezone
 
@@ -133,3 +134,14 @@ def test_run_starts_in_the_background_and_a_concurrent_run_is_refused(client, db
     pipeline.acquire_run_lock()
     assert client.post("/stock-signals/run").status_code == 409
     assert client.get("/stock-signals/latest").json()["run_in_progress"] is True
+
+
+def test_a_stale_lock_from_a_dead_process_does_not_block_a_manual_run(client, db_session, monkeypatch, fake_redis):
+    _grant_labs(db_session, _org_id_from_token(client.auth_token))
+    monkeypatch.setattr(stock_signals_router, "run_job", lambda limit: None)
+    pipeline.acquire_run_lock()
+    fake_redis.pexpire(pipeline.RUN_LOCK_KEY, 20)  # the owner died and stopped heartbeating
+    time.sleep(0.05)
+
+    assert client.get("/stock-signals/latest").json()["run_in_progress"] is False
+    assert client.post("/stock-signals/run").status_code == 202
