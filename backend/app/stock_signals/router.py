@@ -1,25 +1,32 @@
-"""Stock Signals Lab API. Both routes require the `labs` entitlement in the
-backend itself (require_feature), not just the frontend nav. Reads are open to
-viewers; starting a run also requires write access, since it triggers a long,
-rate-limited, LLM-billed job."""
+"""Stock Signals Lab API. Reading scores requires the `labs` entitlement in the
+backend itself (require_feature), not just the frontend nav, and is open to
+viewers. Starting a run and reading the job status are superadmin-only: a run
+scores ~500 symbols over 15-25 minutes and bills LLM calls to the whole
+deployment, so tenants get the nightly scheduled run, not an on-demand one."""
 
 import random
-import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette import status
 
-from app.auth.dependencies import require_feature, require_write_access
+from app.auth.dependencies import require_feature, require_superadmin
 from app.core.config import settings
 from app.core.exceptions import ConflictError
 from app.db.models.stock_signal import StockSignal
+from app.db.models.user import User
 from app.db.session import get_db
 from app.entitlements import Entitlements
 from app.stock_signals.pipeline import run_in_progress
 from app.stock_signals.scheduler import run_job
-from app.stock_signals.schemas import RankedStock, RunStartedResponse, SelectedStock, StockSignalsResponse
+from app.stock_signals.schemas import (
+    RankedStock,
+    RunStartedResponse,
+    RunStatusResponse,
+    SelectedStock,
+    StockSignalsResponse,
+)
 
 router = APIRouter(prefix="/stock-signals", tags=["stock-signals"])
 
@@ -110,8 +117,7 @@ def get_latest(
 @router.post("/run", response_model=RunStartedResponse, status_code=status.HTTP_202_ACCEPTED)
 def start_run(
     background_tasks: BackgroundTasks,
-    _ent: Entitlements = Depends(require_feature("labs")),
-    _org_id: uuid.UUID = Depends(require_write_access),
+    _admin: User = Depends(require_superadmin),
 ) -> RunStartedResponse:
     if run_in_progress():
         raise ConflictError("A Stock Signals run is already in progress")
@@ -119,3 +125,19 @@ def start_run(
     # event loop — the run takes minutes and must never block other requests.
     background_tasks.add_task(run_job, settings.STOCK_SIGNALS_UNIVERSE_LIMIT)
     return RunStartedResponse(started=True, message="Run started; a full S&P 500 run takes roughly 15-25 minutes.")
+
+
+@router.get("/status", response_model=RunStatusResponse)
+def get_status(db: Session = Depends(get_db), _admin: User = Depends(require_superadmin)) -> RunStatusResponse:
+    run_date = _latest_run_date(db)
+    count, computed_at = 0, None
+    if run_date is not None:
+        count, computed_at = db.execute(
+            select(func.count(), func.max(StockSignal.computed_at)).where(StockSignal.run_date == run_date)
+        ).one()
+    return RunStatusResponse(
+        run_in_progress=run_in_progress(),
+        last_run_date=run_date,
+        last_run_symbols=count,
+        last_computed_at=computed_at,
+    )

@@ -22,10 +22,12 @@ function DirectionBadge({ label, direction }: { label: string; direction: Signal
 }
 
 export function StockSignalsPage() {
-  const { entitlements } = useAuth();
+  const { currentUser } = useAuth();
   const { data, loading, starting, runActive, runMessage, error, runNow } = useStockSignals();
   const [expanded, setExpanded] = useState<string | null>(null);
-  const canRun = entitlements?.role !== "viewer";
+  // Starting a run is superadmin-only (enforced by the backend too): it's a
+  // platform-wide 15-25 minute job, so tenants rely on the nightly run.
+  const canRun = Boolean(currentUser?.is_platform_admin && currentUser.platform_role === "superadmin");
 
   return (
     <div className="space-y-6">
