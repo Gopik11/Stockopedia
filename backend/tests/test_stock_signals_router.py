@@ -1,3 +1,4 @@
+import time
 import uuid
 from datetime import date, datetime, timezone
 
@@ -179,3 +180,16 @@ def test_superadmin_status_reports_the_last_run(raw_client, db_session):
     assert body["last_run_date"] == "2026-09-29"
     assert body["last_run_symbols"] == 10
     assert body["last_computed_at"].startswith("2026-09-29T22:30")
+
+
+def test_a_stale_lock_from_a_dead_process_does_not_block_a_manual_run(
+    raw_client, db_session, monkeypatch, fake_redis
+):
+    headers = _platform_admin_headers(db_session, "signals-stale-lock-admin@example.com")
+    monkeypatch.setattr(stock_signals_router, "run_job", lambda limit: None)
+    pipeline.acquire_run_lock()
+    fake_redis.pexpire(pipeline.RUN_LOCK_KEY, 20)  # the owner died and stopped heartbeating
+    time.sleep(0.05)
+
+    assert raw_client.get("/stock-signals/status", headers=headers).json()["run_in_progress"] is False
+    assert raw_client.post("/stock-signals/run", headers=headers).status_code == 202
