@@ -71,6 +71,18 @@ class Settings(BaseSettings):
     # S&P 500 names are scored (0 = all ~500) — for local runs on a subset.
     STOCK_SIGNALS_RUN_HOUR_UTC: int = 22
     STOCK_SIGNALS_UNIVERSE_LIMIT: int = 0
+    # Hidden Gems Lab (app.hidden_gems): weekly scan day (0=Mon..6=Sun) and
+    # hour UTC, the universe floor, how many names get the expensive stage-3
+    # data + LLM sentiment, how many are shown, and a cap for local test runs
+    # (0 = the whole screened universe).
+    HIDDEN_GEMS_RUN_WEEKDAY: int = 5
+    HIDDEN_GEMS_RUN_HOUR_UTC: int = 14
+    HIDDEN_GEMS_MIN_MARKET_CAP: float = 300_000_000
+    HIDDEN_GEMS_MIN_PRICE: float = 2.0
+    HIDDEN_GEMS_MIN_DOLLAR_VOLUME: float = 1_000_000
+    HIDDEN_GEMS_FINALISTS: int = 500
+    HIDDEN_GEMS_TOP_N: int = 200
+    HIDDEN_GEMS_UNIVERSE_LIMIT: int = 0
 
     @property
     def cors_origins_list(self) -> list[str]:

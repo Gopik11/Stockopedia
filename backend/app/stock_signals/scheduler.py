@@ -1,11 +1,11 @@
 import asyncio
 import logging
-import threading
 from datetime import datetime, timedelta, timezone
 
 from app.core.config import settings
 from app.core.metrics import BACKGROUND_JOB_RUNS_TOTAL
 from app.db.session import SessionLocal
+from app.jobs.run_lock import heartbeating
 from app.stock_signals.pipeline import (
     RUN_LOCK_HEARTBEAT_SECONDS,
     StockSignalPipeline,
@@ -28,18 +28,6 @@ def seconds_until_next_run(now: datetime, run_hour_utc: int) -> float:
     return (candidate - now).total_seconds()
 
 
-def _heartbeat(token: str, stop: threading.Event, interval: float) -> None:
-    """Keeps the run lock alive while this process is working. If the process
-    dies, the heartbeat dies with it and the lock expires on its own."""
-    while not stop.wait(interval):
-        try:
-            if not refresh_run_lock(token):
-                logger.warning("Stock signals: run lock was lost mid-run (expired or taken over)")
-                return
-        except Exception:
-            logger.exception("Stock signals: run lock heartbeat failed; retrying")
-
-
 def run_job(limit: int | None = None, heartbeat_seconds: float = RUN_LOCK_HEARTBEAT_SECONDS) -> int | None:
     """One full run in its own DB session, guarded by the heartbeated Redis
     run lock. Returns the number of symbols scored, or None if another run
@@ -48,14 +36,10 @@ def run_job(limit: int | None = None, heartbeat_seconds: float = RUN_LOCK_HEARTB
     if token is None:
         logger.info("Stock signals: a run is already in progress; skipping")
         return None
-    stop = threading.Event()
-    heartbeat = threading.Thread(
-        target=_heartbeat, args=(token, stop, heartbeat_seconds), name="stock-signals-lock-heartbeat", daemon=True
-    )
-    heartbeat.start()
     db = SessionLocal()
     try:
-        count = StockSignalPipeline(db).run(limit=limit or None)
+        with heartbeating(refresh_run_lock, token, heartbeat_seconds, "Stock signals"):
+            count = StockSignalPipeline(db).run(limit=limit or None)
         BACKGROUND_JOB_RUNS_TOTAL.labels(job=JOB_NAME, outcome="success").inc()
         return count
     except Exception:
@@ -63,8 +47,6 @@ def run_job(limit: int | None = None, heartbeat_seconds: float = RUN_LOCK_HEARTB
         logger.exception("Stock signals run failed")
         raise
     finally:
-        stop.set()
-        heartbeat.join()
         db.close()
         release_run_lock(token)
 

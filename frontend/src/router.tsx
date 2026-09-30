@@ -44,6 +44,7 @@ import { ModelPortfolioBuilderPage } from "./pages/ModelPortfolioBuilderPage";
 import { GuidancePage } from "./pages/GuidancePage";
 import { BenchmarkComparisonPage } from "./pages/BenchmarkComparisonPage";
 import { StockSignalsPage } from "./pages/StockSignalsPage";
+import { HiddenGemsPage } from "./pages/HiddenGemsPage";
 
 export const router = createBrowserRouter([
   {
@@ -112,6 +113,7 @@ export const router = createBrowserRouter([
       { path: "guide", element: <GuidancePage /> },
       { path: "benchmark", element: <BenchmarkComparisonPage /> },
       { path: "stock-signals", element: <StockSignalsPage /> },
+      { path: "hidden-gems", element: <HiddenGemsPage /> },
     ],
   },
 ]);

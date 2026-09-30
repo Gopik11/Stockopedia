@@ -87,6 +87,13 @@ services:
       # and how many S&P 500 names to score (0 = all ~500).
       STOCK_SIGNALS_RUN_HOUR_UTC: ${STOCK_SIGNALS_RUN_HOUR_UTC:-22}
       STOCK_SIGNALS_UNIVERSE_LIMIT: ${STOCK_SIGNALS_UNIVERSE_LIMIT:-0}
+      # Hidden Gems Lab (app.hidden_gems): weekly scan (default Saturday 14:00
+      # UTC), universe floor, finalists getting LLM sentiment, and a cap for
+      # local test runs (0 = the whole screened universe).
+      HIDDEN_GEMS_RUN_WEEKDAY: ${HIDDEN_GEMS_RUN_WEEKDAY:-5}
+      HIDDEN_GEMS_RUN_HOUR_UTC: ${HIDDEN_GEMS_RUN_HOUR_UTC:-14}
+      HIDDEN_GEMS_FINALISTS: ${HIDDEN_GEMS_FINALISTS:-500}
+      HIDDEN_GEMS_UNIVERSE_LIMIT: ${HIDDEN_GEMS_UNIVERSE_LIMIT:-0}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     command: >
