@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -53,3 +53,12 @@ class StockSignalsResponse(BaseModel):
 class RunStartedResponse(BaseModel):
     started: bool
     message: str
+
+
+class RunStatusResponse(BaseModel):
+    """Superadmin console view of the job, independent of any org's labs flag."""
+
+    run_in_progress: bool
+    last_run_date: date | None
+    last_run_symbols: int
+    last_computed_at: datetime | None

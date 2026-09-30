@@ -63,6 +63,15 @@ def get_platform_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
+def require_superadmin(current_user: User = Depends(get_platform_admin)) -> User:
+    """Narrower than `get_platform_admin`: superadmin only, not billing_ops.
+    For platform-wide operational jobs (e.g. starting a Stock Signals run)
+    whose cost is borne by the whole deployment, not one tenant."""
+    if current_user.platform_role != "superadmin":
+        raise ForbiddenError("Superadmin access required")
+    return current_user
+
+
 def get_current_org_context(
     current_user: User = Depends(get_current_user),
     claims: dict = Depends(get_current_access_claims),

@@ -7,11 +7,16 @@ import type { RankedStock, StockSignalsResponse } from "../../api/types";
 
 vi.mock("../../auth/useAuth");
 
-function mockRole(role: string) {
+function mockRole(role: string, platformRole: string | null = null) {
   vi.mocked(useAuth).mockReturnValue({
     accessToken: "token",
     refreshToken: "refresh",
-    currentUser: { id: "u1", email: "user@example.com" },
+    currentUser: {
+      id: "u1",
+      email: "user@example.com",
+      is_platform_admin: platformRole !== null,
+      platform_role: platformRole,
+    },
     org: { id: "o1", name: "Org", slug: "org" },
     entitlements: {
       edition: "enterprise",
@@ -63,6 +68,7 @@ vi.mock("../../hooks/useStockSignals", () => ({
     data: mockData,
     loading: false,
     starting: false,
+    runActive: false,
     runMessage: null,
     error: null,
     refresh: vi.fn(),
@@ -124,8 +130,8 @@ describe("StockSignalsPage", () => {
     expect(screen.getByText(/No scores yet/)).toBeInTheDocument();
   });
 
-  it("lets writers start a run but hides the button from viewers", async () => {
-    mockRole("owner");
+  it("shows Run now only to the superadmin, not to tenant owners", async () => {
+    mockRole("owner", "superadmin");
     mockData = response();
     const user = userEvent.setup();
     const { unmount } = render(<StockSignalsPage />);
@@ -133,7 +139,12 @@ describe("StockSignalsPage", () => {
     expect(runNowMock).toHaveBeenCalled();
     unmount();
 
-    mockRole("viewer");
+    mockRole("owner");
+    const { unmount: unmountOwner } = render(<StockSignalsPage />);
+    expect(screen.queryByRole("button", { name: "Run now" })).not.toBeInTheDocument();
+    unmountOwner();
+
+    mockRole("owner", "billing_ops");
     render(<StockSignalsPage />);
     expect(screen.queryByRole("button", { name: "Run now" })).not.toBeInTheDocument();
   });

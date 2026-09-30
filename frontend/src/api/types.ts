@@ -1081,3 +1081,10 @@ export interface RunStartedResponse {
   started: boolean;
   message: string;
 }
+
+export interface RunStatusResponse {
+  run_in_progress: boolean;
+  last_run_date: string | null;
+  last_run_symbols: number;
+  last_computed_at: string | null;
+}
