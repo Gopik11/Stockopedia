@@ -24,6 +24,18 @@ on:
         description: "Skip the redeploy, just print current container status/logs"
         type: boolean
         default: false
+      log_since:
+        description: "Diagnostics: only backend logs newer than this, e.g. 30m, 6h, 2d (empty = no limit)"
+        type: string
+        default: ""
+      log_grep:
+        description: "Diagnostics: only backend log lines matching this regex, case-insensitive, e.g. hidden gems|Traceback (empty = all)"
+        type: string
+        default: ""
+      log_lines:
+        description: "Diagnostics: backend log lines to print after filtering"
+        type: string
+        default: "300"
 
 jobs:
   deploy:
@@ -39,10 +51,26 @@ jobs:
           docker image prune -f
       - name: Show backend logs (diagnostic)
         if: always()
+        shell: bash
+        # Inputs reach the script as env vars, never interpolated into it.
+        env:
+          LOG_SINCE: ${{ github.event.inputs.log_since }}
+          LOG_GREP: ${{ github.event.inputs.log_grep }}
+          LOG_LINES: ${{ github.event.inputs.log_lines }}
         run: |
           cd ~/stocknova
           docker compose -p stocknova ps
-          docker compose -p stocknova logs backend --tail 200
+          case "$LOG_LINES" in ''|*[!0-9]*) LOG_LINES=300 ;; esac
+          # Healthchecks log ~0.7 lines/s, so a fixed tail only reaches back
+          # about a day; with a time window, read the whole window instead.
+          window_args=(--tail 100000)
+          if [ -n "$LOG_SINCE" ]; then window_args=(--since "$LOG_SINCE" --tail all); fi
+          # Unfiltered, GET /health pushes everything else out of the tail.
+          docker compose -p stocknova logs backend --no-color "${window_args[@]}" \
+            | { grep -v 'GET /health' || true; } \
+            | { if [ -n "$LOG_GREP" ]; then grep -Ei -- "$LOG_GREP" || true; else cat; fi; } \
+            | tail -n "$LOG_LINES"
+          echo "(GET /health hidden${LOG_SINCE:+; since $LOG_SINCE}${LOG_GREP:+; matching: $LOG_GREP}; last $LOG_LINES lines shown)"
       - name: Show postgres activity (diagnostic)
         if: always()
         run: |
