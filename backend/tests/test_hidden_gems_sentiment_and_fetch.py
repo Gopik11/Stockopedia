@@ -127,3 +127,42 @@ def test_statement_fetch_failure_raises_external_service_error(monkeypatch):
     monkeypatch.setattr(fetch.yf, "Ticker", Broken)
     with pytest.raises(ExternalServiceError):
         fetch.fetch_statements("ABC")
+
+
+def test_fetch_info_turns_text_numbers_into_none_and_keeps_text_fields(monkeypatch):
+    # Yahoo sends some numbers as text — trailingPE "Infinity" crashed the
+    # first real scan when it reached a `value <= 0` comparison.
+    class TextyTicker:
+        def __init__(self, symbol):
+            pass
+
+        def get_info(self):
+            return {
+                "sector": " Technology ", "industry": "Semiconductors", "trailingPE": "Infinity",
+                "priceToSalesTrailing12Months": "N/A", "pegRatio": None, "trailingPegRatio": "1.4",
+                "beta": float("nan"), "marketCap": 1_500_000_000, "heldPercentInstitutions": True,
+            }
+
+    monkeypatch.setattr(fetch.yf, "Ticker", TextyTicker)
+    info = fetch.fetch_info("TXT", "2026-10-03")
+    assert info["sector"] == "Technology" and info["industry"] == "Semiconductors"
+    assert info["trailing_pe"] is None
+    assert info["price_to_sales"] is None
+    assert info["peg_ratio"] == 1.4
+    assert info["beta"] is None
+    assert info["institutional_pct"] is None
+    assert info["market_cap"] == 1_500_000_000
+    assert not any(isinstance(value, str) for key, value in info.items() if key not in ("sector", "industry"))
+
+
+def test_fetch_info_missing_text_fields_are_none(monkeypatch):
+    class Bare:
+        def __init__(self, symbol):
+            pass
+
+        def get_info(self):
+            return {"marketCap": 5e8}
+
+    monkeypatch.setattr(fetch.yf, "Ticker", Bare)
+    info = fetch.fetch_info("BARE", "2026-10-03")
+    assert info["sector"] is None and info["industry"] is None

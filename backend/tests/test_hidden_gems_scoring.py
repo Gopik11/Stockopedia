@@ -210,3 +210,20 @@ def test_institutional_ownership_over_100_percent_is_described_not_misprinted():
     over = _by_symbol(score_universe([crowded, _item("NORMAL")], macro_sentiment=0.0))["OVER"]
     assert "Institutional ownership over 100% (as reported) (already crowded)" in over.risk_notes
     assert over.scores["I"] == 1.0
+
+
+def test_malformed_upstream_values_are_treated_as_missing_not_fatal():
+    # Regression: one text value ("Infinity") aborted the first full scan.
+    bad = _item(
+        "BAD",
+        info={**_item("x").info, "trailing_pe": "Infinity", "peg_ratio": float("nan"), "beta": "1.2",
+              "institutional_pct": float("inf"), "debt_to_equity": True},
+        prices={"return_1m": "n/a", "return_3m": 0.05, "ma20": 49.0, "atr_pct": None, "volume_ratio": 1.0},
+        statements={"revenue_cagr_3y": "0.3", "fcf_growth": float("-inf")},
+    )
+    scores = _by_symbol(score_universe([bad, _item("OK1"), _item("OK2")], macro_sentiment=0.0))
+    result = scores["BAD"]
+    assert 0 <= result.hidden_gem_score <= 100
+    assert result.scores["I"] == 5.0  # institutional % unusable -> neutral
+    assert result.inputs["info"]["trailing_pe"] is None
+    assert any("Institutional ownership unavailable" in note for note in result.assumptions)

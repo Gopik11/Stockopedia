@@ -19,6 +19,7 @@ from app.live_data.fetch_news import get_news
 from app.market_data.cache import cache_get, cache_set
 
 INFO_CACHE_TTL_SECONDS = 12 * 3600
+TEXT_FIELDS = {"sector", "industry"}
 INSIDER_LOOKBACK_DAYS = 182
 
 # Yahoo `get_info` key -> our name. Fractions stay fractions (0.34 = 34%);
@@ -68,7 +69,12 @@ def fetch_info(symbol: str, scan_key: str) -> dict:
     result: dict = {}
     for source, target in INFO_FIELDS.items():
         value = info.get(source)
-        result[target] = (value.strip() or None) if isinstance(value, str) else _number(value)
+        if target in TEXT_FIELDS:
+            result[target] = (value.strip() or None) if isinstance(value, str) else None
+        else:
+            # Yahoo sometimes sends numbers as text (e.g. trailingPE "Infinity");
+            # anything that isn't a finite number becomes None, never a string.
+            result[target] = _number(value)
     peg = _number(info.get("pegRatio"))
     result["peg_ratio"] = peg if peg is not None else _number(info.get("trailingPegRatio"))
     cache_set(cache_key, result, ttl_seconds=INFO_CACHE_TTL_SECONDS)
