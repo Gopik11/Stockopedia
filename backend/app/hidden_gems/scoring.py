@@ -8,7 +8,8 @@ neutral 5.0 and the fallback is written into that stock's `assumptions`.
 LLM headline flag, labeled as such) — nothing else is asserted.
 """
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass, field, replace
 from statistics import median
 
 from app.hidden_gems.flags import POSITIVE_FLAGS, RISK_FLAGS
@@ -113,6 +114,42 @@ class GemScore:
     is_finalist: bool
 
 
+TEXT_FIELDS = {"sector", "industry"}
+
+
+def _finite(value):
+    """A finite int/float, else None — bools, strings, NaN and infinities
+    are treated as missing rather than compared or formatted as numbers."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+        return None
+    return value
+
+
+def _sanitized(item: GemInputs) -> GemInputs:
+    """A copy of `item` whose numeric inputs are all finite numbers or None.
+    One malformed upstream value must never abort a multi-hour scan."""
+
+    def clean(values: dict | None) -> dict | None:
+        if not values:
+            return values
+        return {key: (value if key in TEXT_FIELDS else _finite(value)) for key, value in values.items()}
+
+    return replace(
+        item,
+        info=clean(item.info),
+        statements=clean(item.statements),
+        prices=clean(item.prices),
+        insider=clean(item.insider),
+        market_cap=_finite(item.market_cap),
+        price=_finite(item.price),
+        ma50=_finite(item.ma50),
+        ma200=_finite(item.ma200),
+        company_sentiment=_finite(item.company_sentiment),
+    )
+
+
 def hidden_gem_score(scores: dict[str, float]) -> float:
     return round(10 * sum(WEIGHTS[key] * scores[key] for key in WEIGHTS), 2)
 
@@ -187,6 +224,7 @@ def _clamp(value: float, low: float = 0.0, high: float = 10.0) -> float:
 def score_universe(inputs: list[GemInputs], macro_sentiment: float | None) -> list[GemScore]:
     """Scores every symbol relative to the rest of `inputs`. Returns scores
     sorted by Hidden Gem Score, highest first."""
+    inputs = [_sanitized(item) for item in inputs]
     symbols = [item.symbol for item in inputs]
     by_symbol = {item.symbol: item for item in inputs}
 
