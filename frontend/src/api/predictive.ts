@@ -50,8 +50,13 @@ export interface SectorRotationInput {
   shock_pct?: number;
 }
 
+/** Send `symbol` for the stored research score (no refit), `prices` for the
+ * legacy per-request model, `universe` (Enterprise Lab) for the ranking. */
 export interface MLSignalInput {
-  prices: number[];
+  prices?: number[];
+  symbol?: string;
+  horizon?: 5 | 21 | 63;
+  universe?: boolean;
   model_type?: "random_forest" | "gradient_boosting";
   anomaly_contamination?: number;
 }

@@ -375,14 +375,18 @@ export function StockDetailPage() {
           <Card title="ML Direction Signal">
             {mlData ? (
               <div className="space-y-3">
-                <MLSignalGauge probabilityUp={mlData.probability_up} probabilityDown={mlData.probability_down} />
+                <p className="text-xs text-amber-700">
+                  Legacy per-request model: refit on this request, accuracy is in-sample, no walk-forward validation.
+                  See ML Signals for the walk-forward research score.
+                </p>
+                <MLSignalGauge probabilityUp={mlData.probability_up ?? 0} probabilityDown={mlData.probability_down ?? 0} />
                 {mlData.anomaly_detected && (
                   <ErrorBanner message="The most recent period was flagged as a statistical anomaly." />
                 )}
                 <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
                   Feature Importances
                 </p>
-                <GroupAttributionChart data={mlData.feature_importances} />
+                <GroupAttributionChart data={mlData.feature_importances ?? {}} />
               </div>
             ) : (
               <p className="text-sm text-slate-400">Run the analysis above to see the ML signal.</p>

@@ -42,6 +42,7 @@ from app.reports.scheduler import run_weekly_report_scheduler_forever
 from app.streaming.market_stream import market_stream
 from app.hidden_gems.router import router as hidden_gems_router
 from app.hidden_gems.scheduler import run_hidden_gems_forever
+from app.predictive.forecast.scheduler import run_forecast_scoring_forever, run_forecast_training_forever
 from app.stock_signals.router import router as stock_signals_router
 from app.stock_signals.scheduler import run_stock_signals_forever
 from app.streaming.router import router as streaming_router
@@ -74,6 +75,8 @@ async def lifespan(app: FastAPI):
     )
     stock_signals_task = asyncio.create_task(run_stock_signals_forever())
     hidden_gems_task = asyncio.create_task(run_hidden_gems_forever())
+    forecast_training_task = asyncio.create_task(run_forecast_training_forever())
+    forecast_scoring_task = asyncio.create_task(run_forecast_scoring_forever())
     yield
     market_stream.stop()
     sync_task.cancel()
@@ -83,6 +86,8 @@ async def lifespan(app: FastAPI):
     alert_notification_task.cancel()
     stock_signals_task.cancel()
     hidden_gems_task.cancel()
+    forecast_training_task.cancel()
+    forecast_scoring_task.cancel()
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)

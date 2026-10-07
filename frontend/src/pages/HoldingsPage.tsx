@@ -5,6 +5,7 @@ import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
 import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { TradeForm } from "../components/portfolio/TradeForm";
 import { CsvUploadForm } from "../components/portfolio/CsvUploadForm";
+import { ResearchScoresCard } from "../components/portfolio/ResearchScoresCard";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
@@ -168,6 +169,8 @@ export function HoldingsPage() {
           />
         )}
       </Card>
+
+      <ResearchScoresCard accountId={accountId} />
 
       <Card title="Record a Trade">
         {accountId ? (

@@ -94,6 +94,14 @@ services:
       HIDDEN_GEMS_RUN_HOUR_UTC: ${HIDDEN_GEMS_RUN_HOUR_UTC:-14}
       HIDDEN_GEMS_FINALISTS: ${HIDDEN_GEMS_FINALISTS:-500}
       HIDDEN_GEMS_UNIVERSE_LIMIT: ${HIDDEN_GEMS_UNIVERSE_LIMIT:-0}
+      # Prediction layer (app.predictive.forecast): monthly walk-forward
+      # training (first Sunday, hour UTC), nightly weekday scoring time, years
+      # of history to backfill, and an S&P 500 cap for local runs (0 = all).
+      FORECAST_TRAIN_HOUR_UTC: ${FORECAST_TRAIN_HOUR_UTC:-2}
+      FORECAST_SCORE_HOUR_UTC: ${FORECAST_SCORE_HOUR_UTC:-23}
+      FORECAST_SCORE_MINUTE_UTC: ${FORECAST_SCORE_MINUTE_UTC:-30}
+      FORECAST_BACKFILL_YEARS: ${FORECAST_BACKFILL_YEARS:-10}
+      FORECAST_UNIVERSE_LIMIT: ${FORECAST_UNIVERSE_LIMIT:-0}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     command: >

@@ -20,6 +20,9 @@ const SAMPLE_RESPONSE: PortfolioDataResponse = {
   skipped_symbols: [],
   min_history_length: 35,
   sector_by_symbol: { AAPL: "Technology", MSFT: "Technology" },
+  forecasts_by_symbol: {},
+  forecast: null,
+  weak_share_by_horizon: {},
 };
 
 describe("usePortfolioData", () => {
