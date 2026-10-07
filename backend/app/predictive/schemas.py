@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # --- Volatility forecasting ---
 
@@ -184,21 +184,104 @@ class SectorRotationResult(BaseModel):
 
 
 class MLSignalRequest(BaseModel):
-    prices: list[float] = Field(min_length=30)
+    """Send `symbol` for the stored, walk-forward-validated research score
+    (no refit). `prices` alone keeps the legacy per-request model, flagged
+    `legacy_unvalidated`. `universe` (Enterprise Lab) adds the ranked
+    cross-section for `horizon`."""
+
+    prices: list[float] | None = Field(default=None, min_length=30)
+    symbol: str | None = Field(default=None, min_length=1, max_length=20)
+    horizon: Literal[5, 21, 63] = 21
+    universe: bool = False
     model_type: Literal["random_forest", "gradient_boosting"] = "gradient_boosting"
     anomaly_contamination: float = Field(default=0.05, gt=0, lt=0.5)
 
+    @model_validator(mode="after")
+    def _needs_input(self):
+        if not self.prices and not self.symbol and not self.universe:
+            raise ValueError("Send a symbol, prices, or universe=true")
+        return self
+
+
+class HorizonScore(BaseModel):
+    horizon: int
+    expected_excess: float | None
+    p_up: float | None
+    p_flat: float | None
+    p_down: float | None
+    interval_low: float | None
+    interval_high: float | None
+    in_score: bool
+    reason: str | None
+
+
+class ForecastModelMetrics(BaseModel):
+    model: str
+    label: str
+    is_baseline: bool
+    shipped: bool
+    mae: float | None
+    hit_rate: float | None
+    sign_hit_rate: float | None
+    long_short_net_mean: float | None
+    long_only_net_mean: float | None
+    n_test: int
+
+
+class HorizonModelInfo(BaseModel):
+    horizon: int
+    shipped: str
+    shipped_label: str
+    shipped_is_baseline: bool
+    measured_edge: bool
+    experimental: bool
+    edge_margin: float
+    hit_rate: float | None
+    sign_hit_rate: float | None
+    reason: str
+    test_start: str | None
+    test_end: str | None
+    months: int
+    trained_through: date | None
+    universe_size: int
+    flat_band: float
+    metrics: list[ForecastModelMetrics]
+
+
+class ForecastBlock(BaseModel):
+    symbol: str | None
+    as_of: date | None
+    model_version: str | None
+    feature_set: str
+    features: list[str]
+    benchmark: str
+    horizons: list[HorizonScore]
+    models: list[HorizonModelInfo]
+    disclaimer: str
+    notes: list[str]
+
+
+class UniverseScore(HorizonScore):
+    rank: int
+    symbol: str
+
 
 class MLSignalResponse(BaseModel):
-    model_type: str
-    probability_up: float
-    probability_down: float
-    train_accuracy: float
-    feature_importances: dict[str, float]
-    short_term_volatility_forecast: float
-    anomaly_detected: bool
-    num_anomalies_in_history: int
-    anomaly_indices: list[int]
+    # Legacy per-request fields: filled only when `prices` were sent.
+    model_type: str | None = None
+    probability_up: float | None = None
+    probability_down: float | None = None
+    train_accuracy: float | None = None
+    feature_importances: dict[str, float] | None = None
+    short_term_volatility_forecast: float | None = None
+    anomaly_detected: bool | None = None
+    num_anomalies_in_history: int | None = None
+    anomaly_indices: list[int] | None = None
+    # True for the legacy path: refit on the request, in-sample accuracy,
+    # no walk-forward validation.
+    legacy_unvalidated: bool = False
+    forecast: ForecastBlock | None = None
+    universe: list[UniverseScore] | None = None
 
 
 # --- Predictive portfolio risk ---
@@ -240,6 +323,12 @@ class PortfolioDataResponse(BaseModel):
     # a symbol simply isn't a key here if it has no real sector classification
     # yet, never a fabricated "Unclassified" placeholder.
     sector_by_symbol: dict[str, str]
+    # Stored research scores for the held symbols (same numbers on every
+    # plan), walk-forward info, and the share of weight in names that lean
+    # negative per horizon. Context only — never a trade or weight suggestion.
+    forecasts_by_symbol: dict[str, list[HorizonScore]] = Field(default_factory=dict)
+    forecast: ForecastBlock | None = None
+    weak_share_by_horizon: dict[str, float | None] = Field(default_factory=dict)
 
 
 # --- Actionable insight engine ---

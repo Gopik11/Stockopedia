@@ -508,16 +508,88 @@ export interface SectorRotationResult {
   portfolio_impact_pct: number;
 }
 
+export type ForecastHorizon = 5 | 21 | 63;
+
+/** A stored, walk-forward-validated research score for one horizon.
+ * Null numbers mean "not scored" (short history, no close on the as-of). */
+export interface HorizonScore {
+  horizon: ForecastHorizon;
+  expected_excess: number | null;
+  p_up: number | null;
+  p_flat: number | null;
+  p_down: number | null;
+  interval_low: number | null;
+  interval_high: number | null;
+  in_score: boolean;
+  reason: string | null;
+}
+
+export interface ForecastModelMetrics {
+  model: string;
+  label: string;
+  is_baseline: boolean;
+  shipped: boolean;
+  mae: number | null;
+  hit_rate: number | null;
+  sign_hit_rate: number | null;
+  long_short_net_mean: number | null;
+  long_only_net_mean: number | null;
+  n_test: number;
+}
+
+export interface HorizonModelInfo {
+  horizon: ForecastHorizon;
+  shipped: string;
+  shipped_label: string;
+  shipped_is_baseline: boolean;
+  measured_edge: boolean;
+  experimental: boolean;
+  edge_margin: number;
+  hit_rate: number | null;
+  sign_hit_rate: number | null;
+  reason: string;
+  test_start: string | null;
+  test_end: string | null;
+  months: number;
+  trained_through: string | null;
+  universe_size: number;
+  flat_band: number;
+  metrics: ForecastModelMetrics[];
+}
+
+export interface ForecastBlock {
+  symbol: string | null;
+  as_of: string | null;
+  model_version: string | null;
+  feature_set: string;
+  features: string[];
+  benchmark: string;
+  horizons: HorizonScore[];
+  models: HorizonModelInfo[];
+  disclaimer: string;
+  notes: string[];
+}
+
+export interface UniverseScore extends HorizonScore {
+  rank: number;
+  symbol: string;
+}
+
 export interface MLSignalResponse {
-  model_type: string;
-  probability_up: number;
-  probability_down: number;
-  train_accuracy: number;
-  feature_importances: Record<string, number>;
-  short_term_volatility_forecast: number;
-  anomaly_detected: boolean;
-  num_anomalies_in_history: number;
-  anomaly_indices: number[];
+  // Legacy per-request fields: only filled when prices were sent.
+  model_type: string | null;
+  probability_up: number | null;
+  probability_down: number | null;
+  train_accuracy: number | null;
+  feature_importances: Record<string, number> | null;
+  short_term_volatility_forecast: number | null;
+  anomaly_detected: boolean | null;
+  num_anomalies_in_history: number | null;
+  anomaly_indices: number[] | null;
+  /** True for the legacy path: refit per request, in-sample accuracy only. */
+  legacy_unvalidated: boolean;
+  forecast: ForecastBlock | null;
+  universe: UniverseScore[] | null;
 }
 
 export interface PortfolioRiskForecastResponse {
@@ -545,6 +617,9 @@ export interface PortfolioDataResponse {
   skipped_symbols: string[];
   min_history_length: number;
   sector_by_symbol: Record<string, string>;
+  forecasts_by_symbol: Record<string, HorizonScore[]>;
+  forecast: ForecastBlock | null;
+  weak_share_by_horizon: Record<string, number | null>;
 }
 
 // --- Daily intelligence ---

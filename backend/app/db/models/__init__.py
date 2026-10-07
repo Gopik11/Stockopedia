@@ -18,6 +18,7 @@ from app.db.models.refresh_token import RefreshToken
 from app.db.models.signal import Signal
 from app.db.models.signal_metrics import SignalMetrics
 from app.db.models.signal_performance import SignalPerformance
+from app.db.models.forecast import ForecastModel, ForecastRun, ForecastScore
 from app.db.models.hidden_gem import HiddenGem, HiddenGemScan
 from app.db.models.stock_signal import StockSignal
 from app.db.models.subscription import Subscription
@@ -50,6 +51,9 @@ __all__ = [
     "StockSignal",
     "HiddenGem",
     "HiddenGemScan",
+    "ForecastModel",
+    "ForecastRun",
+    "ForecastScore",
     "Subscription",
     "Trade",
     "TradeType",

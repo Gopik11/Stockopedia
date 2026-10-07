@@ -5,6 +5,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_org_id, get_current_user
+from app.core.exceptions import ForbiddenError
+from app.db.models.organization import Organization
+from app.db.models.user import User
+from app.entitlements import resolve as resolve_entitlements
 from app.db.models.instrument import Instrument
 from app.db.session import get_db
 from app.market_data.portfolio_series import MIN_HISTORY_LENGTH, build_portfolio_return_series
@@ -13,12 +17,15 @@ from app.portfolio.service import require_account
 from app.predictive import factor_forecast, ml_signals, portfolio_risk_forecast, regime_detection
 from app.predictive import stress_propagation as stress_propagation_module
 from app.predictive import volatility_forecast
+from app.predictive.forecast import service as forecast_service
 from app.predictive.schemas import (
     BetaDriftResult,
     CorrelationSpikeForecast,
     EgarchFitResult,
     FactorForecastRequest,
     FactorForecastResponse,
+    ForecastBlock,
+    HorizonScore,
     GarchFitResult,
     KalmanTrendResult,
     MarkovSwitchingResult,
@@ -37,6 +44,7 @@ from app.predictive.schemas import (
     StressPropagationResult,
     StressRequest,
     StressResponse,
+    UniverseScore,
     VolatilityForecastRequest,
     VolatilityForecastResponse,
 )
@@ -66,7 +74,13 @@ def get_portfolio_data(
     ).all()
     sector_by_symbol = {symbol: sector for symbol, sector in sector_rows}
 
+    held = [position.instrument.symbol for position in positions if position.quantity]
+    scores = forecast_service.scores_for(db, held)
+
     return PortfolioDataResponse(
+        forecasts_by_symbol={symbol: [HorizonScore(**s) for s in rows] for symbol, rows in scores.items()},
+        forecast=ForecastBlock(**forecast_service.forecast_block(db)),
+        weak_share_by_horizon=forecast_service.weak_share_by_horizon(scores, series.weights),
         symbols=series.symbols,
         prices_by_symbol=series.prices_by_symbol,
         dates_by_symbol=series.dates_by_symbol,
@@ -177,23 +191,41 @@ def predict_sector_rotation(payload: SectorRotationRequest) -> SectorRotationRes
 
 
 @router.post("/signals", response_model=MLSignalResponse)
-def predict_signals(payload: MLSignalRequest) -> MLSignalResponse:
-    direction = ml_signals.train_and_predict_direction(payload.prices, payload.model_type)
-    anomalies = ml_signals.detect_anomalies(payload.prices, payload.anomaly_contamination)
-    returns = returns_from_prices(payload.prices).tolist()
-    ewma_series = volatility_forecast.ewma_volatility(returns)
-
-    return MLSignalResponse(
-        model_type=direction["model_type"],
-        probability_up=direction["probability_up"],
-        probability_down=direction["probability_down"],
-        train_accuracy=direction["train_accuracy"],
-        feature_importances=direction["feature_importances"],
-        short_term_volatility_forecast=ewma_series[-1],
-        anomaly_detected=anomalies["is_latest_anomaly"],
-        num_anomalies_in_history=anomalies["num_anomalies"],
-        anomaly_indices=anomalies["anomaly_indices"],
-    )
+def predict_signals(
+    payload: MLSignalRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> MLSignalResponse:
+    """With `symbol`: the stored walk-forward research score (read, never
+    refit). With `prices` only: the legacy per-request model, flagged
+    `legacy_unvalidated`. `universe` (Enterprise Lab) adds the ranked
+    cross-section."""
+    response = MLSignalResponse()
+    if payload.symbol or payload.universe:
+        response.forecast = ForecastBlock(**forecast_service.forecast_block(db, payload.symbol))
+    if payload.universe:
+        org = db.get(Organization, org_id)
+        ent = resolve_entitlements(db, org, user_id=current_user.id) if org else None
+        if ent is None or not ent.access or not ent.features.get("labs"):
+            raise ForbiddenError("The cross-sectional universe requires the 'labs' entitlement (Enterprise Lab)")
+        response.universe = [UniverseScore(**row) for row in forecast_service.universe_ranking(db, payload.horizon)]
+    if payload.prices:
+        direction = ml_signals.train_and_predict_direction(payload.prices, payload.model_type)
+        anomalies = ml_signals.detect_anomalies(payload.prices, payload.anomaly_contamination)
+        returns = returns_from_prices(payload.prices).tolist()
+        ewma_series = volatility_forecast.ewma_volatility(returns)
+        response.model_type = direction["model_type"]
+        response.probability_up = direction["probability_up"]
+        response.probability_down = direction["probability_down"]
+        response.train_accuracy = direction["train_accuracy"]
+        response.feature_importances = direction["feature_importances"]
+        response.short_term_volatility_forecast = ewma_series[-1]
+        response.anomaly_detected = anomalies["is_latest_anomaly"]
+        response.num_anomalies_in_history = anomalies["num_anomalies"]
+        response.anomaly_indices = anomalies["anomaly_indices"]
+        response.legacy_unvalidated = True
+    return response
 
 
 @router.post("/portfolio_risk", response_model=PortfolioRiskForecastResponse)

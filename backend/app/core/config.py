@@ -83,6 +83,15 @@ class Settings(BaseSettings):
     HIDDEN_GEMS_FINALISTS: int = 500
     HIDDEN_GEMS_TOP_N: int = 200
     HIDDEN_GEMS_UNIVERSE_LIMIT: int = 0
+    # Prediction layer (app.predictive.forecast): monthly walk-forward training
+    # on the first Sunday of the month, nightly weekday scoring after Stock
+    # Signals has ingested prices, years of history to backfill, and a cap
+    # on the S&P 500 list for local runs (0 = all; held symbols always count).
+    FORECAST_TRAIN_HOUR_UTC: int = 2
+    FORECAST_SCORE_HOUR_UTC: int = 23
+    FORECAST_SCORE_MINUTE_UTC: int = 30
+    FORECAST_BACKFILL_YEARS: int = 10
+    FORECAST_UNIVERSE_LIMIT: int = 0
 
     @property
     def cors_origins_list(self) -> list[str]:
