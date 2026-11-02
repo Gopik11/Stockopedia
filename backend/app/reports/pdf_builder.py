@@ -2,6 +2,35 @@ from typing import Any
 
 from fpdf import FPDF
 
+# fpdf2's built-in Helvetica only covers Latin-1, and any other character
+# (the em dash in ai_weekly_analyst's own sentences, curly quotes, emoji) raised
+# FPDFUnicodeEncodingException — every weekly report failed from 2026-10-11 on.
+# Common typography maps to its plain equivalent; anything else outside
+# Latin-1 becomes "?" so a report can always render.
+_TYPOGRAPHY = str.maketrans(
+    {
+        "—": "-",  # em dash
+        "–": "-",  # en dash
+        "−": "-",  # minus sign
+        "‘": "'",
+        "’": "'",
+        "“": '"',
+        "”": '"',
+        "…": "...",
+        "•": "-",  # bullet
+        "→": "->",
+        "←": "<-",
+        "≤": "<=",
+        "≥": ">=",
+        " ": " ",  # non-breaking space
+        " ": " ",  # thin space
+    }
+)
+
+
+def _pdf_safe(text: str) -> str:
+    return str(text).translate(_TYPOGRAPHY).encode("latin-1", errors="replace").decode("latin-1")
+
 
 def _fmt_pct(value: float | None) -> str:
     return f"{value:.2%}" if value is not None else "N/A"
@@ -14,14 +43,14 @@ def _fmt_num(value: float | None) -> str:
 def _title(pdf: FPDF, text: str) -> None:
     pdf.set_font("Helvetica", "B", 18)
     pdf.set_text_color(20, 20, 20)
-    pdf.cell(0, 10, text)
+    pdf.cell(0, 10, _pdf_safe(text))
     pdf.ln(11)
 
 
 def _subtitle(pdf: FPDF, text: str) -> None:
     pdf.set_font("Helvetica", "", 11)
     pdf.set_text_color(80, 80, 80)
-    pdf.cell(0, 8, text)
+    pdf.cell(0, 8, _pdf_safe(text))
     pdf.ln(10)
 
 
@@ -29,7 +58,7 @@ def _section(pdf: FPDF, title: str) -> None:
     pdf.ln(2)
     pdf.set_font("Helvetica", "B", 13)
     pdf.set_text_color(20, 20, 20)
-    pdf.cell(0, 8, title)
+    pdf.cell(0, 8, _pdf_safe(title))
     pdf.ln(9)
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(60, 60, 60)
@@ -39,7 +68,7 @@ def _line(pdf: FPDF, text: str) -> None:
     # multi_cell's default new_x is XPos.RIGHT (cursor ends where the last wrapped
     # line stopped, not the left margin) — explicit LMARGIN/NEXT keeps every line
     # starting fresh at the left margin regardless of how the previous one wrapped.
-    pdf.multi_cell(0, 6, text, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 6, _pdf_safe(text), new_x="LMARGIN", new_y="NEXT")
 
 
 def generate_weekly_report_pdf(report: dict[str, Any]) -> bytes:
