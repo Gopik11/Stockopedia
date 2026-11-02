@@ -57,3 +57,30 @@ def test_generate_weekly_report_pdf_with_full_report_produces_larger_valid_pdf()
     assert pdf_bytes[:4] == b"%PDF"
     empty_size = len(generate_weekly_report_pdf(EMPTY_REPORT))
     assert len(pdf_bytes) > empty_size
+
+
+def test_report_with_non_latin1_text_renders_instead_of_crashing():
+    # Regression: ai_weekly_analyst's own sentences contain an em dash, which
+    # fpdf2's built-in Helvetica cannot encode; every weekly report from
+    # 2026-10-11 failed with FPDFUnicodeEncodingException.
+    import copy
+
+    report = copy.deepcopy(FULL_REPORT)
+    report["ai_analysis"]["narrative_summary"] = "Volatility is climbing — consider reviewing position sizing."
+    report["ai_analysis"]["top_three_this_week"] = ["“Risk-off” regime → defensive", "Café ≤ 5% … \U0001F4C8"]
+    report["summary"]["dominant_regime"] = "risk‑off �"
+    report["contributors"]["top"] = [{"asset": "BRK–B", "contribution": 0.01}]
+
+    pdf_bytes = generate_weekly_report_pdf(report)
+    assert pdf_bytes[:4] == b"%PDF"
+
+
+def test_pdf_safe_maps_typography_and_keeps_latin1():
+    from app.reports.pdf_builder import _pdf_safe
+
+    assert _pdf_safe("a — b – c") == "a - b - c"
+    assert _pdf_safe("‘x’ “y” …") == "'x' \"y\" ..."
+    assert _pdf_safe("• up → ≥ 1") == "- up -> >= 1"
+    assert _pdf_safe("Café £ ° ±") == "Café £ ° ±"  # Latin-1 survives
+    assert _pdf_safe("chart \U0001F4C8") == "chart ?"  # anything else degrades to "?"
+    _pdf_safe("x").encode("latin-1")
