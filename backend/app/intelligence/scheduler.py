@@ -11,22 +11,25 @@ logger = logging.getLogger(__name__)
 JOB_NAME = "intelligence"
 
 
-async def run_pipeline_once() -> list[Signal]:
+def _run_pipeline_sync() -> tuple[list[Signal], str | None]:
     db = SessionLocal()
     try:
-        pipeline = DailyIntelligencePipeline(db)
-        results = pipeline.run()
-        await connection_manager.broadcast(
-            "intelligence",
-            {
-                "type": "daily_signals_ready",
-                "date": str(results[0].date) if results else None,
-                "signal_count": len(results),
-            },
-        )
-        return results
+        results = DailyIntelligencePipeline(db).run()
+        return results, (str(results[0].date) if results else None)
     finally:
         db.close()
+
+
+async def run_pipeline_once() -> list[Signal]:
+    # Runs in a worker thread: the pipeline fits models for every held symbol,
+    # and run inline on the event loop at startup it kept the whole API from
+    # answering (2026-11-02: unhealthy for 40+ minutes after a restart).
+    results, run_date = await asyncio.to_thread(_run_pipeline_sync)
+    await connection_manager.broadcast(
+        "intelligence",
+        {"type": "daily_signals_ready", "date": run_date, "signal_count": len(results)},
+    )
+    return results
 
 
 async def run_daily_pipeline_forever(interval_seconds: float = 86400.0) -> None:

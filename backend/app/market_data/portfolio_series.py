@@ -8,6 +8,12 @@ from app.market_data import price_history_service
 from app.predictive.utils import returns_from_prices
 
 MIN_HISTORY_LENGTH = 35
+# About two years of trading days. The forecast backfill stores ~10 years per
+# S&P 500 name; the per-account pipelines (intelligence, alerts, benchmark,
+# /predict/portfolio_data) fit models on this series and were never meant to
+# run on a decade of history: doing so made the intelligence pipeline slow
+# and memory-hungry enough to be OOM-killed.
+MAX_HISTORY_LENGTH = 504
 
 
 @dataclass
@@ -40,10 +46,11 @@ def build_portfolio_return_series(
     skipped: list[str] = []
     for symbol in held_symbols:
         series = price_history_service.get_price_series(db, symbol)
-        prices = [point.close_price for point in series.points]
+        points = series.points[-MAX_HISTORY_LENGTH:]
+        prices = [point.close_price for point in points]
         if len(prices) >= min_history_length:
             raw_prices[symbol] = prices
-            raw_dates[symbol] = [point.price_date.isoformat() for point in series.points]
+            raw_dates[symbol] = [point.price_date.isoformat() for point in points]
         else:
             skipped.append(symbol)
 

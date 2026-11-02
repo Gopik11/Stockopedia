@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import numpy as np
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import ValidationAppError
 from app.db.models.account import Account
 from app.db.models.signal import Signal
 from app.intelligence.repository import SignalRepository
@@ -86,9 +87,15 @@ class DailyIntelligencePipeline:
 
         results: list[Signal] = []
         for symbol in tracked_symbols:
-            fields = self._compute_asset_signals(
-                symbol, series.prices_by_symbol[symbol], series.returns_by_symbol, series.factor_returns, series.weights
-            )
+            try:
+                fields = self._compute_asset_signals(
+                    symbol, series.prices_by_symbol[symbol], series.returns_by_symbol, series.factor_returns, series.weights
+                )
+            except ValidationAppError as exc:
+                # e.g. "GARCH fitting failed to converge": skip this symbol
+                # today rather than lose every other symbol's signals.
+                logger.warning("Daily intelligence: skipped %s for account %s (%s)", symbol, account.id, exc)
+                continue
             signal = self.repository.upsert(
                 portfolio_id=account.id, org_id=account.org_id, asset=symbol, date=run_date, user_id=account.user_id, **fields
             )
