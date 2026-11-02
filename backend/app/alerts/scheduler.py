@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 JOB_NAME = "alerts"
 
 
-async def run_alert_notifications_once() -> int:
+def _run_alert_notifications_sync() -> int:
     db = SessionLocal()
     try:
         accounts = crud.list_all_accounts(db)
@@ -20,6 +20,11 @@ async def run_alert_notifications_once() -> int:
         return total_new
     finally:
         db.close()
+
+
+async def run_alert_notifications_once() -> int:
+    # Worker thread, never the event loop (see app.intelligence.scheduler).
+    return await asyncio.to_thread(_run_alert_notifications_sync)
 
 
 async def run_alert_notifications_forever(interval_seconds: float = 86400.0) -> None:

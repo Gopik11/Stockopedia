@@ -64,6 +64,8 @@ jobs:
           # Healthchecks log ~0.7 lines/s, so a fixed tail only reaches back
           # about a day; with a time window, read the whole window instead.
           window_args=(--tail 100000)
+          # Docker durations have no day unit; accept "28d" as "672h".
+          if [[ "$LOG_SINCE" =~ ^([0-9]+)d$ ]]; then LOG_SINCE="$(( BASH_REMATCH[1] * 24 ))h"; fi
           if [ -n "$LOG_SINCE" ]; then window_args=(--since "$LOG_SINCE" --tail all); fi
           # Unfiltered, GET /health pushes everything else out of the tail.
           docker compose -p stocknova logs backend --no-color "${window_args[@]}" \
