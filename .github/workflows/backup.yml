@@ -40,6 +40,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The runner service has no HOME in its environment; `~` still
+          # resolves from the passwd entry, so derive HOME from it.
+          : "${HOME:=$(cd ~ && pwd)}"
           umask 077
           backup_dir="$HOME/$BACKUP_DIR"
           mkdir -p "$backup_dir"
@@ -81,6 +84,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          : "${HOME:=$(cd ~ && pwd)}"
           find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump' -mtime "+$LOCAL_RETENTION_DAYS" -print -delete
           find "$HOME/$BACKUP_DIR" -maxdepth 1 -name '*.partial' -mmin +120 -print -delete
           {
