@@ -1,0 +1,98 @@
+name: Database backup
+
+# Daily logical backup of the production Postgres, run ON the VPS by the same
+# self-hosted runner the deploy uses (see deploy.yml for why it's self-hosted).
+#
+# - pg_dump custom format (-Fc, compressed) via `docker compose exec`, so no
+#   database port has to be published (Postgres binds to 127.0.0.1 only).
+# - Each dump is verified with `pg_restore --list` before it counts.
+# - Kept LOCAL_RETENTION_DAYS on the VPS in ~/stocknova-backups (outside the
+#   git checkout, owner-only permissions), plus an off-server copy as a
+#   private Actions artifact for ARTIFACT_RETENTION_DAYS — so losing the VPS
+#   doesn't lose the data.
+# - The dump contains user emails, password hashes and broker credentials
+#   encrypted with BROKER_ENCRYPTION_KEY, which is NOT in the dump (it lives
+#   only in the VPS .env). Restoring onto a new host needs that key too.
+#
+# Restore runbook: backend/README.md, "Database backups".
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 03:30 UTC daily: after the nightly scoring jobs, before US trading
+  workflow_dispatch:
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+env:
+  BACKUP_DIR: stocknova-backups
+  LOCAL_RETENTION_DAYS: "14"
+  ARTIFACT_RETENTION_DAYS: "7"
+  MIN_DUMP_BYTES: "1024"
+
+jobs:
+  backup:
+    runs-on: [self-hosted, stocknova-vps]
+    steps:
+      - name: Dump and verify
+        id: dump
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          backup_dir="$HOME/$BACKUP_DIR"
+          mkdir -p "$backup_dir"
+          chmod 700 "$backup_dir"
+          stamp="$(date -u +%Y%m%dT%H%MZ)"
+          file="$backup_dir/stocknova-$stamp.dump"
+          partial="$file.partial"
+
+          cd ~/stocknova
+          docker compose -p stocknova exec -T postgres \
+            sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --compress=6 --no-owner' \
+            > "$partial"
+
+          size="$(stat -c %s "$partial")"
+          if [ "$size" -lt "$MIN_DUMP_BYTES" ]; then
+            echo "::error::Dump is only $size bytes; refusing to keep it"
+            rm -f "$partial"
+            exit 1
+          fi
+          # A dump that pg_restore can't list is not a backup.
+          entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$partial" | grep -c ' TABLE DATA ' || true)"
+          if [ "$entries" -lt 1 ]; then
+            echo "::error::pg_restore could not read the dump (no TABLE DATA entries)"
+            rm -f "$partial"
+            exit 1
+          fi
+          mv "$partial" "$file"
+
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$file")" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Database backup"
+            echo "- File: \`$(basename "$file")\` on the VPS in \`~/$BACKUP_DIR\`"
+            echo "- Size: $(numfmt --to=iec "$size" 2>/dev/null || echo "$size bytes")"
+            echo "- Tables with data in the archive: $entries"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prune old local dumps
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump' -mtime "+$LOCAL_RETENTION_DAYS" -print -delete
+          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name '*.partial' -mmin +120 -print -delete
+          {
+            echo "- Dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump' | wc -l)"
+            echo "- Disk used by backups: $(du -sh "$HOME/$BACKUP_DIR" | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload off-server copy
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: ${{ steps.dump.outputs.file }}
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          compression-level: 0 # already compressed by pg_dump
+          if-no-files-found: error
