@@ -117,6 +117,39 @@ describe("apiRequest", () => {
     expect(stored.access_token).toBe("new-token");
   });
 
+  it("stores the workspace and entitlements returned with refreshed tokens", async () => {
+    localStorage.setItem(
+      "stocknova.auth",
+      JSON.stringify({
+        access_token: "expired-token",
+        refresh_token: "valid-refresh",
+        user: { id: "u1", email: "a@b.com" },
+        org: { id: "old-org", name: "Old", slug: "old" },
+        entitlements: { edition: "mini", access: true },
+      }),
+    );
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => new Response(JSON.stringify({ detail: "expired" }), { status: 401 }))
+      .mockImplementationOnce(
+        async () =>
+          new Response(
+            JSON.stringify({ access_token: "new-token", refresh_token: "new-refresh", org: null, entitlements: null }),
+            { status: 200 },
+          ),
+      )
+      .mockImplementationOnce(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiRequest("/portfolio/accounts");
+
+    const stored = JSON.parse(localStorage.getItem("stocknova.auth")!);
+    expect(stored.refresh_token).toBe("new-refresh");
+    expect(stored.org).toBeNull();
+    expect(stored.entitlements).toBeNull();
+    expect(stored.user).toEqual({ id: "u1", email: "a@b.com" });
+  });
+
   it("clears stored auth when the refresh token itself is rejected", async () => {
     localStorage.setItem(
       "stocknova.auth",

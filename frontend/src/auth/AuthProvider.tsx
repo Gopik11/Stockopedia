@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { authApi } from "../api/auth";
-import { clearStoredAuth, readStoredAuth, writeStoredAuth } from "../api/client";
+import { ApiError, clearStoredAuth, readStoredAuth, writeStoredAuth } from "../api/client";
 import { AuthContext, type AuthEntitlements, type AuthOrg, type AuthState, type AuthUser } from "./AuthContext";
 
 function loadInitialState(): AuthState {
@@ -33,6 +33,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  // A saved session is re-checked once on load: the workspace, plan and
+  // admin flags in localStorage can be stale (a membership that ended, a
+  // plan change, an outage), and the token is what the API actually honors.
+  useEffect(() => {
+    if (!readStoredAuth().access_token) return;
+    let cancelled = false;
+    authApi
+      .me()
+      .then((me) => {
+        if (cancelled) return;
+        // Read tokens back after the call: apiRequest may have refreshed them.
+        const stored = readStoredAuth();
+        applyAuth(
+          stored.access_token,
+          stored.refresh_token,
+          { id: me.id, email: me.email, is_platform_admin: me.is_platform_admin, platform_role: me.platform_role },
+          me.org,
+          me.entitlements,
+        );
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        // 401 after the client's own refresh attempt: the session is gone.
+        if (err instanceof ApiError && err.status === 401) {
+          clearStoredAuth();
+          setState({ accessToken: null, refreshToken: null, currentUser: null, org: null, entitlements: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyAuth]);
 
   const login = useCallback(
     async (email: string, password: string) => {

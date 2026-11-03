@@ -143,6 +143,25 @@ def _pick_login_org(db: Session, user: User, requested_org_id: uuid.UUID | None)
     )
 
 
+def _refresh_org(db: Session, user: User) -> Organization | None:
+    """The workspace a refreshed token is scoped to: `last_org_id` only while
+    the user is still a member of it, else their single remaining workspace
+    (the same rule login applies). Never a workspace they have left — before
+    this check, a refresh token kept minting access to a removed membership's
+    org for the refresh token's whole lifetime."""
+    if user.last_org_id is not None:
+        membership = db.scalar(
+            select(Membership).where(Membership.user_id == user.id, Membership.org_id == user.last_org_id)
+        )
+        if membership is not None:
+            return db.get(Organization, user.last_org_id)
+    memberships = db.scalars(select(Membership).where(Membership.user_id == user.id)).all()
+    if len(memberships) == 1:
+        user.last_org_id = memberships[0].org_id
+        return db.get(Organization, memberships[0].org_id)
+    return None
+
+
 def login_user(db: Session, payload: LoginRequest) -> dict:
     user = authenticate_user(db, payload)
     org = _pick_login_org(db, user, payload.org_id)
@@ -227,7 +246,11 @@ def refresh_access_token(db: Session, raw_refresh_token: str) -> dict:
     if user is None:
         raise UnauthorizedError("User for this token no longer exists")
 
-    org = db.get(Organization, user.last_org_id) if user.last_org_id else None
+    org = _refresh_org(db, user)
+    if org is None and not user.is_platform_admin:
+        # Same outcome as login for a user with no (single) workspace: sign in
+        # again rather than receive a token that every tenant route refuses.
+        raise UnauthorizedError("No organization found for this account; sign in again")
     ent = entitlements_module.resolve(db, org, user_id=user.id) if org is not None else None
     claims = _build_claims(user, org, ent)
 
@@ -269,12 +292,14 @@ def switch_org(db: Session, user: User, org_id: uuid.UUID) -> dict:
 
 
 def get_me_context(db: Session, user: User, claims: dict) -> dict:
+    # The token's org_id is the only source of the active workspace. Falling
+    # back to `last_org_id` for an org-less (platform) token made the UI show
+    # a workspace the token couldn't use: every /portfolio call then failed
+    # with 403 "requires a workspace" on an empty-looking dashboard.
     org_id_claim = claims.get("org_id")
     org: Organization | None = None
     if org_id_claim:
         org = db.get(Organization, uuid.UUID(org_id_claim))
-    elif user.last_org_id:
-        org = db.get(Organization, user.last_org_id)
 
     ent = None
     if org is not None:
