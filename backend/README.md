@@ -1124,3 +1124,39 @@ StockNova ships two editions on top of one shared codebase:
 - **Refresh-token rotation / sliding sessions, and re-parenting `Account`/`Position` with an `org_id`** — portfolio data stays user-owned for now, per the original scoping's own allowance; multi-book rollup across an org's members is not yet implemented even though the `multi_book_rollup` feature flag exists.
 - **Frontend org-membership UI.** The backend member-list/invite/role-change endpoints are built and tested; there's no settings page wired up to call them yet.
 - The Alembic migrations (`0010`, `0011`) were written and reviewed carefully against the existing migration style, but have **not been run against a live PostgreSQL database** in this environment (no local Postgres/Docker available) — run `alembic upgrade head` against a disposable database before deploying, and don't push this to a production database without that check.
+
+## 6. Database backups
+
+Production Postgres is backed up daily by `.github/workflows/backup.yml`, which runs on the VPS's self-hosted runner at **03:30 UTC** and can be started by hand from **Actions -> Database backup -> Run workflow**.
+
+- **What:** `pg_dump --format=custom` (compressed), taken through `docker compose exec`, so no database port is ever published. Each dump is checked with `pg_restore --list` before it counts.
+- **Where:** `~/stocknova-backups/stocknova-<UTC timestamp>.dump` on the VPS, kept **14 days** (owner-only permissions, outside the git checkout). An off-server copy is uploaded as a private **Actions artifact** kept **7 days**, so losing the VPS doesn't lose the data. A failed run is emailed by GitHub like any failed workflow.
+- **Sensitive:** dumps contain user emails, password hashes and broker credentials. Those credentials are encrypted with `BROKER_ENCRYPTION_KEY`, which is **not** in the dump; it lives only in the VPS `.env`. Keep a copy of that `.env` value somewhere safe, or a restore onto a new host can't decrypt broker credentials.
+- **Storage:** the job summary prints each dump's size. Seven daily artifacts must fit the GitHub account's Actions storage quota; if dumps grow too large, lower `ARTIFACT_RETENTION_DAYS` in the workflow.
+
+### Restoring
+
+On the VPS (`cd ~/stocknova`). Get a dump either from `~/stocknova-backups/`, or download the artifact from the workflow run and copy it over.
+
+1. **Check the archive** first:
+
+   ```bash
+   docker compose -p stocknova exec -T postgres pg_restore --list < ~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump | head
+   ```
+
+2. **Safest: restore into a separate database** and inspect it before touching production:
+
+   ```bash
+   docker compose -p stocknova exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" stocknova_restore'
+   docker compose -p stocknova exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d stocknova_restore --no-owner' < ~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump
+   ```
+
+3. **Replace the production database** (destructive; take a fresh dump first by running the workflow by hand). Stop the backend so nothing writes during the restore, restore with `--clean`, then start it again:
+
+   ```bash
+   docker compose -p stocknova stop backend
+   docker compose -p stocknova exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < ~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump
+   docker compose -p stocknova start backend
+   ```
+
+   The backend runs `alembic upgrade head` on start, so a dump from an older schema is migrated forward automatically.
