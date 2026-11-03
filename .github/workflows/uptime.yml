@@ -72,8 +72,11 @@ jobs:
       group: uptime-external
       cancel-in-progress: true
     env:
-      BACKEND_URL: http://145.223.90.247:8100/health
-      FRONTEND_URL: http://145.223.90.247:8180/
+      # Set the repository variables PUBLIC_BACKEND_HEALTH_URL / PUBLIC_FRONTEND_URL
+      # (Settings -> Secrets and variables -> Actions -> Variables) to the HTTPS
+      # URLs once deploy/enable_https.sh has run; the IP URLs are the fallback.
+      BACKEND_URL: ${{ vars.PUBLIC_BACKEND_HEALTH_URL || 'http://145.223.90.247:8100/health' }}
+      FRONTEND_URL: ${{ vars.PUBLIC_FRONTEND_URL || 'http://145.223.90.247:8180/' }}
     steps:
       - uses: actions/checkout@v4
         with:

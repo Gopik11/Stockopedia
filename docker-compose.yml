@@ -102,10 +102,14 @@ services:
       FORECAST_SCORE_MINUTE_UTC: ${FORECAST_SCORE_MINUTE_UTC:-30}
       FORECAST_BACKFILL_YEARS: ${FORECAST_BACKFILL_YEARS:-10}
       FORECAST_UNIVERSE_LIMIT: ${FORECAST_UNIVERSE_LIMIT:-0}
+    # BACKEND_BIND=127.0.0.1 once HTTPS is in front (deploy/enable_https.sh
+    # lock-ports): nginx then is the only way in, so plain HTTP is closed and
+    # the X-Forwarded-Proto header it sets can be trusted. API_ROOT_PATH=/api
+    # when nginx serves the API under /api (it strips the prefix).
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "${BACKEND_BIND:-0.0.0.0}:${BACKEND_PORT:-8000}:8000"
     command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --root-path '${API_ROOT_PATH:-}'"
 
   frontend:
     build:
@@ -116,8 +120,9 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    # FRONTEND_BIND=127.0.0.1 once HTTPS is in front (see backend above).
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-8080}:80"
 
 volumes:
   postgres_data:

@@ -1160,3 +1160,39 @@ On the VPS (`cd ~/stocknova`). Get a dump either from `~/stocknova-backups/`, or
    ```
 
    The backend runs `alembic upgrade head` on start, so a dump from an older schema is migrated forward automatically.
+
+## 7. HTTPS
+
+The VPS's host nginx already terminates TLS for the other apps on that server; StockNova is served as one more site on it, with a Let's Encrypt certificate that certbot renews automatically:
+
+- `https://<domain>/` serves the frontend container.
+- `https://<domain>/api/*` serves the backend container, with the `/api` prefix stripped. That includes the `/ws/*` WebSocket channels. The backend runs with `--root-path /api` (`API_ROOT_PATH`), so the URLs it generates carry the prefix.
+- nginx sets `X-Forwarded-Proto: https`, which the broker connect endpoint requires.
+
+### Turning it on
+
+1. **DNS:** create an `A` record `<domain> -> 145.223.90.247` at the registrar, and wait until it resolves.
+2. **On the VPS as root**, after the change is deployed (`git pull` has brought in `deploy/`):
+
+   ```bash
+   cd /root/stocknova && bash deploy/enable_https.sh enable <domain> <email for Let's Encrypt>
+   ```
+
+   The script:
+   - checks DNS;
+   - installs only the `stocknova` nginx site, with `nginx -t` before every reload and the site removed again if the test fails;
+   - runs `certbot --nginx`, which adds TLS and the HTTP-to-HTTPS redirect;
+   - sets `VITE_API_BASE_URL`, `VITE_WS_BASE_URL`, `CORS_ORIGINS` and `API_ROOT_PATH` in `.env` (backed up first);
+   - rebuilds the backend and frontend;
+   - verifies `https://<domain>/` and `/api/health`.
+3. **Sign in at `https://<domain>/`** and check the app.
+4. **Close plain HTTP:**
+
+   ```bash
+   bash deploy/enable_https.sh lock-ports
+   ```
+
+   This binds `BACKEND_BIND`/`FRONTEND_BIND` to `127.0.0.1`, so ports 8100 and 8180 answer only on the server itself. nginx is then the only way in, which also makes its `X-Forwarded-Proto` header trustworthy.
+5. **Point the external uptime check at HTTPS:** set the repository variables `PUBLIC_BACKEND_HEALTH_URL=https://<domain>/api/health` and `PUBLIC_FRONTEND_URL=https://<domain>/`.
+
+Until step 2 runs, nothing changes: the bind and root-path settings default to the current behavior.

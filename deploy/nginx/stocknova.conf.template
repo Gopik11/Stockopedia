@@ -1,0 +1,48 @@
+# StockNova site for the VPS's host nginx (shared with other apps' sites).
+# Rendered to /etc/nginx/sites-available/stocknova by deploy/enable_https.sh,
+# which then runs `certbot --nginx`: certbot adds the 443/TLS server block and
+# the HTTP->HTTPS redirect, and its timer renews the certificate.
+#
+#   https://__DOMAIN__/       -> frontend container (127.0.0.1:__FRONTEND_PORT__)
+#   https://__DOMAIN__/api/*  -> backend container  (127.0.0.1:__BACKEND_PORT__), /api stripped,
+#                                including the /ws/* WebSocket channels
+#
+# The backend runs with --root-path /api (API_ROOT_PATH) so URLs it generates
+# (redirects, OpenAPI) carry the prefix. X-Forwarded-Proto lets the broker
+# connect endpoint see the request arrived over HTTPS.
+
+# Unique name: a site file shares the http{} context with the other apps' sites.
+map $http_upgrade $stocknova_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__;
+
+    # Holdings CSV uploads.
+    client_max_body_size 20m;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:__BACKEND_PORT__/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $stocknova_connection_upgrade;
+        # WebSocket channels stay open; long reports/scans respond slowly.
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:__FRONTEND_PORT__;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
