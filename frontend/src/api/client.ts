@@ -139,8 +139,23 @@ async function refreshAccessToken(): Promise<string | null> {
         // just the access token. Skipping this would make the next 401's
         // reactive refresh look like a replayed/stolen token and sign the
         // whole session out.
-        const data = (await response.json()) as { access_token: string; refresh_token: string };
-        writeStoredAuth({ ...stored, access_token: data.access_token, refresh_token: data.refresh_token });
+        // The workspace and entitlements come back with the new tokens and
+        // can differ from the stored ones (a membership that ended, a plan
+        // change) — keeping the stale copies left the UI showing a workspace
+        // the token could no longer use.
+        const data = (await response.json()) as {
+          access_token: string;
+          refresh_token: string;
+          org?: StoredAuth["org"];
+          entitlements?: StoredAuth["entitlements"];
+        };
+        writeStoredAuth({
+          ...stored,
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+          org: data.org ?? null,
+          entitlements: data.entitlements ?? null,
+        });
         return data.access_token;
       })
       .catch(() => {

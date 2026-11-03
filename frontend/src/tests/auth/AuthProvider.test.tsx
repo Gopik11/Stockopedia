@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../auth/AuthProvider";
 import { useAuth } from "../../auth/useAuth";
 import { authApi } from "../../api/auth";
+import { ApiError } from "../../api/client";
 
 vi.mock("../../api/auth", () => ({
   authApi: {
@@ -163,5 +164,77 @@ describe("AuthProvider", () => {
     // must not survive in storage, or the next refresh would replay a
     // used token and the backend would sign the whole session out.
     expect(stored.refresh_token).toBe("rt2");
+  });
+
+  it("re-checks a saved session on load and drops a workspace the token cannot use", async () => {
+    localStorage.setItem(
+      "stocknova.auth",
+      JSON.stringify({
+        access_token: "at-platform",
+        refresh_token: "rt",
+        user: { id: "admin", email: "gk@example.com" },
+        org: { id: "stale-org", name: "Old trial", slug: "old" },
+        entitlements: { edition: "mini", access: true },
+      }),
+    );
+    vi.mocked(authApi.me).mockResolvedValue({
+      id: "admin",
+      email: "gk@example.com",
+      created_at: "2026-01-01T00:00:00Z",
+      org: null,
+      entitlements: null,
+      is_platform_admin: true,
+      platform_role: "superadmin",
+    });
+
+    function OrgConsumer() {
+      const { org, currentUser } = useAuth();
+      return (
+        <div>
+          <span data-testid="org">{org?.id ?? "none"}</span>
+          <span data-testid="admin">{String(Boolean(currentUser?.is_platform_admin))}</span>
+        </div>
+      );
+    }
+
+    render(
+      <AuthProvider>
+        <OrgConsumer />
+      </AuthProvider>,
+    );
+    expect(screen.getByTestId("org").textContent).toBe("stale-org");
+    await act(async () => {});
+
+    expect(authApi.me).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("org").textContent).toBe("none");
+    expect(screen.getByTestId("admin").textContent).toBe("true");
+    expect(JSON.parse(localStorage.getItem("stocknova.auth")!).org).toBeNull();
+  });
+
+  it("signs out on load when the server no longer accepts the saved session", async () => {
+    localStorage.setItem(
+      "stocknova.auth",
+      JSON.stringify({ access_token: "dead", refresh_token: "dead-rt", user: { id: "1", email: "a@b.com" } }),
+    );
+    vi.mocked(authApi.me).mockRejectedValue(new ApiError(401, "Refresh token has expired"));
+
+    render(
+      <AuthProvider>
+        <TestConsumer />
+      </AuthProvider>,
+    );
+    await act(async () => {});
+
+    expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    expect(localStorage.getItem("stocknova.auth")).toBeNull();
+  });
+
+  it("does not call /auth/me when nothing is saved", () => {
+    render(
+      <AuthProvider>
+        <TestConsumer />
+      </AuthProvider>,
+    );
+    expect(authApi.me).not.toHaveBeenCalled();
   });
 });
