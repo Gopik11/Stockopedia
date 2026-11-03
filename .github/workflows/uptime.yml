@@ -1,0 +1,96 @@
+name: Uptime check
+
+# Two vantage points, one alert mechanism:
+# - every 5 min ON the VPS (self-hosted runner, free): catches a stuck or
+#   degraded backend while the host is up — e.g. the 2026-11-02 outage, when
+#   the backend stayed unhealthy for over an hour and nobody noticed;
+# - hourly FROM GitHub's runners: catches the whole VPS being unreachable
+#   (the self-hosted check can't run then). Hourly keeps it to ~720 runner
+#   minutes a month, inside the free private-repo allowance.
+#
+# Each outage opens ONE GitHub issue per vantage point (labelled, and
+# @mentioning the repo owner so it is emailed); later failures comment on it
+# and the next healthy check closes it. Logic: .github/scripts/uptime_check.sh
+# and .github/scripts/uptime_alert.js.
+#
+# A manual run with simulate_down=true exercises the alert path end to end;
+# the next normal run closes the test issue.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *" # VPS check
+    - cron: "7 * * * *" # external check
+  workflow_dispatch:
+    inputs:
+      simulate_down:
+        description: "Pretend the checks failed (tests the alert issue end to end)"
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  vps:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '*/5 * * * *'
+    runs-on: [self-hosted, stocknova-vps]
+    timeout-minutes: 5
+    concurrency:
+      group: uptime-vps
+      cancel-in-progress: true
+    env:
+      # The VPS reaches its own services on loopback.
+      BACKEND_URL: http://127.0.0.1:8100/health
+      FRONTEND_URL: http://127.0.0.1:8180/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Check backend and frontend from the VPS
+        id: check
+        shell: bash
+        env:
+          SIMULATE_DOWN: ${{ github.event.inputs.simulate_down }}
+        run: bash .github/scripts/uptime_check.sh
+      - name: Open, update or close the alert issue
+        uses: actions/github-script@v7
+        env:
+          HEALTHY: ${{ steps.check.outputs.healthy }}
+          DETAILS: ${{ steps.check.outputs.details }}
+          VANTAGE: vps
+        with:
+          script: |
+            const alert = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/uptime_alert.js`);
+            await alert({ github, context, core });
+
+  external:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '7 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: uptime-external
+      cancel-in-progress: true
+    env:
+      BACKEND_URL: http://145.223.90.247:8100/health
+      FRONTEND_URL: http://145.223.90.247:8180/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Check backend and frontend from outside
+        id: check
+        shell: bash
+        env:
+          SIMULATE_DOWN: ${{ github.event.inputs.simulate_down }}
+        run: bash .github/scripts/uptime_check.sh
+      - name: Open, update or close the alert issue
+        uses: actions/github-script@v7
+        env:
+          HEALTHY: ${{ steps.check.outputs.healthy }}
+          DETAILS: ${{ steps.check.outputs.details }}
+          VANTAGE: external
+        with:
+          script: |
+            const alert = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/uptime_alert.js`);
+            await alert({ github, context, core });
