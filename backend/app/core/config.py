@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     APP_NAME: str = "StockNova"
+    # Which market this deployment serves ("US" or "IN"); see app.markets.
+    MARKET: str = "US"
     ENV: str = "development"
     LOG_LEVEL: str = "INFO"
 

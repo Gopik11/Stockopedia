@@ -58,6 +58,8 @@ services:
         condition: service_healthy
     environment:
       ENV: ${ENV:-development}
+      # Market this deployment serves (US or IN); see backend app/markets.
+      MARKET: ${MARKET:-US}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-stocknova}:${POSTGRES_PASSWORD:-stocknova}@postgres:5432/${POSTGRES_DB:-stocknova}
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:${FRONTEND_PORT:-8080}}

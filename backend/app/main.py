@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.router import router as ai_router
+from app.markets.router import router as market_router
 from app.alerts.router import router as alerts_router
 from app.alerts.scheduler import run_alert_notifications_forever
 from app.analytics.router import router as analytics_router
@@ -135,6 +136,7 @@ async def log_and_measure_requests(request: Request, call_next):
         )
     return response
 
+app.include_router(market_router)
 app.include_router(auth_router)
 app.include_router(billing_router)
 app.include_router(orgs_router)
