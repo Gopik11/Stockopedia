@@ -11,8 +11,8 @@ import time
 from app.live_data.auth_session import AuthenticatedSession
 from app.live_data.fetch_market_data import DEFAULT_RANGE
 from app.live_data.ingest_helpers import build_ingest_csv, summarize_ingestion
-from app.live_data.tickers import TICKER_UNIVERSE
 from app.markets.data import get_provider
+from app.markets.listings import default_universe
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ def run_ingestion_for_symbol(session: AuthenticatedSession, symbol: str, range_:
 def run_ingestion_for_all(
     session: AuthenticatedSession, symbols: list[str] | None = None, range_: str = DEFAULT_RANGE
 ) -> list[dict]:
-    symbols = symbols if symbols is not None else TICKER_UNIVERSE
+    symbols = symbols if symbols is not None else default_universe()
     summaries = []
     for i, symbol in enumerate(symbols):
         if i > 0:

@@ -60,6 +60,8 @@ services:
       ENV: ${ENV:-development}
       # Market this deployment serves (US or IN); see backend app/markets.
       MARKET: ${MARKET:-US}
+      # Optional EOD price source override (e.g. yahoo_india for India testing).
+      EOD_PROVIDER: ${EOD_PROVIDER:-}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-stocknova}:${POSTGRES_PASSWORD:-stocknova}@postgres:5432/${POSTGRES_DB:-stocknova}
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:${FRONTEND_PORT:-8080}}

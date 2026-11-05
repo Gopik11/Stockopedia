@@ -8,6 +8,7 @@ from app.db.models.account import Account
 from app.db.models.instrument import Instrument
 from app.db.models.position import Position
 from app.db.models.trade import Trade, TradeType
+from app.markets.listings import split_listing
 from app.markets.registry import get_market
 from app.portfolio.schemas import AccountCreate, AccountUpdate
 
@@ -66,7 +67,8 @@ def get_or_create_instrument(db: Session, symbol: str, name: str | None = None) 
     instrument = db.scalar(select(Instrument).where(Instrument.symbol == symbol))
     if instrument is not None:
         return instrument
-    instrument = Instrument(symbol=symbol, name=name or symbol, currency=get_market().currency)
+    exchange, _code = split_listing(symbol)  # NSE:/BSE: listings record their exchange
+    instrument = Instrument(symbol=symbol, name=name or symbol, currency=get_market().currency, exchange=exchange)
     db.add(instrument)
     db.commit()
     db.refresh(instrument)
