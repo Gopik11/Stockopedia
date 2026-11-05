@@ -37,7 +37,7 @@ ws_router = APIRouter(tags=["performance"])
 @router.get("/benchmark/{account_id}", response_model=BenchmarkComparisonResponse)
 def get_benchmark_comparison(
     account_id: int,
-    benchmark_symbol: str = benchmark.DEFAULT_BENCHMARK_SYMBOL,
+    benchmark_symbol: str | None = None,
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> BenchmarkComparisonResponse:

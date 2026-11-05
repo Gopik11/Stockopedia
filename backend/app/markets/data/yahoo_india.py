@@ -13,6 +13,7 @@ up as short on Data Validation; the licensed vendor closes the gap.
 """
 
 from app.live_data import fetch_market_data
+from app.markets.calendars import CALENDARS
 from app.markets.data.base import EodRow
 from app.markets.listings import split_listing
 
@@ -35,5 +36,8 @@ class YahooIndiaEodProvider:
 
     def fetch_eod(self, symbol: str, range_: str = fetch_market_data.DEFAULT_RANGE) -> list[EodRow]:
         rows = fetch_market_data.fetch_ohlcv(to_yahoo_symbol(symbol), range_=range_)
+        # Yahoo emits a flat zero-volume placeholder on some exchange holidays
+        # (e.g. 2026-01-15); drop rows on days the exchange didn't trade.
+        calendar = CALENDARS["XNSE"]
         # Stored under our symbol, not Yahoo's.
-        return [{**row, "symbol": symbol} for row in rows]
+        return [{**row, "symbol": symbol} for row in rows if calendar.is_trading_day(row["date"])]

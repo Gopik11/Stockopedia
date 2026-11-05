@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 
 from app.live_data.tickers import is_continuously_traded
+from app.markets.calendars import calendar_for
 
 
 def build_ingest_csv(rows: list[dict[str, Any]]) -> str:
@@ -33,8 +34,10 @@ def build_ingest_csv(rows: list[dict[str, Any]]) -> str:
 def compute_missing_days(symbol: str, dates: list[date]) -> list[date]:
     """Trading days expected between the earliest and latest date actually
     present, that aren't. Crypto (see `tickers.is_continuously_traded`) is
-    expected every calendar day; everything else only on business days —
-    treating a normal weekend as "missing" for an equity would be noise, and
+    expected every calendar day; everything else only on the market's trading
+    days (app.markets.calendars: weekdays minus exchange holidays, plus special
+    weekend sessions) — treating a weekend or an exchange holiday as "missing"
+    for an equity would be noise, and
     treating a real gap in BTC-USD's daily-always data as "expected" would hide
     a genuine problem."""
     if len(dates) < 2:
@@ -44,7 +47,8 @@ def compute_missing_days(symbol: str, dates: list[date]) -> list[date]:
     if is_continuously_traded(symbol):
         expected = pd.date_range(sorted_dates[0], sorted_dates[-1], freq="D")
     else:
-        expected = pd.bdate_range(sorted_dates[0], sorted_dates[-1])
+        expected = calendar_for().sessions(sorted_dates[0], sorted_dates[-1])
+        return sorted(set(expected) - set(sorted_dates))
 
     expected_dates = {ts.date() for ts in expected}
     return sorted(expected_dates - set(sorted_dates))
