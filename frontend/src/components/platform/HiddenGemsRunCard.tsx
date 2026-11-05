@@ -5,6 +5,7 @@ import type { HiddenGemsScanStatus } from "../../api/types";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { ErrorBanner } from "../ui/ErrorBanner";
+import { formatNumber } from "../../market/format";
 
 export const STATUS_POLL_INTERVAL_MS = 30_000;
 
@@ -68,7 +69,7 @@ export function HiddenGemsRunCard() {
           {status?.last_scan_date ? (
             <p>
               Last scan {status.last_scan_date} ({status.last_scan_status}) ·{" "}
-              {status.universe_size.toLocaleString()} scanned, {status.finalists} finalists
+              {formatNumber(status.universe_size)} scanned, {status.finalists} finalists
             </p>
           ) : (
             <p>No scans yet.</p>

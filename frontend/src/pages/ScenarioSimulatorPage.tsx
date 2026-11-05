@@ -9,6 +9,7 @@ import { Table } from "../components/ui/Table";
 import { useAccounts, usePositions } from "../hooks/usePortfolio";
 import { usePortfolioData } from "../hooks/usePortfolioData";
 import { useSectorRotationForecast, useStressForecast } from "../hooks/usePredictive";
+import { formatNumber } from "../market/format";
 
 // A synthetic key, never a real symbol, standing in for the portfolio's own
 // real equal-weighted "market" factor (see app.market_data.portfolio_series
@@ -118,17 +119,15 @@ export function ScenarioSimulatorPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile
           label="Current Value"
-          value={scenario.baseTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          value={formatNumber(scenario.baseTotal, { maximumFractionDigits: 2 })}
         />
         <StatTile
           label="Shocked Value"
-          value={scenario.shockedTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          value={formatNumber(scenario.shockedTotal, { maximumFractionDigits: 2 })}
         />
         <StatTile
           label="Estimated Impact"
-          value={(scenario.shockedTotal - scenario.baseTotal).toLocaleString(undefined, {
-            maximumFractionDigits: 2,
-          })}
+          value={formatNumber(scenario.shockedTotal - scenario.baseTotal, { maximumFractionDigits: 2 })}
         />
       </div>
 

@@ -15,16 +15,18 @@ import type {
   RiskTolerance,
   TimeHorizon,
 } from "../api/types";
+import { formatCompactMoney, formatMoney, getActiveMarket } from "../market/format";
 
 function formatPct(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
 function formatUsd(value: number): string {
-  return value.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  return formatMoney(value, { maximumFractionDigits: 0 });
 }
 
 function formatMarketCap(value: number): string {
+  if (getActiveMarket().currency !== "USD") return formatCompactMoney(value);
   if (value >= 1e12) return `$${(value / 1e12).toFixed(1)}T`;
   if (value >= 1e9) return `$${(value / 1e9).toFixed(1)}B`;
   if (value >= 1e6) return `$${(value / 1e6).toFixed(0)}M`;

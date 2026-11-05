@@ -3,8 +3,10 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
+import { useMarket } from "../market/MarketProvider";
 
 export function LoginPage() {
+  const market = useMarket();
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -38,7 +40,7 @@ export function LoginPage() {
         onSubmit={handleSubmit}
         className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-8 shadow-sm"
       >
-        <h1 className="text-xl font-semibold text-slate-900">Sign in to StockNova</h1>
+        <h1 className="text-xl font-semibold text-slate-900">Sign in to {market.brand_name}</h1>
         <input
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           placeholder="Email"

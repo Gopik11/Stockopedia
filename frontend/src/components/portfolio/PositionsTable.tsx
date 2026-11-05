@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { PositionMarketData } from "../../api/types";
 import { Table } from "../ui/Table";
+import { formatNumber } from "../../market/format";
 
 interface PositionsTableProps {
   positions: PositionMarketData[];
@@ -9,7 +10,7 @@ interface PositionsTableProps {
 }
 
 function formatMoney(value: number): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return formatNumber(value, { maximumFractionDigits: 2 });
 }
 
 function formatPct(value: number): string {
@@ -47,7 +48,7 @@ export function PositionsTable({ positions, onQuickTrade, accountId }: Positions
           ),
         },
         { key: "name", header: "Name", render: (p) => p.name },
-        { key: "quantity", header: "Qty", render: (p) => p.quantity.toLocaleString() },
+        { key: "quantity", header: "Qty", render: (p) => formatNumber(p.quantity) },
         { key: "avg_cost", header: "Avg Price", render: (p) => p.avg_cost.toFixed(2) },
         {
           key: "ltp",

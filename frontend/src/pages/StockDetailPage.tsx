@@ -19,6 +19,7 @@ import { useVolatility, useDrawdown } from "../hooks/useAnalytics";
 import { useVolatilityForecast, useRegimeDetection, useMLSignals } from "../hooks/usePredictive";
 import { useBacktest } from "../hooks/useBacktest";
 import type { TradeType } from "../api/types";
+import { formatCompactMoney, formatMoney as formatCurrency, formatNumber } from "../market/format";
 
 const PERIODS = [
   { label: "1M", days: 21 },
@@ -29,15 +30,15 @@ const PERIODS = [
 ] as const;
 
 function formatMoney(value: number): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return formatNumber(value, { maximumFractionDigits: 2 });
 }
 
 function formatUsd(value: number): string {
-  return `$${value.toFixed(2)}`;
+  return formatCurrency(value, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
 }
 
 function formatCompactUsd(value: number): string {
-  return `$${value.toLocaleString(undefined, { notation: "compact", maximumFractionDigits: 2 })}`;
+  return formatCompactMoney(value);
 }
 
 function formatFundamental(value: number | null, formatter: (v: number) => string): string {
@@ -240,7 +241,7 @@ export function StockDetailPage() {
       {position && (
         <Card title="Your Position">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-            <StatTile label="Quantity" value={position.quantity.toLocaleString()} />
+            <StatTile label="Quantity" value={formatNumber(position.quantity)} />
             <StatTile label="Avg Price" value={position.avg_cost.toFixed(2)} />
             <StatTile label="Invested Value" value={formatMoney(position.invested_value)} />
             <StatTile label="Current Value" value={formatMoney(position.current_value)} />

@@ -17,6 +17,7 @@ import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
+import { formatDateTime, formatMoney } from "../market/format";
 
 function useErrorMessage() {
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +137,7 @@ export function PlatformPage() {
             <StatTile label="New (7d)" value={String(opsReport.new_orgs_last_7_days)} />
             <StatTile label="New (30d)" value={String(opsReport.new_orgs_last_30_days)} />
             <StatTile label="Seats Used" value={String(opsReport.total_seats_used)} />
-            <StatTile label="Est. MRR" value={`$${(opsReport.estimated_mrr_cents / 100).toLocaleString()}`} />
+            <StatTile label="Est. MRR" value={formatMoney(opsReport.estimated_mrr_cents / 100, { minimumFractionDigits: 0, maximumFractionDigits: 2 })} />
           </div>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -333,7 +334,7 @@ export function PlatformPage() {
               {audit.map((entry) => (
                 <div key={entry.id} className="rounded-lg border border-slate-100 px-3 py-2 text-xs text-slate-600">
                   <span className="font-semibold text-slate-900">{entry.action}</span> · {entry.target ?? "—"} ·{" "}
-                  {new Date(entry.created_at).toLocaleString()}
+                  {formatDateTime(entry.created_at)}
                 </div>
               ))}
             </div>

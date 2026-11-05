@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { visibleNav, type NavItem } from "../../config/nav";
+import { useMarket } from "../../market/MarketProvider";
 
 function NavLinks({ items }: { items: NavItem[] }) {
   return (
@@ -26,12 +27,13 @@ function NavLinks({ items }: { items: NavItem[] }) {
 export function Sidebar() {
   const { entitlements } = useAuth();
   const { mini, lab } = visibleNav(entitlements);
+  const market = useMarket();
   const [labOpen, setLabOpen] = useState(false);
 
   return (
     <aside className="w-60 shrink-0 border-r border-slate-200 bg-white">
       <div className="px-5 py-6">
-        <span className="text-lg font-bold text-brand-700">StockNova</span>
+        <span className="text-lg font-bold text-brand-700">{market.brand_name}</span>
       </div>
       <nav className="flex flex-col gap-1 px-3">
         <NavLinks items={mini} />
