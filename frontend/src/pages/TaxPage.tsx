@@ -5,7 +5,9 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Table } from "../components/ui/Table";
 import { useDownloadRealizedCsv, useRealizedGains, useRecomputeTax, useWashCandidates } from "../hooks/useTax";
 import type { RealizedGain } from "../api/types";
-import { formatNumber } from "../market/format";
+import { StatTile } from "../components/ui/StatTile";
+import { fiscalYearLabel, formatNumber } from "../market/format";
+import { useMarket } from "../market/MarketProvider";
 
 function formatMoney(value: number): string {
   return formatNumber(value, { maximumFractionDigits: 2 });
@@ -17,11 +19,22 @@ function gainClass(value: number): string {
   return "text-slate-700";
 }
 
-const CURRENT_YEAR = new Date().getFullYear();
-const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, CURRENT_YEAR - 3];
+/** The tax year containing today, as the year it starts in: the calendar
+ * year in the US, the April–March financial year in India. */
+function currentTaxYear(startMonth: number): number {
+  const now = new Date();
+  return now.getMonth() + 1 >= startMonth ? now.getFullYear() : now.getFullYear() - 1;
+}
 
 export function TaxPage() {
-  const [year, setYear] = useState(CURRENT_YEAR);
+  const market = useMarket();
+  // India (Phase 0): STCG/LTCG on the April–March year, no wash-sale rule.
+  const india = market.tax_regime === "IN";
+  const startMonth = market.fiscal_year_start_month;
+  const thisYear = currentTaxYear(startMonth);
+  const yearOptions = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3];
+  const yearLabel = (y: number) => fiscalYearLabel(new Date(y, startMonth - 1, 1));
+  const [year, setYear] = useState(thisYear);
   const { realized, loading: realizedLoading, error: realizedError, refetch: refetchRealized } = useRealizedGains(year);
   const { candidates, loading: candidatesLoading, error: candidatesError, refetch: refetchCandidates } = useWashCandidates(year);
   const { download, downloading, error: downloadError } = useDownloadRealizedCsv();
@@ -33,7 +46,7 @@ export function TaxPage() {
     refetchCandidates();
   }
 
-  const columns = [
+  const usColumns = [
     { key: "symbol", header: "Symbol", render: (row: RealizedGain) => <span className="font-medium">{row.symbol}</span> },
     { key: "account", header: "Account", render: (row: RealizedGain) => `${row.account_name} (${row.registration_type})` },
     { key: "qty", header: "Qty", render: (row: RealizedGain) => row.qty },
@@ -61,6 +74,18 @@ export function TaxPage() {
         ),
     },
   ];
+  const termLabel = (row: RealizedGain) => (row.st_or_lt === "LT" ? "LTCG" : "STCG");
+  // India: no IRA registration types, no wash-sale column; terms as STCG/LTCG.
+  const indiaColumns = usColumns
+    .filter((column) => column.key !== "wash")
+    .map((column) => {
+      if (column.key === "account") return { ...column, render: (row: RealizedGain) => row.account_name };
+      if (column.key === "term") return { ...column, render: termLabel };
+      return column;
+    });
+  const columns = india ? indiaColumns : usColumns;
+  const totalFor = (term: string) =>
+    realized.filter((row) => row.st_or_lt === term).reduce((sum, row) => sum + row.gain_loss, 0);
 
   return (
     <div className="space-y-6">
@@ -72,9 +97,9 @@ export function TaxPage() {
             value={year}
             onChange={(e) => setYear(Number(e.target.value))}
           >
-            {YEAR_OPTIONS.map((y) => (
+            {yearOptions.map((y) => (
               <option key={y} value={y}>
-                {y}
+                {yearLabel(y)}
               </option>
             ))}
           </select>
@@ -87,17 +112,38 @@ export function TaxPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
-        Candidate flags for your CPA. Not a determination under IRC Section 1091. Not a Form 1099-B — your broker's
-        own tax documents govern. FIFO cost basis only; specific-lot selection isn't implemented yet.
-      </div>
+      {india ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+          Indicative capital gains on listed shares for your records and your CA — not a tax computation or filing.
+          FIFO cost basis; long-term (LTCG) means held for more than 12 months. Tax amounts, the LTCG exemption,
+          grandfathering for pre-2018 holdings and Schedule 112A arrive in a later release.
+        </div>
+      ) : (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+          Candidate flags for your CPA. Not a determination under IRC Section 1091. Not a Form 1099-B — your broker's
+          own tax documents govern. FIFO cost basis only; specific-lot selection isn't implemented yet.
+        </div>
+      )}
+
+      {india && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {(["ST", "LT"] as const).map((term) => (
+            <StatTile
+              key={term}
+              label={`${term}CG — ${yearLabel(year)}`}
+              value={formatMoney(totalFor(term))}
+              valueClassName={gainClass(totalFor(term))}
+            />
+          ))}
+        </div>
+      )}
 
       {realizedError && <ErrorBanner message={realizedError.message} />}
       {candidatesError && <ErrorBanner message={candidatesError.message} />}
       {downloadError && <ErrorBanner message={downloadError.message} />}
       {recomputeError && <ErrorBanner message={recomputeError.message} />}
 
-      {candidates.length > 0 && (
+      {!india && candidates.length > 0 && (
         <Card title={`Wash-Sale Candidates (${candidates.length})`}>
           {candidates.some((c) => c.ira_trap) && (
             <p className="mb-3 text-sm text-amber-800">
@@ -113,7 +159,7 @@ export function TaxPage() {
         </Card>
       )}
 
-      <Card title={`Realized Gains — ${year}`}>
+      <Card title={`Realized Gains — ${yearLabel(year)}`}>
         {realizedLoading ? (
           <p className="py-6 text-center text-sm text-slate-400">Loading…</p>
         ) : (

@@ -1,5 +1,5 @@
-"""US self-directed tax-lot endpoints: FIFO realized gains and wash-sale
-*candidates*. Not tax software. Not investment advice. Every figure here is a
+"""Tax-lot endpoints: FIFO realized gains and, where the market's tax regime
+has them (US), wash-sale *candidates* — see app.tax.regimes. Not tax software. Not investment advice. Every figure here is a
 candidate for the account holder's CPA, not a determination under IRC
 Section 1091 and not a Form 1099-B — the broker's own tax documents govern.
 
@@ -11,7 +11,7 @@ codebase."""
 import csv
 import io
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -24,15 +24,19 @@ from app.db.models.instrument import Instrument
 from app.db.models.lot import Lot
 from app.db.models.lot_close import LotClose
 from app.db.session import get_db
-from app.tax.schemas import LotRead, RealizedGainRead, RealizedGainsResponse, RecomputeResponse, WashCandidatesResponse
+from app.markets.calendars import fiscal_year_start
+from app.tax.regimes import get_regime
+from app.tax.schemas import (
+    LotRead,
+    RealizedGainRead,
+    RealizedGainsResponse,
+    RecomputeResponse,
+    TaxRegimeRead,
+    WashCandidatesResponse,
+)
 from app.tax.service import recompute_org
 
 router = APIRouter(prefix="/tax", tags=["tax"])
-
-CSV_DISCLAIMER = (
-    "# Not an official 1099-B; your broker's tax form governs. Candidate "
-    "flags for your CPA, not a determination under IRC Section 1091."
-)
 
 
 def _realized_query(org_id: uuid.UUID, year: int | None, account_id: int | None, wash_only: bool):
@@ -47,7 +51,9 @@ def _realized_query(org_id: uuid.UUID, year: int | None, account_id: int | None,
     if account_id is not None:
         stmt = stmt.where(Lot.account_id == account_id)
     if year is not None:
-        stmt = stmt.where(LotClose.sold_at >= date(year, 1, 1), LotClose.sold_at < date(year + 1, 1, 1))
+        # A calendar year in the US; the April-March financial year in India.
+        start, end = get_regime().tax_year_bounds(year)
+        stmt = stmt.where(LotClose.sold_at >= start, LotClose.sold_at < end)
     if wash_only:
         stmt = stmt.where(LotClose.wash_candidate.is_(True))
     return stmt
@@ -140,7 +146,7 @@ def get_realized_csv(
     rows = db.execute(_realized_query(org_id, year, account_id, wash_only=False)).all()
 
     buffer = io.StringIO()
-    buffer.write(CSV_DISCLAIMER + "\n")
+    buffer.write(get_regime().csv_disclaimer + "\n")
     writer = csv.writer(buffer)
     writer.writerow(
         [
@@ -177,6 +183,28 @@ def get_realized_csv(
         content=buffer.getvalue(),
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/regime", response_model=TaxRegimeRead)
+def get_tax_regime(year: int | None = None, org_id: uuid.UUID = Depends(get_current_org_id)) -> TaxRegimeRead:
+    """How this deployment's tax figures are computed, for the Tax page's
+    labels and notes. `year` defaults to the current tax year."""
+    regime = get_regime()
+    if year is None:
+        year = fiscal_year_start(date.today())
+    start, end = regime.tax_year_bounds(year)
+    return TaxRegimeRead(
+        code=regime.code,
+        lot_method=regime.lot_method,
+        has_wash_sales=regime.has_wash_sales,
+        short_term_label=regime.short_term_label,
+        long_term_label=regime.long_term_label,
+        disclaimer=regime.disclaimer,
+        year=year,
+        year_label=regime.tax_year_label(year),
+        year_start=start,
+        year_end=end - timedelta(days=1),
     )
 
 
