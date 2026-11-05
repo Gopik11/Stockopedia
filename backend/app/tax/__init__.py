@@ -1,5 +1,8 @@
 """FIFO lot cost-basis tracking and wash-sale *candidate* detection, layered
-on top of the existing trade ledger for US self-directed accounts.
+on top of the existing trade ledger. Country rules (holding period, wash
+sales, tax year, disclaimers) come from the market's regime in
+`app.tax.regimes`: US self-directed accounts as below, India as a Phase 0
+skeleton (STCG/LTCG classification, April-March financial year).
 
 Not tax software. Not investment advice. Every figure this package produces
 (realized gain/loss, wash-sale flags, IRA-trap warnings) is a candidate for

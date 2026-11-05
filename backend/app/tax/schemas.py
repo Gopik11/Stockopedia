@@ -57,3 +57,19 @@ class WashCandidatesResponse(BaseModel):
 
 class RecomputeResponse(BaseModel):
     pairs_rebuilt: int
+
+
+class TaxRegimeRead(BaseModel):
+    """What GET /tax/regime returns: how this deployment's tax figures are
+    computed, for the Tax page's labels and notes."""
+
+    code: str  # "US" | "IN"
+    lot_method: str
+    has_wash_sales: bool
+    short_term_label: str
+    long_term_label: str
+    disclaimer: str
+    year: int
+    year_label: str  # "2026" | "FY 2026-27"
+    year_start: date
+    year_end: date  # inclusive
