@@ -19,6 +19,8 @@ import { useVolatility, useDrawdown } from "../hooks/useAnalytics";
 import { useVolatilityForecast, useRegimeDetection, useMLSignals } from "../hooks/usePredictive";
 import { useBacktest } from "../hooks/useBacktest";
 import type { TradeType } from "../api/types";
+import { formatCompactMoney, formatMoney as formatCurrency, formatNumber } from "../market/format";
+import { useMarket } from "../market/MarketProvider";
 
 const PERIODS = [
   { label: "1M", days: 21 },
@@ -29,15 +31,15 @@ const PERIODS = [
 ] as const;
 
 function formatMoney(value: number): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return formatNumber(value, { maximumFractionDigits: 2 });
 }
 
 function formatUsd(value: number): string {
-  return `$${value.toFixed(2)}`;
+  return formatCurrency(value, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
 }
 
 function formatCompactUsd(value: number): string {
-  return `$${value.toLocaleString(undefined, { notation: "compact", maximumFractionDigits: 2 })}`;
+  return formatCompactMoney(value);
 }
 
 function formatFundamental(value: number | null, formatter: (v: number) => string): string {
@@ -63,7 +65,11 @@ export function StockDetailPage() {
   const { priceHistory, loading: priceLoading, error: priceError } = usePriceHistory(symbol);
   const prices = useMemo(() => priceHistory.points.map((p) => p.close_price), [priceHistory]);
 
-  const { data: companySynopsis, loading: synopsisLoading, error: synopsisError } = useCompanySynopsis(symbol);
+  // Research (ML direction, AI company write-up) is off on markets without it.
+  const research = Boolean(useMarket().features.research);
+  const { data: companySynopsis, loading: synopsisLoading, error: synopsisError } = useCompanySynopsis(
+    research ? symbol : undefined,
+  );
   const { fundamentals, loading: fundamentalsLoading, error: fundamentalsError } = useFundamentals(symbol);
   const { news, loading: newsLoading, error: newsError } = useNews(symbol);
 
@@ -106,7 +112,7 @@ export function StockDetailPage() {
       computeDrawdown(prices),
       computeForecast({ prices }),
       computeRegime({ prices }),
-      computeML({ prices }),
+      ...(research ? [computeML({ prices })] : []),
     ]);
   }
 
@@ -171,17 +177,19 @@ export function StockDetailPage() {
 
       {priceError && <ErrorBanner message={priceError.message} />}
 
-      <Card title="Company Overview">
-        {synopsisLoading ? (
-          <Spinner />
-        ) : synopsisError ? (
-          <ErrorBanner message={synopsisError.message} />
-        ) : companySynopsis ? (
-          <p className="text-sm leading-relaxed text-slate-700">{companySynopsis.synopsis}</p>
-        ) : (
-          <p className="text-sm text-slate-400">No company overview available for {symbol}.</p>
-        )}
-      </Card>
+      {research && (
+        <Card title="Company Overview">
+          {synopsisLoading ? (
+            <Spinner />
+          ) : synopsisError ? (
+            <ErrorBanner message={synopsisError.message} />
+          ) : companySynopsis ? (
+            <p className="text-sm leading-relaxed text-slate-700">{companySynopsis.synopsis}</p>
+          ) : (
+            <p className="text-sm text-slate-400">No company overview available for {symbol}.</p>
+          )}
+        </Card>
+      )}
 
       <Card title="Fundamentals">
         {fundamentalsLoading ? (
@@ -240,7 +248,7 @@ export function StockDetailPage() {
       {position && (
         <Card title="Your Position">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-            <StatTile label="Quantity" value={position.quantity.toLocaleString()} />
+            <StatTile label="Quantity" value={formatNumber(position.quantity)} />
             <StatTile label="Avg Price" value={position.avg_cost.toFixed(2)} />
             <StatTile label="Invested Value" value={formatMoney(position.invested_value)} />
             <StatTile label="Current Value" value={formatMoney(position.current_value)} />
@@ -372,26 +380,28 @@ export function StockDetailPage() {
             )}
           </Card>
 
-          <Card title="ML Direction Signal">
-            {mlData ? (
-              <div className="space-y-3">
-                <p className="text-xs text-amber-700">
-                  Legacy per-request model: refit on this request, accuracy is in-sample, no walk-forward validation.
-                  See ML Signals for the walk-forward research score.
-                </p>
-                <MLSignalGauge probabilityUp={mlData.probability_up ?? 0} probabilityDown={mlData.probability_down ?? 0} />
-                {mlData.anomaly_detected && (
-                  <ErrorBanner message="The most recent period was flagged as a statistical anomaly." />
-                )}
-                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Feature Importances
-                </p>
-                <GroupAttributionChart data={mlData.feature_importances ?? {}} />
-              </div>
-            ) : (
-              <p className="text-sm text-slate-400">Run the analysis above to see the ML signal.</p>
-            )}
-          </Card>
+          {research && (
+            <Card title="ML Direction Signal">
+              {mlData ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-amber-700">
+                    Legacy per-request model: refit on this request, accuracy is in-sample, no walk-forward validation.
+                    See ML Signals for the walk-forward research score.
+                  </p>
+                  <MLSignalGauge probabilityUp={mlData.probability_up ?? 0} probabilityDown={mlData.probability_down ?? 0} />
+                  {mlData.anomaly_detected && (
+                    <ErrorBanner message="The most recent period was flagged as a statistical anomaly." />
+                  )}
+                  <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+                    Feature Importances
+                  </p>
+                  <GroupAttributionChart data={mlData.feature_importances ?? {}} />
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400">Run the analysis above to see the ML signal.</p>
+              )}
+            </Card>
+          )}
         </>
       )}
 
@@ -474,11 +484,13 @@ export function StockDetailPage() {
               Full Regime Detection
             </Link>
           </li>
-          <li>
-            <Link to="/predict/signals" className="text-brand-600 underline">
-              Full ML Signals
-            </Link>
-          </li>
+          {research && (
+            <li>
+              <Link to="/predict/signals" className="text-brand-600 underline">
+                Full ML Signals
+              </Link>
+            </li>
+          )}
         </ul>
       </Card>
 

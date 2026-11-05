@@ -11,6 +11,7 @@ import { GroupAttributionChart } from "../components/attribution/GroupAttributio
 import { useAccounts } from "../hooks/usePortfolio";
 import { usePortfolioOptimization } from "../hooks/usePortfolioOptimization";
 import type { OptimizationMethod } from "../api/types";
+import { getActiveMarket } from "../market/format";
 
 const METHOD_LABELS: Record<OptimizationMethod, string> = {
   mean_variance: "Mean-Variance",
@@ -181,28 +182,30 @@ export function PortfolioOptimizationPage() {
         )}
       </Card>
 
-      <Card title="AI Allocation Analyst">
-        {analysis && analysis.date ? (
-          <div className="space-y-3 text-sm text-slate-700">
-            <p>{analysis.allocation_rationale}</p>
-            <p className="text-xs text-slate-500">{analysis.risk_commentary}</p>
-            <p className="text-xs text-slate-500">{analysis.factor_commentary}</p>
-            <p className="text-xs text-slate-500">{analysis.regime_alignment}</p>
-            <div>
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                Top Recommended Adjustments
-              </p>
-              <ul className="list-disc space-y-1 pl-5">
-                {analysis.top_recommended_adjustments.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
+      {getActiveMarket().features.research && (
+        <Card title="AI Allocation Analyst">
+          {analysis && analysis.date ? (
+            <div className="space-y-3 text-sm text-slate-700">
+              <p>{analysis.allocation_rationale}</p>
+              <p className="text-xs text-slate-500">{analysis.risk_commentary}</p>
+              <p className="text-xs text-slate-500">{analysis.factor_commentary}</p>
+              <p className="text-xs text-slate-500">{analysis.regime_alignment}</p>
+              <div>
+                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Top Recommended Adjustments
+                </p>
+                <ul className="list-disc space-y-1 pl-5">
+                  {analysis.top_recommended_adjustments.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </div>
             </div>
-          </div>
-        ) : (
-          <p className="text-sm text-slate-400">No AI allocation analysis yet.</p>
-        )}
-      </Card>
+          ) : (
+            <p className="text-sm text-slate-400">No AI allocation analysis yet.</p>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

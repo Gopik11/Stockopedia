@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
-import { guardRoute, isLabRoute } from "../../config/nav";
+import { guardRoute, isLabRoute, isMarketBlockedRoute } from "../../config/nav";
+import { useMarket } from "../../market/MarketProvider";
 import { BillingLockedPage } from "../../pages/BillingLockedPage";
 import { LabBanner } from "./LabBanner";
 import { Sidebar } from "./Sidebar";
@@ -9,6 +10,7 @@ import { Topbar } from "./Topbar";
 export function AppLayout() {
   const { currentUser, org, entitlements } = useAuth();
   const location = useLocation();
+  const market = useMarket();
 
   if (!org && currentUser?.is_platform_admin) {
     return <Navigate to="/platform" replace />;
@@ -16,6 +18,10 @@ export function AppLayout() {
 
   if (entitlements && !entitlements.access) {
     return <BillingLockedPage />;
+  }
+
+  if (isMarketBlockedRoute(location.pathname, market)) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   if (!guardRoute(location.pathname, entitlements)) {

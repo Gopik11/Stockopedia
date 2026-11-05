@@ -18,6 +18,7 @@ from app.db.models.membership import Membership
 from app.db.models.organization import Organization
 from app.db.models.plan import Plan
 from app.db.models.subscription import OPEN_STATUSES, Subscription
+from app.markets.registry import get_market
 
 # A subscription in any of these statuses grants real access to the app.
 # "past_due" still grants access (see `grace` below) — a failed card shouldn't
@@ -102,6 +103,12 @@ def resolve(db: Session, org: Organization, user_id: UUID | None = None) -> Enti
     if not access:
         edition = "mini"
         features = dict(DEFAULT_FEATURES)
+
+    # Market AND plan: a flag the deployment's market has off (e.g.
+    # broker_import on India) stays off whatever the plan or override says.
+    for name, market_allowed in get_market().features.items():
+        if name in features and not market_allowed:
+            features[name] = False
 
     seats_used = db.scalar(select(func.count()).select_from(Membership).where(Membership.org_id == org.id)) or 0
     seat_limit = (

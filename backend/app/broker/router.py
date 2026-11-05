@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+from app.markets.gating import require_market_feature
 from app.auth.dependencies import get_current_user, require_write_access
 from app.broker import service
 from app.broker.schemas import (
@@ -18,7 +19,7 @@ from app.core.exceptions import ForbiddenError
 from app.db.models.user import User
 from app.db.session import get_db
 
-router = APIRouter(prefix="/broker", tags=["broker"])
+router = APIRouter(prefix="/broker", tags=["broker"], dependencies=[Depends(require_market_feature("broker_import"))])
 
 
 def _require_https(request: Request) -> None:

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.markets.gating import market_allows, require_market_feature
 from app.auth.dependencies import get_current_org_id, get_current_user
 from app.core.exceptions import ForbiddenError
 from app.db.models.organization import Organization
@@ -74,13 +75,20 @@ def get_portfolio_data(
     ).all()
     sector_by_symbol = {symbol: sector for symbol, sector in sector_rows}
 
-    held = [position.instrument.symbol for position in positions if position.quantity]
-    scores = forecast_service.scores_for(db, held)
+    research = {}
+    if market_allows("research"):
+        # Research scores ride along for the Holdings research card; a market
+        # without research gets the price/return series only.
+        held = [position.instrument.symbol for position in positions if position.quantity]
+        scores = forecast_service.scores_for(db, held)
+        research = {
+            "forecasts_by_symbol": {symbol: [HorizonScore(**s) for s in rows] for symbol, rows in scores.items()},
+            "forecast": ForecastBlock(**forecast_service.forecast_block(db)),
+            "weak_share_by_horizon": forecast_service.weak_share_by_horizon(scores, series.weights),
+        }
 
     return PortfolioDataResponse(
-        forecasts_by_symbol={symbol: [HorizonScore(**s) for s in rows] for symbol, rows in scores.items()},
-        forecast=ForecastBlock(**forecast_service.forecast_block(db)),
-        weak_share_by_horizon=forecast_service.weak_share_by_horizon(scores, series.weights),
+        **research,
         symbols=series.symbols,
         prices_by_symbol=series.prices_by_symbol,
         dates_by_symbol=series.dates_by_symbol,
@@ -190,7 +198,7 @@ def predict_sector_rotation(payload: SectorRotationRequest) -> SectorRotationRes
     return SectorRotationResult(**result)
 
 
-@router.post("/signals", response_model=MLSignalResponse)
+@router.post("/signals", response_model=MLSignalResponse, dependencies=[Depends(require_market_feature("research"))])
 def predict_signals(
     payload: MLSignalRequest,
     db: Session = Depends(get_db),

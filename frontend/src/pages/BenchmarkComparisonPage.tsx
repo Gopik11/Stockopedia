@@ -8,8 +8,10 @@ import { ComparisonLineChart } from "../components/performance/ComparisonLineCha
 import { useAccounts } from "../hooks/usePortfolio";
 import { useBenchmarkComparison } from "../hooks/useBenchmark";
 import type { BenchmarkComparisonResponse } from "../api/types";
+import { useMarket } from "../market/MarketProvider";
 
-const QUICK_BENCHMARKS = ["SPY", "QQQ"];
+// Extra quick picks per market; the market benchmark always comes first.
+const EXTRA_BENCHMARKS: Record<string, string[]> = { US: ["QQQ"] };
 
 function formatPct(value: number): string {
   return `${(value * 100).toFixed(2)}%`;
@@ -63,7 +65,9 @@ function describeResult(result: BenchmarkComparisonResponse): string {
 export function BenchmarkComparisonPage() {
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const [benchmarkSymbol, setBenchmarkSymbol] = useState("SPY");
+  const market = useMarket();
+  const quickBenchmarks = [market.benchmark.symbol, ...(EXTRA_BENCHMARKS[market.code] ?? [])];
+  const [benchmarkSymbol, setBenchmarkSymbol] = useState(market.benchmark.symbol);
   const { data, loading, error, compare } = useBenchmarkComparison();
 
   async function handleCompare() {
@@ -97,7 +101,7 @@ export function BenchmarkComparisonPage() {
                 value={benchmarkSymbol}
                 onChange={(e) => setBenchmarkSymbol(e.target.value.toUpperCase())}
               />
-              {QUICK_BENCHMARKS.map((symbol) => (
+              {quickBenchmarks.map((symbol) => (
                 <button
                   key={symbol}
                   type="button"

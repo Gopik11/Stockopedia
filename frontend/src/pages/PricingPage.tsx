@@ -5,6 +5,7 @@ import { ApiError } from "../api/client";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Spinner } from "../components/ui/Spinner";
+import { formatMoney } from "../market/format";
 
 const FEATURE_LABELS: Record<string, string> = {
   labs: "Lab modules (Analytics, ML signals, predictive suite, and more)",
@@ -17,9 +18,9 @@ const FEATURE_LABELS: Record<string, string> = {
   sso: "Single sign-on",
 };
 
-function formatPrice(cents: number, interval: string): string {
+function formatPrice(cents: number, currency: string, interval: string): string {
   if (cents === 0) return "Custom";
-  return `$${(cents / 100).toLocaleString()} / ${interval}`;
+  return `${formatMoney(cents / 100, { currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })} / ${interval}`;
 }
 
 export function PricingPage() {
@@ -74,7 +75,7 @@ export function PricingPage() {
                 }`}
               >
                 <h2 className="text-xl font-semibold text-slate-900">{plan.name}</h2>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{formatPrice(plan.price_cents, plan.interval)}</p>
+                <p className="mt-2 text-3xl font-bold text-slate-900">{formatPrice(plan.price_cents, plan.currency, plan.interval)}</p>
                 {plan.trial_days > 0 && (
                   <p className="mt-1 text-sm text-slate-500">{plan.trial_days}-day free trial</p>
                 )}

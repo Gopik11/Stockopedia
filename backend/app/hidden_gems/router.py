@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette import status
 
+from app.markets.gating import require_market_feature
 from app.auth.dependencies import require_feature, require_superadmin
 from app.core.config import settings
 from app.core.exceptions import ConflictError
@@ -32,7 +33,7 @@ from app.hidden_gems.schemas import (
 )
 from app.stock_signals.schemas import RunStartedResponse
 
-router = APIRouter(prefix="/hidden-gems", tags=["hidden-gems"])
+router = APIRouter(prefix="/hidden-gems", tags=["hidden-gems"], dependencies=[Depends(require_market_feature("research"))])
 
 DISCLAIMER = (
     "Analytical discovery signals only — not investment advice and not a recommendation to buy, sell, or hold. "

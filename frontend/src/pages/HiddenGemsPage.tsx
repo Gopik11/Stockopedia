@@ -5,6 +5,7 @@ import type { HiddenGem, HiddenGemScoreKey } from "../api/types";
 import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useHiddenGems } from "../hooks/useHiddenGems";
+import { formatNumber } from "../market/format";
 
 const SCORE_KEYS: HiddenGemScoreKey[] = ["F", "G", "V", "M", "S", "N", "I", "R"];
 const SCORE_NAMES: Record<HiddenGemScoreKey, string> = {
@@ -78,7 +79,7 @@ export function HiddenGemsPage() {
         <h1 className="text-2xl font-semibold text-slate-900">Hidden Gems</h1>
         {data?.scan_date && (
           <p className="mt-1 text-sm text-slate-500">
-            {data.universe} · {data.universe_size.toLocaleString()} scanned, {data.finalists} finalists · scan{" "}
+            {data.universe} · {formatNumber(data.universe_size)} scanned, {data.finalists} finalists · scan{" "}
             {data.scan_date} ({data.scan_frequency}) · {data.engine_version}
           </p>
         )}

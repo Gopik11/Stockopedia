@@ -5,6 +5,7 @@ import { StatTile } from "../components/ui/StatTile";
 import { Spinner } from "../components/ui/Spinner";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useAccounts, usePositionsSummary } from "../hooks/usePortfolio";
+import { formatNumber } from "../market/format";
 
 export function DashboardPage() {
   const { accounts, loading: accountsLoading, error: accountsError } = useAccounts();
@@ -39,15 +40,15 @@ export function DashboardPage() {
         <StatTile label="Distinct Symbols" value={String(distinctSymbols)} />
         <StatTile
           label="Invested Value"
-          value={summary.invested_value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          value={formatNumber(summary.invested_value, { maximumFractionDigits: 2 })}
         />
         <StatTile
           label="Current Value"
-          value={summary.current_value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          value={formatNumber(summary.current_value, { maximumFractionDigits: 2 })}
         />
         <StatTile
           label="Unrealised P&L"
-          value={`${summary.unrealized_pnl.toLocaleString(undefined, { maximumFractionDigits: 2 })} (${(summary.unrealized_pnl_pct * 100).toFixed(2)}%)`}
+          value={`${formatNumber(summary.unrealized_pnl, { maximumFractionDigits: 2 })} (${(summary.unrealized_pnl_pct * 100).toFixed(2)}%)`}
           valueClassName={summary.unrealized_pnl > 0 ? "text-green-600" : summary.unrealized_pnl < 0 ? "text-red-600" : undefined}
         />
       </div>

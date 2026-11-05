@@ -276,3 +276,17 @@ def seed_performance_row(
     db_session.commit()
     db_session.refresh(perf)
     return signal, perf
+
+
+@pytest.fixture
+def market(monkeypatch):
+    """Switch the deployment's market (settings.MARKET) for one test."""
+    from app.markets import registry
+
+    def use(code):
+        monkeypatch.setattr(registry.settings, "MARKET", code)
+        registry.get_market.cache_clear()
+        return registry.get_market()
+
+    yield use
+    registry.get_market.cache_clear()

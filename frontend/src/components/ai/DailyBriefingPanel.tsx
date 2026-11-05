@@ -1,4 +1,5 @@
 import type { DailyBriefingResponse } from "../../api/types";
+import { formatDateTime } from "../../market/format";
 
 export function DailyBriefingPanel({ briefing }: { briefing: DailyBriefingResponse | null }) {
   if (!briefing) {
@@ -13,7 +14,7 @@ export function DailyBriefingPanel({ briefing }: { briefing: DailyBriefingRespon
           <li key={index}>{insight}</li>
         ))}
       </ul>
-      <p className="text-xs text-slate-400">Generated {new Date(briefing.generated_at).toLocaleString()}</p>
+      <p className="text-xs text-slate-400">Generated {formatDateTime(briefing.generated_at)}</p>
     </div>
   );
 }

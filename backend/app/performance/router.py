@@ -4,6 +4,7 @@ from datetime import date as date_type
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
+from app.markets.gating import market_allows, require_market_feature
 from app.auth.dependencies import get_current_org_id, get_current_user, get_current_user_ws, require_write_access
 from app.core.exceptions import UnauthorizedError
 from app.db.models.user import User
@@ -45,7 +46,7 @@ def get_benchmark_comparison(
     return BenchmarkComparisonResponse(**result)
 
 
-@router.get("/today", response_model=TodayPerformanceResponse)
+@router.get("/today", response_model=TodayPerformanceResponse, dependencies=[Depends(require_market_feature("research"))])
 def get_today(
     portfolio_id: int,
     db: Session = Depends(get_db),
@@ -61,7 +62,7 @@ def get_today(
     )
 
 
-@router.get("/history", response_model=HistoryPerformanceResponse)
+@router.get("/history", response_model=HistoryPerformanceResponse, dependencies=[Depends(require_market_feature("research"))])
 def get_history(
     portfolio_id: int,
     asset: str | None = None,
@@ -76,7 +77,7 @@ def get_history(
     return HistoryPerformanceResponse(performance=[SignalPerformanceRead.model_validate(row) for row in rows])
 
 
-@router.get("/metrics", response_model=MetricsHistoryResponse)
+@router.get("/metrics", response_model=MetricsHistoryResponse, dependencies=[Depends(require_market_feature("research"))])
 def get_metrics(
     portfolio_id: int,
     asset: str | None = None,
@@ -96,7 +97,7 @@ def get_metrics(
     )
 
 
-@router.post("/run_now", response_model=RunEvaluationResponse)
+@router.post("/run_now", response_model=RunEvaluationResponse, dependencies=[Depends(require_market_feature("research"))])
 async def run_now(
     db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> RunEvaluationResponse:
@@ -116,7 +117,7 @@ async def run_now(
     )
 
 
-@router.get("/alpha", response_model=AlphaScoresResponse)
+@router.get("/alpha", response_model=AlphaScoresResponse, dependencies=[Depends(require_market_feature("research"))])
 def get_alpha_scores(
     portfolio_id: int,
     db: Session = Depends(get_db),
@@ -133,6 +134,9 @@ async def ws_performance(websocket: WebSocket, token: str | None = None, db: Ses
     try:
         get_current_user_ws(token, db)
     except UnauthorizedError:
+        await websocket.close(code=1008)
+        return
+    if not market_allows("research"):
         await websocket.close(code=1008)
         return
 

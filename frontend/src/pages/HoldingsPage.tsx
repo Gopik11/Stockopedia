@@ -15,9 +15,11 @@ import { Modal } from "../components/ui/Modal";
 import { useAccounts, useCreateAccount, useCreateTrade, useCsvIngest, usePositionsSummary } from "../hooks/usePortfolio";
 import { useLiveData } from "../hooks/useLiveData";
 import type { LotMethod, RegistrationType, TradeType } from "../api/types";
+import { formatNumber } from "../market/format";
+import { useMarket } from "../market/MarketProvider";
 
 function formatMoney(value: number): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return formatNumber(value, { maximumFractionDigits: 2 });
 }
 
 function formatSignedMoney(value: number): string {
@@ -38,6 +40,7 @@ function pnlValueClass(value: number): string {
 
 export function HoldingsPage() {
   const { entitlements } = useAuth();
+  const market = useMarket();
   const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
   const {
@@ -170,7 +173,7 @@ export function HoldingsPage() {
         )}
       </Card>
 
-      <ResearchScoresCard accountId={accountId} />
+      {market.features.research && <ResearchScoresCard accountId={accountId} />}
 
       <Card title="Record a Trade">
         {accountId ? (

@@ -5,9 +5,10 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Table } from "../components/ui/Table";
 import { useDownloadRealizedCsv, useRealizedGains, useRecomputeTax, useWashCandidates } from "../hooks/useTax";
 import type { RealizedGain } from "../api/types";
+import { formatNumber } from "../market/format";
 
 function formatMoney(value: number): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return formatNumber(value, { maximumFractionDigits: 2 });
 }
 
 function gainClass(value: number): string {

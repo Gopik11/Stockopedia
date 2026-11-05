@@ -1,8 +1,13 @@
 import type { AuthEntitlements } from "../auth/AuthContext";
+import { getActiveMarket } from "../market/format";
+import type { MarketProfile } from "../market/types";
 
 export interface NavItem {
   to: string;
   label: string;
+  /** A market-level feature (GET /market `features`) the page needs. Off on
+   * the deployment's market = hidden for every plan (e.g. research on India). */
+  requires?: "research" | "broker_import";
 }
 
 /** The Mini edition's full nav — every account, on every plan, sees these.
@@ -20,43 +25,65 @@ export const MINI_NAV: NavItem[] = [
   { to: "/optimize", label: "Optimization" },
   { to: "/data-validation", label: "Data Validation" },
   { to: "/weekly-report", label: "Weekly Report" },
-  { to: "/broker-sync", label: "Broker Sync" },
+  { to: "/broker-sync", label: "Broker Sync", requires: "broker_import" },
 ];
 
 export const LAB_NAV: NavItem[] = [
   { to: "/analytics", label: "Analytics" },
   { to: "/scenarios", label: "Scenario Simulator" },
-  { to: "/ai", label: "AI Console" },
+  { to: "/ai", label: "AI Console", requires: "research" },
   { to: "/factors", label: "Factor Model" },
-  { to: "/daily-briefing", label: "AI Daily Briefing" },
+  { to: "/daily-briefing", label: "AI Daily Briefing", requires: "research" },
   { to: "/live-market", label: "Live Market" },
-  { to: "/ai-live-monitor", label: "AI Live Monitor" },
+  { to: "/ai-live-monitor", label: "AI Live Monitor", requires: "research" },
   { to: "/predict/volatility", label: "Volatility Forecast" },
   { to: "/predict/regime", label: "Regime Detection" },
   { to: "/predict/factors", label: "Factor Forecast" },
   { to: "/predict/stress", label: "Correlation & Stress" },
-  { to: "/predict/signals", label: "ML Signals" },
+  { to: "/predict/signals", label: "ML Signals", requires: "research" },
   { to: "/predict/portfolio-risk", label: "Predictive Portfolio Risk" },
-  { to: "/predict/insights", label: "AI Predictive Insights" },
-  { to: "/daily-intelligence", label: "Daily Intelligence" },
-  { to: "/signal-intelligence", label: "Signal Intelligence" },
+  { to: "/predict/insights", label: "AI Predictive Insights", requires: "research" },
+  { to: "/daily-intelligence", label: "Daily Intelligence", requires: "research" },
+  { to: "/signal-intelligence", label: "Signal Intelligence", requires: "research" },
   { to: "/portfolio-optimization", label: "Portfolio Optimization" },
   { to: "/model-portfolio", label: "Model Portfolio Builder" },
   { to: "/benchmark", label: "Benchmark Comparison" },
-  { to: "/stock-signals", label: "Stock Signals" },
-  { to: "/hidden-gems", label: "Hidden Gems" },
+  { to: "/stock-signals", label: "Stock Signals", requires: "research" },
+  { to: "/hidden-gems", label: "Hidden Gems", requires: "research" },
 ];
 
 function hasLabAccess(entitlements: AuthEntitlements | null | undefined): boolean {
   return Boolean(entitlements?.features?.labs);
 }
 
-export function visibleNav(entitlements: AuthEntitlements | null | undefined): { mini: NavItem[]; lab: NavItem[] } {
-  return { mini: MINI_NAV, lab: hasLabAccess(entitlements) ? LAB_NAV : [] };
+function matches(item: NavItem, pathname: string): boolean {
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
+
+function marketAllows(item: NavItem, market: MarketProfile): boolean {
+  return !item.requires || Boolean(market.features[item.requires]);
+}
+
+/** Market AND plan: the plan unlocks the Lab, the market decides which pages
+ * this deployment can offer at all. */
+export function visibleNav(
+  entitlements: AuthEntitlements | null | undefined,
+  market: MarketProfile = getActiveMarket(),
+): { mini: NavItem[]; lab: NavItem[] } {
+  return {
+    mini: MINI_NAV.filter((item) => marketAllows(item, market)),
+    lab: hasLabAccess(entitlements) ? LAB_NAV.filter((item) => marketAllows(item, market)) : [],
+  };
 }
 
 export function isLabRoute(pathname: string): boolean {
-  return LAB_NAV.some((item) => pathname === item.to || pathname.startsWith(`${item.to}/`));
+  return LAB_NAV.some((item) => matches(item, pathname));
+}
+
+/** True if no plan can open this route on this market (e.g. Stock Signals on
+ * India) — the caller sends the user home rather than to the upgrade page. */
+export function isMarketBlockedRoute(pathname: string, market: MarketProfile = getActiveMarket()): boolean {
+  return [...MINI_NAV, ...LAB_NAV].some((item) => matches(item, pathname) && !marketAllows(item, market));
 }
 
 /** True if the given route is allowed for these entitlements. A Mini account
