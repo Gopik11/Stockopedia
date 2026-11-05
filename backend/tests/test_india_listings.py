@@ -109,3 +109,14 @@ def test_trades_accept_exchange_prefixed_symbols(client, market):
     assert response.status_code in (200, 201), response.text
     assert response.json()["instrument"]["symbol"] == "NSE:HDFCBANK"
     assert response.json()["instrument"]["exchange"] == "NSE"
+
+
+def test_india_provider_drops_placeholder_rows_on_exchange_holidays(monkeypatch):
+    rows = [
+        {"symbol": "TCS.NS", "date": date(2026, 1, 14), "open": 1, "high": 1, "low": 1, "close": 3200.0, "volume": 900},
+        {"symbol": "TCS.NS", "date": date(2026, 1, 15), "open": 1, "high": 1, "low": 1, "close": 3200.0, "volume": 0},
+        {"symbol": "TCS.NS", "date": date(2026, 1, 16), "open": 1, "high": 1, "low": 1, "close": 3215.0, "volume": 800},
+    ]
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", lambda symbol, range_="1y": rows)
+    fetched = YahooIndiaEodProvider().fetch_eod("NSE:TCS")
+    assert [r["date"] for r in fetched] == [date(2026, 1, 14), date(2026, 1, 16)]

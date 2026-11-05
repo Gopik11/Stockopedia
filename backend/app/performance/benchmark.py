@@ -6,8 +6,8 @@ equal-weighted average of the account's *own held symbols*, explicitly
 because this app has no real index feed — a reasonable stand-in for factor-
 model purposes, but it can't answer "how did I do vs. the S&P 500", since the
 equal-weighted proxy of your own holdings isn't the market. This module
-answers that for real: `benchmark_symbol` (default SPY, already in
-`live_data.tickers.TICKER_UNIVERSE`) is ingested and read exactly like any
+answers that for real: `benchmark_symbol` (default: the market's benchmark,
+SPY or NIFTY50, already in the market's default universe) is ingested and read exactly like any
 other instrument via the existing `live_data`/`price_history_service`
 pipeline — no new data source.
 """
@@ -19,15 +19,19 @@ import numpy as np
 from app.core.exceptions import ValidationAppError
 from app.market_data import price_history_service
 from app.market_data.portfolio_series import build_portfolio_return_series
+from app.markets.registry import get_market
 from app.portfolio import crud
 
-DEFAULT_BENCHMARK_SYMBOL = "SPY"
 MIN_OVERLAPPING_DAYS = 5
 
 
-def compute_benchmark_comparison(
-    db: Session, account_id: int, benchmark_symbol: str = DEFAULT_BENCHMARK_SYMBOL
-) -> dict:
+def default_benchmark_symbol() -> str:
+    """The deployment market's benchmark: SPY on the US, NIFTY50 on India."""
+    return get_market().benchmark.symbol
+
+
+def compute_benchmark_comparison(db: Session, account_id: int, benchmark_symbol: str | None = None) -> dict:
+    benchmark_symbol = benchmark_symbol or default_benchmark_symbol()
     positions = crud.list_positions(db, account_id)
     series = build_portfolio_return_series(db, positions)
     if not series.symbols:
