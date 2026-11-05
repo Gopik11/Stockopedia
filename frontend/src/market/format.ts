@@ -40,7 +40,9 @@ export function formatCompactMoney(value: number): string {
     if (abs >= 1e5) return `${sign}₹${amount(abs / 1e5)} L`;
     return formatMoney(value, { maximumFractionDigits: 2 });
   }
-  return formatMoney(value, { notation: "compact", maximumFractionDigits: 2 });
+  // minimumFractionDigits: 0 explicitly: older ICU (Node 20, some browsers)
+  // otherwise pads currency to 2 decimals ("$45.60M" instead of "$45.6M").
+  return formatMoney(value, { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 /** A timestamp in the market's locale, in the viewer's own time zone. */

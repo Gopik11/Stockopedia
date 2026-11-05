@@ -31,6 +31,17 @@ ALL_JOBS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def fake_redis(monkeypatch):
+    # The US calls reach the real research handlers, which check run locks in
+    # Redis; CI has no Redis server (same pattern as test_hidden_gems_router).
+    import fakeredis
+
+    from app.market_data import cache
+
+    monkeypatch.setattr(cache, "redis_client", fakeredis.FakeRedis(decode_responses=True))
+
+
 @pytest.fixture
 def enterprise_client(client, db_session):
     _grant_labs(db_session, org_id_of(client))
