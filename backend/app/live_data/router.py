@@ -12,7 +12,7 @@ filter by `current_user.id` — two different authenticated users see and trigge
 ingestion against the exact same shared rows, by design.
 
 The *default* symbol set (when a caller doesn't pass an explicit `symbols`
-list) is `TICKER_UNIVERSE` unioned with whatever the calling org actually,
+list) is the market's default universe (`app.markets.listings`) unioned with whatever the calling org actually,
 currently holds (`crud.list_distinct_held_symbols`) — real holdings a user
 adds are never left permanently uncovered by a small, fixed demo list. This
 is the only place `org_id` matters here: it decides what counts as "your
@@ -32,10 +32,10 @@ from app.core.exceptions import ExternalServiceError
 from app.db.session import get_db
 from app.live_data.fetch_market_data import DEFAULT_RANGE
 from app.live_data.ingest_helpers import build_ingest_csv
-from app.live_data.tickers import TICKER_UNIVERSE
 from app.live_data.validation import validate_price_rows
 from app.market_data import price_history_service
 from app.markets.data import get_provider
+from app.markets.listings import default_universe
 from app.portfolio import crud
 
 router = APIRouter(prefix="/live_data", tags=["live_data"], dependencies=[Depends(get_current_user)])
@@ -43,7 +43,7 @@ router = APIRouter(prefix="/live_data", tags=["live_data"], dependencies=[Depend
 
 def _default_symbols(db: Session, org_id: uuid.UUID) -> list[str]:
     held = crud.list_distinct_held_symbols(db, org_id)
-    return sorted(set(TICKER_UNIVERSE) | set(held))
+    return sorted(set(default_universe()) | set(held))
 
 
 class TickerStatus(BaseModel):

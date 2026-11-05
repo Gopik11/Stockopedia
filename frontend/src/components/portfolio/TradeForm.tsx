@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { TradeType } from "../../api/types";
 import { Button } from "../ui/Button";
+import { getActiveMarket } from "../../market/format";
 
 export interface TradeFormValues {
   accountId: number;
@@ -58,7 +59,7 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
     <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <input
         className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-        placeholder="Symbol"
+        placeholder={getActiveMarket().code === "IN" ? "Symbol, e.g. NSE:RELIANCE or BSE:RELIANCE" : "Symbol"}
         value={symbol}
         onChange={(e) => setSymbol(e.target.value.toUpperCase())}
         required

@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     APP_NAME: str = "StockNova"
     # Which market this deployment serves ("US" or "IN"); see app.markets.
     MARKET: str = "US"
+    # Overrides the market's default end-of-day price source (app.markets.data).
+    # "yahoo_india" = free NSE/BSE data for local/staging testing only.
+    EOD_PROVIDER: str = ""
     ENV: str = "development"
     LOG_LEVEL: str = "INFO"
 
