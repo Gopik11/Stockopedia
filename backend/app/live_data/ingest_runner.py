@@ -1,5 +1,5 @@
 """Standalone ingestion orchestration for the CLI — fetches each ticker's OHLCV
-from `fetch_market_data`, submits it to the running backend's
+from the market's EOD provider (`app.markets.data`), submits it to the running backend's
 `/market_data/price_history/ingest` over HTTP (via `AuthenticatedSession`), and
 returns a per-symbol summary (days ingested, earliest/latest date, missing
 days). Retries each symbol's network call independently so one bad symbol
@@ -9,9 +9,10 @@ import logging
 import time
 
 from app.live_data.auth_session import AuthenticatedSession
-from app.live_data.fetch_market_data import DEFAULT_RANGE, RATE_LIMIT_SECONDS, fetch_ohlcv
+from app.live_data.fetch_market_data import DEFAULT_RANGE
 from app.live_data.ingest_helpers import build_ingest_csv, summarize_ingestion
 from app.live_data.tickers import TICKER_UNIVERSE
+from app.markets.data import get_provider
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ def run_ingestion_for_symbol(session: AuthenticatedSession, symbol: str, range_:
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            rows = fetch_ohlcv(symbol, range_=range_)
+            rows = get_provider().fetch_eod(symbol, range_=range_)
             if not rows:
                 return _empty_summary(symbol, ["No rows fetched"])
 
@@ -74,7 +75,7 @@ def run_ingestion_for_all(
     summaries = []
     for i, symbol in enumerate(symbols):
         if i > 0:
-            time.sleep(RATE_LIMIT_SECONDS)
+            time.sleep(get_provider().rate_limit_seconds)
         logger.info("Ingesting %s...", symbol)
         summary = run_ingestion_for_symbol(session, symbol, range_=range_)
         summaries.append(summary)

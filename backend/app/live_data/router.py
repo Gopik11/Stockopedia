@@ -30,12 +30,12 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_org_id, get_current_user, require_write_access
 from app.core.exceptions import ExternalServiceError
 from app.db.session import get_db
-from app.live_data import fetch_market_data
-from app.live_data.fetch_market_data import DEFAULT_RANGE, RATE_LIMIT_SECONDS
+from app.live_data.fetch_market_data import DEFAULT_RANGE
 from app.live_data.ingest_helpers import build_ingest_csv
 from app.live_data.tickers import TICKER_UNIVERSE
 from app.live_data.validation import validate_price_rows
 from app.market_data import price_history_service
+from app.markets.data import get_provider
 from app.portfolio import crud
 
 router = APIRouter(prefix="/live_data", tags=["live_data"], dependencies=[Depends(get_current_user)])
@@ -86,12 +86,13 @@ def run_ingestion(
     payload: RunIngestionRequest, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> LiveDataStatusResponse:
     symbols = payload.symbols if payload.symbols is not None else _default_symbols(db, org_id)
+    provider = get_provider()
 
     for i, symbol in enumerate(symbols):
         if i > 0:
-            time.sleep(RATE_LIMIT_SECONDS)
+            time.sleep(provider.rate_limit_seconds)
         try:
-            rows = fetch_market_data.fetch_ohlcv(symbol, range_=payload.range_)
+            rows = provider.fetch_eod(symbol, range_=payload.range_)
         except ExternalServiceError:
             # This symbol's status below will simply reflect whatever (if
             # anything) was already ingested before this run — a fetch failure

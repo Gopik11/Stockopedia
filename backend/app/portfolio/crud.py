@@ -8,6 +8,7 @@ from app.db.models.account import Account
 from app.db.models.instrument import Instrument
 from app.db.models.position import Position
 from app.db.models.trade import Trade, TradeType
+from app.markets.registry import get_market
 from app.portfolio.schemas import AccountCreate, AccountUpdate
 
 
@@ -17,7 +18,7 @@ def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id:
     account = Account(
         name=data.name,
         broker=data.broker,
-        base_currency=data.base_currency,
+        base_currency=data.base_currency or get_market().currency,
         registration_type=data.registration_type,
         lot_method=data.lot_method,
         org_id=org_id,
@@ -65,7 +66,7 @@ def get_or_create_instrument(db: Session, symbol: str, name: str | None = None) 
     instrument = db.scalar(select(Instrument).where(Instrument.symbol == symbol))
     if instrument is not None:
         return instrument
-    instrument = Instrument(symbol=symbol, name=name or symbol, currency="USD")
+    instrument = Instrument(symbol=symbol, name=name or symbol, currency=get_market().currency)
     db.add(instrument)
     db.commit()
     db.refresh(instrument)

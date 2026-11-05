@@ -7,6 +7,7 @@ from sqlalchemy import DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.markets.registry import get_market
 
 if TYPE_CHECKING:
     from app.db.models.position import Position
@@ -22,7 +23,10 @@ class Instrument(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     asset_class: Mapped[str | None] = mapped_column(String(50), nullable=True)
     sector: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default=lambda: get_market().currency)
+    # ISO 6166 (e.g. INE002A01018). The matching key for Indian statements
+    # (CAS, contract notes) where symbols differ by exchange; null when unknown.
+    isin: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
     exchange: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
