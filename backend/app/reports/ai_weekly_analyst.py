@@ -1,5 +1,7 @@
 from typing import Any
 
+from app.markets.gating import market_allows
+
 
 def generate_weekly_analysis(report: dict[str, Any]) -> dict[str, Any]:
     """Rule-based, in the same style as `performance.ai_alpha_analyst.generate_alpha_analysis`
@@ -70,6 +72,10 @@ def generate_weekly_analysis(report: dict[str, Any]) -> dict[str, Any]:
         )
     if not recommended_actions:
         recommended_actions.append("No material changes recommended this week.")
+    if not market_allows("research"):
+        # Suggested actions are recommendation-like; a market without research
+        # (India, until a SEBI path exists) gets the descriptive review only.
+        recommended_actions = []
 
     high_tier_assets = [entry["asset"] for entry in alpha_rankings if entry.get("tier") == "Tier 1 (High Alpha)"]
 

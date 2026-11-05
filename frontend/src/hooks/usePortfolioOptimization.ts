@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { aiApi } from "../api/ai";
 import { portfolioOptimizationApi } from "../api/portfolioOptimization";
+import { getActiveMarket } from "../market/format";
 import type {
   AllocationAnalystResponse,
   OptimizationMethod,
@@ -24,7 +25,8 @@ export function usePortfolioOptimization(portfolioId: number | null) {
       const [latestResult, historyResult, analysisResult] = await Promise.all([
         portfolioOptimizationApi.getLatest(portfolioId),
         portfolioOptimizationApi.getHistory(portfolioId),
-        aiApi.getAllocationAnalyst(portfolioId),
+        // AI allocation commentary is research: skipped on markets without it.
+        getActiveMarket().features.research ? aiApi.getAllocationAnalyst(portfolioId) : Promise.resolve(null),
       ]);
       setLatest(latestResult.result);
       setHistory(historyResult.results);

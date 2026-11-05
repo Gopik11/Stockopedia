@@ -1,20 +1,6 @@
 import pytest
 
-from app.markets import registry
 from app.markets.registry import IN, MARKETS, US, get_market
-
-
-@pytest.fixture
-def market(monkeypatch):
-    """Switch the deployment's market for one test."""
-
-    def use(code):
-        monkeypatch.setattr(registry.settings, "MARKET", code)
-        get_market.cache_clear()
-        return get_market()
-
-    yield use
-    get_market.cache_clear()
 
 
 def test_default_market_is_us_with_todays_values(market):

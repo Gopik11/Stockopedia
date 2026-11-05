@@ -1,5 +1,6 @@
 import asyncio
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
@@ -46,6 +47,7 @@ from app.hidden_gems.scheduler import run_hidden_gems_forever
 from app.predictive.forecast.scheduler import run_forecast_scoring_forever, run_forecast_training_forever
 from app.stock_signals.router import router as stock_signals_router
 from app.stock_signals.scheduler import run_stock_signals_forever
+from app.markets.gating import market_disabled_reason
 from app.streaming.router import router as streaming_router
 from app.tax.router import router as tax_router
 
@@ -63,32 +65,42 @@ async def lifespan(app: FastAPI):
     with SessionLocal() as db:
         bootstrap_superadmin(db)
     market_stream.start()
-    sync_task = asyncio.create_task(run_periodic_sync(settings.BROKER_SYNC_INTERVAL_SECONDS))
-    intelligence_task = asyncio.create_task(
-        run_daily_pipeline_forever(settings.INTELLIGENCE_PIPELINE_INTERVAL_SECONDS)
-    )
-    evaluation_task = asyncio.create_task(
-        run_evaluation_pipeline_forever(settings.EVALUATION_PIPELINE_INTERVAL_SECONDS)
-    )
-    weekly_report_task = asyncio.create_task(run_weekly_report_scheduler_forever())
-    alert_notification_task = asyncio.create_task(
-        run_alert_notifications_forever(settings.ALERT_NOTIFICATION_INTERVAL_SECONDS)
-    )
-    stock_signals_task = asyncio.create_task(run_stock_signals_forever())
-    hidden_gems_task = asyncio.create_task(run_hidden_gems_forever())
-    forecast_training_task = asyncio.create_task(run_forecast_training_forever())
-    forecast_scoring_task = asyncio.create_task(run_forecast_scoring_forever())
+    tasks = [asyncio.create_task(job()) for _name, job in background_jobs()]
     yield
     market_stream.stop()
-    sync_task.cancel()
-    intelligence_task.cancel()
-    evaluation_task.cancel()
-    weekly_report_task.cancel()
-    alert_notification_task.cancel()
-    stock_signals_task.cancel()
-    hidden_gems_task.cancel()
-    forecast_training_task.cancel()
-    forecast_scoring_task.cancel()
+    for task in tasks:
+        task.cancel()
+
+
+def background_jobs() -> list[tuple[str, Callable]]:
+    """The long-running jobs this deployment starts. A job whose market
+    feature is off (e.g. research on India) is never started — its loop
+    would only produce data the market can't show."""
+    jobs = [
+        # (market feature or None, name, job)
+        ("broker_import", "broker_sync", lambda: run_periodic_sync(settings.BROKER_SYNC_INTERVAL_SECONDS)),
+        (
+            "research",
+            "intelligence",
+            lambda: run_daily_pipeline_forever(settings.INTELLIGENCE_PIPELINE_INTERVAL_SECONDS),
+        ),
+        (
+            "research",
+            "signal_evaluation",
+            lambda: run_evaluation_pipeline_forever(settings.EVALUATION_PIPELINE_INTERVAL_SECONDS),
+        ),
+        (None, "weekly_report", run_weekly_report_scheduler_forever),
+        (
+            None,
+            "alert_notifications",
+            lambda: run_alert_notifications_forever(settings.ALERT_NOTIFICATION_INTERVAL_SECONDS),
+        ),
+        ("research", "stock_signals", run_stock_signals_forever),
+        ("research", "hidden_gems", run_hidden_gems_forever),
+        ("research", "forecast_training", run_forecast_training_forever),
+        ("research", "forecast_scoring", run_forecast_scoring_forever),
+    ]
+    return [(name, job) for feature, name, job in jobs if feature is None or market_disabled_reason(feature, name) is None]
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)

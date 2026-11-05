@@ -26,8 +26,8 @@ function NavLinks({ items }: { items: NavItem[] }) {
 
 export function Sidebar() {
   const { entitlements } = useAuth();
-  const { mini, lab } = visibleNav(entitlements);
   const market = useMarket();
+  const { mini, lab } = visibleNav(entitlements, market);
   const [labOpen, setLabOpen] = useState(false);
 
   return (

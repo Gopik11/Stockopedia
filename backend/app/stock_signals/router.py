@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette import status
 
+from app.markets.gating import require_market_feature
 from app.auth.dependencies import require_feature, require_superadmin
 from app.core.config import settings
 from app.core.exceptions import ConflictError
@@ -29,7 +30,7 @@ from app.stock_signals.schemas import (
     StockSignalsResponse,
 )
 
-router = APIRouter(prefix="/stock-signals", tags=["stock-signals"])
+router = APIRouter(prefix="/stock-signals", tags=["stock-signals"], dependencies=[Depends(require_market_feature("research"))])
 
 DISCLAIMER = (
     "Analytical signals only — not investment advice and not a recommendation to buy, sell, or hold. "

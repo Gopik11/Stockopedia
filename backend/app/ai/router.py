@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.markets.gating import market_allows, require_market_feature
 from app.ai import service
 from app.ai.company_synopsis import generate_company_synopsis
 from app.ai.schemas import CompanySynopsisResponse, DailyBriefingRequest, DailyBriefingResponse, SummaryResponse
@@ -27,9 +28,13 @@ from app.streaming.market_stream import market_stream
 from app.streaming.schemas import AIMonitorMessage, LiveMonitorResponse, RiskEvent
 
 router = APIRouter(prefix="/ai", tags=["ai"])
+# Analyst-style commentary (summaries, alpha tiers, allocation views, company
+# write-ups) is research: off on a market without it. The weekly review stays,
+# minus its suggested actions (see weekly_report_analyst).
+RESEARCH = [Depends(require_market_feature("research"))]
 
 
-@router.post("/summary/{account_id}", response_model=SummaryResponse)
+@router.post("/summary/{account_id}", response_model=SummaryResponse, dependencies=RESEARCH)
 def summarize(
     account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> SummaryResponse:
@@ -38,7 +43,7 @@ def summarize(
     return SummaryResponse(**result)
 
 
-@router.post("/daily_briefing", response_model=DailyBriefingResponse)
+@router.post("/daily_briefing", response_model=DailyBriefingResponse, dependencies=RESEARCH)
 def daily_briefing(
     payload: DailyBriefingRequest, current_user: User = Depends(get_current_user)
 ) -> DailyBriefingResponse:
@@ -46,7 +51,7 @@ def daily_briefing(
     return DailyBriefingResponse(**result)
 
 
-@router.get("/company_synopsis/{symbol}", response_model=CompanySynopsisResponse)
+@router.get("/company_synopsis/{symbol}", response_model=CompanySynopsisResponse, dependencies=RESEARCH)
 def company_synopsis(
     symbol: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> CompanySynopsisResponse:
@@ -54,7 +59,7 @@ def company_synopsis(
     return CompanySynopsisResponse(**result)
 
 
-@router.get("/live_monitor", response_model=LiveMonitorResponse)
+@router.get("/live_monitor", response_model=LiveMonitorResponse, dependencies=RESEARCH)
 def live_monitor(current_user: User = Depends(get_current_user)) -> LiveMonitorResponse:
     # market_stream / ai_monitor are a single shared (mock) feed, not per-user data — this
     # endpoint requires a valid login but doesn't filter anything, since there's nothing to
@@ -66,7 +71,7 @@ def live_monitor(current_user: User = Depends(get_current_user)) -> LiveMonitorR
     )
 
 
-@router.post("/predictive_insights", response_model=PredictiveInsightsResponse)
+@router.post("/predictive_insights", response_model=PredictiveInsightsResponse, dependencies=RESEARCH)
 def predictive_insights(
     payload: PredictiveInsightsRequest, current_user: User = Depends(get_current_user)
 ) -> PredictiveInsightsResponse:
@@ -74,7 +79,7 @@ def predictive_insights(
     return PredictiveInsightsResponse(**result)
 
 
-@router.get("/daily_intelligence", response_model=DailyIntelligenceSummaryResponse)
+@router.get("/daily_intelligence", response_model=DailyIntelligenceSummaryResponse, dependencies=RESEARCH)
 def daily_intelligence(
     portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> DailyIntelligenceSummaryResponse:
@@ -85,7 +90,7 @@ def daily_intelligence(
     return DailyIntelligenceSummaryResponse(**result)
 
 
-@router.get("/alpha_analyst", response_model=AlphaAnalystResponse)
+@router.get("/alpha_analyst", response_model=AlphaAnalystResponse, dependencies=RESEARCH)
 def alpha_analyst(
     portfolio_id: int,
     db: Session = Depends(get_db),
@@ -123,14 +128,14 @@ def weekly_report_analyst(
         week_end=record.week_end,
         narrative_summary=ai_analysis.get("narrative_summary", ""),
         key_insights=ai_analysis.get("key_insights", []),
-        recommended_actions=ai_analysis.get("recommended_actions", []),
+        recommended_actions=ai_analysis.get("recommended_actions", []) if market_allows("research") else [],
         regime_outlook=ai_analysis.get("regime_outlook", ""),
         risk_commentary=ai_analysis.get("risk_commentary", ""),
         top_three_this_week=ai_analysis.get("top_three_this_week", []),
     )
 
 
-@router.get("/allocation_analyst", response_model=AllocationAnalystResponse)
+@router.get("/allocation_analyst", response_model=AllocationAnalystResponse, dependencies=RESEARCH)
 def allocation_analyst(
     portfolio_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(get_current_org_id)
 ) -> AllocationAnalystResponse:

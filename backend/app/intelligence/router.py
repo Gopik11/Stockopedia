@@ -4,6 +4,7 @@ from datetime import date as date_type
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
+from app.markets.gating import market_allows, require_market_feature
 from app.auth.dependencies import get_current_org_id, get_current_user_ws, require_write_access
 from app.core.exceptions import UnauthorizedError
 from app.db.session import get_db
@@ -13,7 +14,7 @@ from app.intelligence.schemas import HistorySignalsResponse, RunNowResponse, Sig
 from app.portfolio.service import require_account
 from app.streaming.connection_manager import connection_manager
 
-router = APIRouter(prefix="/intelligence", tags=["intelligence"])
+router = APIRouter(prefix="/intelligence", tags=["intelligence"], dependencies=[Depends(require_market_feature("research"))])
 # Separate, unprefixed router for the WebSocket route: an APIRouter's `prefix` applies to every
 # route registered on it, including `@router.websocket(...)`, so mounting this on `router` above
 # would put it at /intelligence/ws/intelligence instead of the intended top-level /ws/intelligence
@@ -73,6 +74,9 @@ async def ws_intelligence(websocket: WebSocket, token: str | None = None, db: Se
     try:
         get_current_user_ws(token, db)
     except UnauthorizedError:
+        await websocket.close(code=1008)
+        return
+    if not market_allows("research"):
         await websocket.close(code=1008)
         return
 
