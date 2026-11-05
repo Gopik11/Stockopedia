@@ -50,6 +50,9 @@ IN = MarketProfile(
         "Research Analyst or Investment Adviser, and nothing here is a recommendation to buy, sell or hold "
         "any security."
     ),
+    # A licensed NSE/BSE vendor (redistribution rights) or, on staging, a CSV
+    # loader: registered in app.markets.data when they land (Phase 0 PR 7).
+    eod_provider="nse_bse_eod",
 )
 
 MARKETS: dict[str, MarketProfile] = {profile.code: profile for profile in (US, IN)}

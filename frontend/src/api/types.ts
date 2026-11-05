@@ -8,6 +8,7 @@ export interface Instrument {
   sector: string | null;
   currency: string;
   exchange: string | null;
+  isin?: string | null;
 }
 
 export type RegistrationType = "taxable" | "ira_traditional" | "ira_roth" | "401k" | "other";

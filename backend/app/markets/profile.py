@@ -30,9 +30,12 @@ class MarketProfile:
     # off for every org regardless of plan.
     features: dict[str, bool] = field(default_factory=dict)
     disclaimer: str = ""
+    # Key into app.markets.data.PROVIDERS: where core EOD prices come from.
+    eod_provider: str = "yahoo"
 
     def public_dict(self) -> dict:
         """What GET /market returns to the frontend."""
         data = asdict(self)
         data["exchanges"] = list(self.exchanges)
+        data.pop("eod_provider")  # an implementation detail, not for the UI
         return data

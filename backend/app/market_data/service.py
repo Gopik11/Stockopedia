@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.exceptions import ExternalServiceError
 from app.db.models.instrument import Instrument
 from app.market_data.cache import cache_get, cache_set
+from app.markets.registry import get_market
 from app.market_data.schemas import FXRateResponse, PriceResponse, SectorResponse
 
 
@@ -33,7 +34,7 @@ def get_price(symbol: str) -> PriceResponse:
     result = PriceResponse(
         symbol=symbol,
         price=float(payload["price"]),
-        currency=payload.get("currency", "USD"),
+        currency=payload.get("currency", get_market().currency),
         as_of=datetime.now(timezone.utc),
         source="market_data_api",
     )

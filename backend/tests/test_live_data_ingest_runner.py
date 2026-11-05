@@ -41,7 +41,7 @@ SAMPLE_ROWS = [
 
 
 def test_run_ingestion_for_symbol_posts_the_correct_csv_and_summarizes(monkeypatch):
-    monkeypatch.setattr("app.live_data.ingest_runner.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
     session = FakeSession()
 
     summary = run_ingestion_for_symbol(session, "AAPL")
@@ -61,7 +61,7 @@ def test_run_ingestion_for_symbol_posts_the_correct_csv_and_summarizes(monkeypat
 
 
 def test_run_ingestion_for_symbol_with_no_fetched_rows(monkeypatch):
-    monkeypatch.setattr("app.live_data.ingest_runner.fetch_ohlcv", lambda symbol, range_="1y": [])
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", lambda symbol, range_="1y": [])
     session = FakeSession()
 
     summary = run_ingestion_for_symbol(session, "AAPL")
@@ -72,7 +72,7 @@ def test_run_ingestion_for_symbol_with_no_fetched_rows(monkeypatch):
 
 
 def test_run_ingestion_for_symbol_retries_and_eventually_succeeds(monkeypatch):
-    monkeypatch.setattr("app.live_data.ingest_runner.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
     monkeypatch.setattr("app.live_data.ingest_runner.time.sleep", lambda seconds: None)
     session = FakeSession(fail_times=1)  # fails once, succeeds on the retry
 
@@ -83,7 +83,7 @@ def test_run_ingestion_for_symbol_retries_and_eventually_succeeds(monkeypatch):
 
 
 def test_run_ingestion_for_symbol_gives_up_after_max_attempts(monkeypatch):
-    monkeypatch.setattr("app.live_data.ingest_runner.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
     monkeypatch.setattr("app.live_data.ingest_runner.time.sleep", lambda seconds: None)
     session = FakeSession(fail_times=MAX_ATTEMPTS)
 
@@ -99,7 +99,7 @@ def test_run_ingestion_for_symbol_surfaces_fetch_failures(monkeypatch):
     def _raise(symbol, range_="1y"):
         raise ExternalServiceError("Yahoo is down")
 
-    monkeypatch.setattr("app.live_data.ingest_runner.fetch_ohlcv", _raise)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", _raise)
     monkeypatch.setattr("app.live_data.ingest_runner.time.sleep", lambda seconds: None)
     session = FakeSession()
 
@@ -110,7 +110,7 @@ def test_run_ingestion_for_symbol_surfaces_fetch_failures(monkeypatch):
 
 
 def test_run_ingestion_for_all_processes_every_symbol(monkeypatch):
-    monkeypatch.setattr("app.live_data.ingest_runner.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", lambda symbol, range_="1y": SAMPLE_ROWS)
     monkeypatch.setattr("app.live_data.ingest_runner.time.sleep", lambda seconds: None)
     session = FakeSession(responses=[
         DummyResponse(200, {"total_rows": 2, "successful": 2, "failed": 0, "errors": []}),

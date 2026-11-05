@@ -17,6 +17,7 @@ class InstrumentRead(BaseModel):
     sector: str | None
     currency: str
     exchange: str | None
+    isin: str | None = None
 
 
 RegistrationType = Literal["taxable", "ira_traditional", "ira_roth", "401k", "other"]
@@ -26,7 +27,8 @@ LotMethod = Literal["fifo", "spec_id"]
 class AccountCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     broker: str | None = None
-    base_currency: str = Field(default="USD", min_length=3, max_length=10)
+    # None = the deployment market's currency (USD on US, INR on India).
+    base_currency: str | None = Field(default=None, min_length=3, max_length=10)
     registration_type: RegistrationType = "taxable"
     lot_method: LotMethod = "fifo"
 

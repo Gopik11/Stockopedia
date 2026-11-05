@@ -21,7 +21,7 @@ def test_status_with_no_ingested_data_returns_empty_but_valid_report(client):
 
 def test_run_ingestion_fetches_and_persists_via_the_real_ingest_service(client, monkeypatch):
     monkeypatch.setattr(
-        "app.live_data.router.fetch_market_data.fetch_ohlcv",
+        "app.live_data.fetch_market_data.fetch_ohlcv",
         lambda symbol, range_="1y": SAMPLE_ROWS if symbol == "AAPL" else [],
     )
     monkeypatch.setattr("app.live_data.router.time.sleep", lambda seconds: None)
@@ -50,7 +50,7 @@ def test_run_ingestion_with_no_symbols_defaults_to_the_full_universe(client, mon
         fetched_symbols.append(symbol)
         return []
 
-    monkeypatch.setattr("app.live_data.router.fetch_market_data.fetch_ohlcv", fake_fetch)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", fake_fetch)
     monkeypatch.setattr("app.live_data.router.time.sleep", lambda seconds: None)
 
     response = client.post("/live_data/run_ingestion", json={})
@@ -69,7 +69,7 @@ def test_run_ingestion_continues_past_a_fetch_failure(client, monkeypatch):
             raise ExternalServiceError("Yahoo is down")
         return msft_rows if symbol == "MSFT" else []
 
-    monkeypatch.setattr("app.live_data.router.fetch_market_data.fetch_ohlcv", fake_fetch)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", fake_fetch)
     monkeypatch.setattr("app.live_data.router.time.sleep", lambda seconds: None)
 
     response = client.post("/live_data/run_ingestion", json={"symbols": ["AAPL", "MSFT"]})
@@ -120,7 +120,7 @@ def test_run_ingestion_with_no_symbols_also_fetches_a_held_symbol_outside_the_un
         fetched_symbols.append(symbol)
         return [{**row, "symbol": symbol} for row in SAMPLE_ROWS] if symbol == "AMZN" else []
 
-    monkeypatch.setattr("app.live_data.router.fetch_market_data.fetch_ohlcv", fake_fetch)
+    monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", fake_fetch)
     monkeypatch.setattr("app.live_data.router.time.sleep", lambda seconds: None)
 
     response = client.post("/live_data/run_ingestion", json={})
@@ -145,7 +145,7 @@ def test_price_history_is_shared_across_users_not_isolated_per_tenant(client, se
     deliberately NOT filtered per user. Two different authenticated users
     ingesting/reading the same symbol see the exact same shared rows."""
     monkeypatch.setattr(
-        "app.live_data.router.fetch_market_data.fetch_ohlcv",
+        "app.live_data.fetch_market_data.fetch_ohlcv",
         lambda symbol, range_="1y": SAMPLE_ROWS if symbol == "AAPL" else [],
     )
     monkeypatch.setattr("app.live_data.router.time.sleep", lambda seconds: None)
