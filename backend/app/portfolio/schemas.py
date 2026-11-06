@@ -20,7 +20,10 @@ class InstrumentRead(BaseModel):
     isin: str | None = None
 
 
-RegistrationType = Literal["taxable", "ira_traditional", "ira_roth", "401k", "other"]
+# US: taxable, IRA/401(k) (drive wash-sale IRA-trap detection). India: an
+# individual demat is "taxable"; joint, HUF and NRI (NRE/NRO) holdings are
+# recorded for the tax work in Phase 1 and treated like taxable until then.
+RegistrationType = Literal["taxable", "ira_traditional", "ira_roth", "401k", "other", "joint", "huf", "nri_nre", "nri_nro"]
 LotMethod = Literal["fifo", "spec_id"]
 
 

@@ -2,12 +2,13 @@ import { useState, type FormEvent } from "react";
 import type { Account, LotMethod, RegistrationType } from "../../api/types";
 import { ApiError } from "../../api/client";
 import { Button } from "../ui/Button";
+import { useMarket } from "../../market/MarketProvider";
 
 interface CreateAccountFormProps {
   onCreate: (name: string, registrationType: RegistrationType, lotMethod: LotMethod) => Promise<Account>;
 }
 
-const REGISTRATION_TYPE_OPTIONS: { value: RegistrationType; label: string }[] = [
+const US_REGISTRATION_TYPES: { value: RegistrationType; label: string }[] = [
   { value: "taxable", label: "Taxable" },
   { value: "ira_traditional", label: "Traditional IRA" },
   { value: "ira_roth", label: "Roth IRA" },
@@ -15,7 +16,18 @@ const REGISTRATION_TYPE_OPTIONS: { value: RegistrationType; label: string }[] = 
   { value: "other", label: "Other" },
 ];
 
+const INDIA_REGISTRATION_TYPES: { value: RegistrationType; label: string }[] = [
+  { value: "taxable", label: "Individual" },
+  { value: "joint", label: "Joint" },
+  { value: "huf", label: "HUF" },
+  { value: "nri_nre", label: "NRI (NRE)" },
+  { value: "nri_nro", label: "NRI (NRO)" },
+  { value: "other", label: "Other" },
+];
+
 export function CreateAccountForm({ onCreate }: CreateAccountFormProps) {
+  const india = useMarket().code === "IN";
+  const registrationTypes = india ? INDIA_REGISTRATION_TYPES : US_REGISTRATION_TYPES;
   const [name, setName] = useState("");
   const [registrationType, setRegistrationType] = useState<RegistrationType>("taxable");
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +55,7 @@ export function CreateAccountForm({ onCreate }: CreateAccountFormProps) {
     <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-3">
       <input
         className="w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 text-sm"
-        placeholder="Account name (e.g. Roth IRA)"
+        placeholder={india ? "Account name (e.g. Family demat)" : "Account name (e.g. Roth IRA)"}
         value={name}
         onChange={(e) => setName(e.target.value)}
         required
@@ -53,7 +65,7 @@ export function CreateAccountForm({ onCreate }: CreateAccountFormProps) {
         value={registrationType}
         onChange={(e) => setRegistrationType(e.target.value as RegistrationType)}
       >
-        {REGISTRATION_TYPE_OPTIONS.map((opt) => (
+        {registrationTypes.map((opt) => (
           <option key={opt.value} value={opt.value}>
             {opt.label}
           </option>

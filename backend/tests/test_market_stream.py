@@ -9,7 +9,7 @@ from app.streaming.market_stream import (
     EXTENDED_SESSION_VOLATILITY,
     REGULAR_SESSION_VOLATILITY,
     MarketStream,
-    is_us_equity_market_open,
+    is_market_open,
 )
 
 _EASTERN = ZoneInfo("America/New_York")
@@ -21,20 +21,20 @@ def _eastern(year, month, day, hour, minute=0):
 
 def test_market_open_during_regular_weekday_hours():
     # Tuesday, 2024-01-02, 10:00 ET
-    assert is_us_equity_market_open(_eastern(2024, 1, 2, 10, 0)) is True
+    assert is_market_open(_eastern(2024, 1, 2, 10, 0)) is True
 
 
 def test_market_closed_before_open():
-    assert is_us_equity_market_open(_eastern(2024, 1, 2, 9, 0)) is False
+    assert is_market_open(_eastern(2024, 1, 2, 9, 0)) is False
 
 
 def test_market_closed_after_close():
-    assert is_us_equity_market_open(_eastern(2024, 1, 2, 16, 30)) is False
+    assert is_market_open(_eastern(2024, 1, 2, 16, 30)) is False
 
 
 def test_market_closed_on_weekend():
     # Saturday, 2024-01-06, mid-day ET
-    assert is_us_equity_market_open(_eastern(2024, 1, 6, 12, 0)) is False
+    assert is_market_open(_eastern(2024, 1, 6, 12, 0)) is False
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +78,7 @@ class _RecordingRng:
 
 @pytest.mark.asyncio
 async def test_tick_dampens_volatility_when_market_closed(monkeypatch):
-    monkeypatch.setattr(market_stream_module, "is_us_equity_market_open", lambda: False)
+    monkeypatch.setattr(market_stream_module, "is_market_open", lambda: False)
     stream = MarketStream(symbols=["AAPL"])
     recorder = _RecordingRng()
     stream._rng = recorder
@@ -90,7 +90,7 @@ async def test_tick_dampens_volatility_when_market_closed(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_tick_uses_regular_volatility_when_market_open(monkeypatch):
-    monkeypatch.setattr(market_stream_module, "is_us_equity_market_open", lambda: True)
+    monkeypatch.setattr(market_stream_module, "is_market_open", lambda: True)
     stream = MarketStream(symbols=["AAPL"])
     recorder = _RecordingRng()
     stream._rng = recorder
@@ -98,3 +98,34 @@ async def test_tick_uses_regular_volatility_when_market_open(monkeypatch):
     await stream.tick()
 
     assert recorder.calls == [(0, REGULAR_SESSION_VOLATILITY)]
+
+
+def test_us_market_hours_now_respect_nyse_holidays(market):
+    market("US")
+    assert is_market_open(_eastern(2026, 11, 26, 11, 0)) is False  # Thanksgiving, mid-session
+
+
+def test_india_streams_an_nse_basket_on_indian_hours(market):
+    market("IN")
+    stream = MarketStream()
+    assert stream.symbols == ["NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY"]
+    ist = ZoneInfo("Asia/Kolkata")
+    assert is_market_open(datetime(2026, 11, 5, 9, 15, tzinfo=ist)) is True  # NSE open
+    assert is_market_open(datetime(2026, 11, 5, 15, 30, tzinfo=ist)) is False  # NSE close
+    assert is_market_open(datetime(2026, 11, 5, 10, 0, tzinfo=ZoneInfo("America/New_York"))) is False  # 20:30 IST
+    assert is_market_open(datetime(2026, 1, 26, 11, 0, tzinfo=ist)) is False  # Republic Day
+
+
+@pytest.mark.asyncio
+async def test_india_ticks_carry_the_nse_exchange(market, monkeypatch):
+    market("IN")
+    monkeypatch.setattr(market_stream_module, "is_market_open", lambda: True)
+    ticks = await MarketStream().tick()
+    assert {t["symbol"]: t["exchange"] for t in ticks} == {
+        "NSE:RELIANCE": "NSE", "NSE:TCS": "NSE", "NSE:HDFCBANK": "NSE", "NSE:INFY": "NSE",
+    }
+
+
+def test_us_basket_is_unchanged(market):
+    market("US")
+    assert MarketStream().symbols == ["AAPL", "MSFT", "GOOGL", "AMZN"]
