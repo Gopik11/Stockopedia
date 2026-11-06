@@ -165,6 +165,7 @@ def create_trade(
     price: float,
     fee: float,
     trade_date: datetime,
+    broker: str | None = None,
 ) -> Trade:
     trade = Trade(
         account_id=account_id,
@@ -175,6 +176,7 @@ def create_trade(
         price=price,
         fee=fee,
         trade_date=trade_date,
+        broker=broker,
     )
     db.add(trade)
     db.commit()

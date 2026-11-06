@@ -78,6 +78,21 @@ vi.mock("../../hooks/usePortfolio", () => ({
   useCreateTrade: () => ({ submit: submitMock, submitting: false, error: null }),
   useCreateAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
   useCsvIngest: () => ({ upload: vi.fn(), submitting: false, error: null }),
+  useTrades: () => ({
+    trades: [
+      {
+        id: 7, account_id: 1, trade_type: "BUY", quantity: 10, price: 100, fee: 0,
+        trade_date: "2026-03-15T00:00:00Z", broker: "Zerodha", created_at: "2026-03-15T00:00:00Z",
+        instrument: {
+          id: 1, symbol: "AAPL", name: "Apple Inc.", asset_class: null, sector: "Technology",
+          currency: "USD", exchange: "NASDAQ",
+        },
+      },
+    ],
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 const submitMock = vi.fn().mockResolvedValue({ id: 1 });
@@ -149,5 +164,21 @@ describe("HoldingsPage", () => {
 
     await waitFor(() => expect(runIngestionMock).toHaveBeenCalled());
     expect(refetchSummaryMock).toHaveBeenCalled();
+  });
+});
+
+describe("HoldingsPage transactions", () => {
+  it("lists recorded trades with company, sector, exchange, broker and account", () => {
+    render(
+      <MemoryRouter>
+        <HoldingsPage />
+      </MemoryRouter>,
+    );
+    const row = screen.getByText("Zerodha").closest("tr")!;
+    expect(row.textContent).toContain("2026-03-15");
+    expect(row.textContent).toContain("Apple Inc.");
+    expect(row.textContent).toContain("Technology");
+    expect(row.textContent).toContain("NASDAQ");
+    expect(row.textContent).toContain("Main");
   });
 });

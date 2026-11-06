@@ -104,6 +104,10 @@ def create_trade(
         fee=payload.fee,
         trade_date=payload.trade_date,
         org_id=org_id,
+        company_name=payload.company_name,
+        sector=payload.sector,
+        exchange=payload.exchange,
+        broker=payload.broker,
     )
     return TradeRead.model_validate(trade)
 
@@ -123,7 +127,12 @@ def list_trades(
 async def ingest_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     org_id: uuid.UUID = Depends(require_write_access),
 ) -> CSVIngestResult:
+    """Trades from a CSV: StockNova's template or a broker-style export
+    (Transaction_Date, Transaction_Type, Stock_Symbol, Company_Name, Sector,
+    Quantity, Price_INR, Exchange, Broker, Account) — see
+    app.utils.csv_parser. Accounts named in the file are created if missing."""
     file_bytes = await file.read()
-    return service.ingest_trades_csv(db, file_bytes, org_id)
+    return service.ingest_trades_csv(db, file_bytes, org_id, user_id=current_user.id)

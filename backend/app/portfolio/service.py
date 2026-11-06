@@ -1,12 +1,15 @@
 import uuid
 from datetime import datetime
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import entitlements as entitlements_module
 from app.core.exceptions import NotFoundError, PaymentRequiredError, ValidationAppError
 from app.db.models.account import Account
+from app.db.models.instrument import Instrument
 from app.db.models.organization import Organization
+from app.markets.listings import listing_symbol
 from app.db.models.trade import Trade, TradeType
 from app.portfolio import crud
 from app.portfolio.schemas import AccountCreate, CSVIngestResult, CSVIngestRowError
@@ -52,9 +55,20 @@ def record_trade(
     fee: float,
     trade_date: datetime,
     org_id: uuid.UUID,
+    company_name: str | None = None,
+    sector: str | None = None,
+    exchange: str | None = None,
+    broker: str | None = None,
 ) -> Trade:
-    require_account(db, account_id, org_id)
-    instrument = crud.get_or_create_instrument(db, symbol)
+    account = require_account(db, account_id, org_id)
+    # India stores each exchange listing separately (NSE:/BSE:); the exchange
+    # column picks which one a bare symbol means.
+    symbol = listing_symbol(symbol, exchange)
+    instrument = crud.get_or_create_instrument(db, symbol, name=company_name)
+    _fill_instrument_details(db, instrument, company_name, sector, exchange)
+    if broker and not account.broker:
+        account.broker = broker
+        db.commit()
 
     if trade_type == TradeType.SELL:
         position = crud.get_position(db, account_id, instrument.id)
@@ -64,26 +78,74 @@ def record_trade(
                 f"Cannot sell {quantity} of {instrument.symbol}: only {current_quantity} held"
             )
 
-    trade = crud.create_trade(db, account_id, org_id, instrument.id, trade_type, quantity, price, fee, trade_date)
+    trade = crud.create_trade(
+        db, account_id, org_id, instrument.id, trade_type, quantity, price, fee, trade_date, broker=broker
+    )
     crud.recompute_position_from_trades(db, account_id, org_id, instrument.id)
     on_trade_recorded(db, account_id, org_id, instrument.id)
     return trade
 
 
-def ingest_trades_csv(db: Session, file_bytes: bytes, org_id: uuid.UUID) -> CSVIngestResult:
+def _fill_instrument_details(
+    db: Session, instrument: Instrument, company_name: str | None, sector: str | None, exchange: str | None
+) -> None:
+    """Fill in what the instrument doesn't know yet — never overwrite data
+    that's already there (e.g. a sector from fundamentals classification)."""
+    changed = False
+    if company_name and instrument.name == instrument.symbol:
+        instrument.name, changed = company_name.strip(), True
+    if sector and not instrument.sector:
+        instrument.sector, changed = sector.strip(), True
+    if exchange and not instrument.exchange:
+        instrument.exchange, changed = exchange.strip().upper(), True
+    if changed:
+        db.commit()
+
+
+def _resolve_account_id(
+    db: Session, row: dict, org_id: uuid.UUID, user_id: uuid.UUID | None, created: list[str]
+) -> int:
+    """A row's account: its numeric account_id, or its Account name — matched
+    case-insensitively within the workspace, and created (subject to the
+    plan's account limit) when it doesn't exist yet."""
+    if row["account_id"] is not None:
+        return row["account_id"]
+    name = row["account_name"].strip()
+    account = db.scalar(
+        select(Account).where(Account.org_id == org_id, func.lower(Account.name) == name.lower())
+    )
+    if account is not None:
+        return account.id
+    if user_id is None:
+        raise ValidationAppError(f"Account '{name}' doesn't exist")
+    account = create_account(db, AccountCreate(name=name, broker=row.get("broker")), org_id, user_id)
+    created.append(account.name)
+    return account.id
+
+
+def ingest_trades_csv(
+    db: Session, file_bytes: bytes, org_id: uuid.UUID, user_id: uuid.UUID | None = None
+) -> CSVIngestResult:
     try:
         rows, parse_errors = parse_trades_csv(file_bytes)
     except ValueError as exc:
         raise ValidationAppError(str(exc)) from exc
 
     errors: list[CSVIngestRowError] = list(parse_errors)
+    accounts_created: list[str] = []
     successful = 0
+
+    # Oldest first (buys before sells on the same day), whatever order the
+    # file lists them in — exports are often newest-first, and a sell can't
+    # be recorded before the buy it closes.
+    rows.sort(key=lambda r: (r["trade_date"], 0 if r["trade_type"] == TradeType.BUY else 1, r["row_number"]))
 
     for row in rows:
         try:
+            account_id = _resolve_account_id(db, row, org_id, user_id, accounts_created)
             record_trade(
                 db,
-                account_id=row["account_id"],
+                account_id=account_id,
                 symbol=row["symbol"],
                 trade_type=row["trade_type"],
                 quantity=row["quantity"],
@@ -91,11 +153,22 @@ def ingest_trades_csv(db: Session, file_bytes: bytes, org_id: uuid.UUID) -> CSVI
                 fee=row["fee"],
                 trade_date=row["trade_date"],
                 org_id=org_id,
+                company_name=row["company_name"],
+                sector=row["sector"],
+                exchange=row["exchange"],
+                broker=row["broker"],
             )
             successful += 1
         except Exception as exc:
             db.rollback()
             errors.append(CSVIngestRowError(row_number=row["row_number"], error=str(exc)))
 
+    errors.sort(key=lambda e: e.row_number)
     total_rows = successful + len(errors)
-    return CSVIngestResult(total_rows=total_rows, successful=successful, failed=len(errors), errors=errors)
+    return CSVIngestResult(
+        total_rows=total_rows,
+        successful=successful,
+        failed=len(errors),
+        errors=errors,
+        accounts_created=accounts_created,
+    )

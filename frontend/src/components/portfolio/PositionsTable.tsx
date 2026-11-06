@@ -48,6 +48,7 @@ export function PositionsTable({ positions, onQuickTrade, accountId }: Positions
           ),
         },
         { key: "name", header: "Name", render: (p) => p.name },
+        { key: "sector", header: "Sector", render: (p) => p.sector || "—" },
         { key: "quantity", header: "Qty", render: (p) => formatNumber(p.quantity) },
         { key: "avg_cost", header: "Avg Price", render: (p) => p.avg_cost.toFixed(2) },
         {

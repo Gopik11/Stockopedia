@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import type { CreateTradeInput } from "../../api/portfolio";
 import type { TradeType } from "../../api/types";
 import { Button } from "../ui/Button";
 import { getActiveMarket } from "../../market/format";
@@ -11,7 +12,32 @@ export interface TradeFormValues {
   price: number;
   fee: number;
   tradeDate: string;
+  // Optional details (blank = not given).
+  exchange?: string;
+  companyName?: string;
+  sector?: string;
+  broker?: string;
 }
+
+/** The API request for a submitted form; blank optional details are left out. */
+export function toCreateTradeInput(values: TradeFormValues): CreateTradeInput {
+  const optional = (value?: string) => (value && value.trim() ? value.trim() : undefined);
+  return {
+    account_id: values.accountId,
+    symbol: values.symbol,
+    trade_type: values.tradeType,
+    quantity: values.quantity,
+    price: values.price,
+    fee: values.fee,
+    trade_date: values.tradeDate,
+    exchange: optional(values.exchange),
+    company_name: optional(values.companyName),
+    sector: optional(values.sector),
+    broker: optional(values.broker),
+  };
+}
+
+const INPUT = "rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
 interface TradeFormProps {
   accountId: number;
@@ -27,6 +53,12 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
   const [price, setPrice] = useState("");
   const [fee, setFee] = useState("0");
   const [tradeDate, setTradeDate] = useState(() => new Date().toISOString().slice(0, 16));
+  const india = getActiveMarket().code === "IN";
+  const [exchange, setExchange] = useState("NSE");
+  const [showDetails, setShowDetails] = useState(false);
+  const [companyName, setCompanyName] = useState("");
+  const [sector, setSector] = useState("");
+  const [broker, setBroker] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -43,11 +75,17 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
         price: Number(price),
         fee: Number(fee),
         tradeDate: new Date(tradeDate).toISOString(),
+        exchange: india ? exchange : undefined,
+        companyName,
+        sector,
+        broker,
       });
       setSymbol("");
       setQuantity("");
       setPrice("");
       setFee("0");
+      setCompanyName("");
+      setSector("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to record trade");
     } finally {
@@ -64,6 +102,18 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
         onChange={(e) => setSymbol(e.target.value.toUpperCase())}
         required
       />
+      {india && (
+        <select
+          className={INPUT}
+          aria-label="Exchange"
+          value={exchange}
+          onChange={(e) => setExchange(e.target.value)}
+          title="Used when the symbol has no NSE:/BSE: prefix"
+        >
+          <option value="NSE">NSE</option>
+          <option value="BSE">BSE</option>
+        </select>
+      )}
       <select
         className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         value={tradeType}
@@ -104,6 +154,20 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
         value={tradeDate}
         onChange={(e) => setTradeDate(e.target.value)}
       />
+      <button
+        type="button"
+        className="col-span-full justify-self-start text-sm font-medium text-brand-600 hover:text-brand-700"
+        onClick={() => setShowDetails((open) => !open)}
+      >
+        {showDetails ? "− Hide details" : "+ Company, sector, broker (optional)"}
+      </button>
+      {showDetails && (
+        <>
+          <input className={INPUT} placeholder="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+          <input className={INPUT} placeholder="Sector" value={sector} onChange={(e) => setSector(e.target.value)} />
+          <input className={INPUT} placeholder="Broker" value={broker} onChange={(e) => setBroker(e.target.value)} />
+        </>
+      )}
       <div className="col-span-full flex items-center gap-3">
         <Button type="submit" disabled={submitting}>
           {submitting ? "Recording…" : "Record Trade"}

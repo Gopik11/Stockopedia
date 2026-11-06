@@ -86,3 +86,39 @@ describe("India copy on shared pages", () => {
     expect(screen.getByText(/scenario and predictive risk suite/)).toBeInTheDocument();
   });
 });
+
+describe("India trade entry and import", () => {
+  beforeEach(() => setActiveMarket(IN_MARKET));
+  afterEach(() => setActiveMarket(US_MARKET));
+
+  it("records exchange, company, sector and broker with a trade", async () => {
+    const { TradeForm, toCreateTradeInput } = await import("../../components/portfolio/TradeForm");
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<TradeForm accountId={3} onSubmit={onSubmit} />);
+
+    await user.type(screen.getByPlaceholderText(/Symbol/), "reliance");
+    await user.selectOptions(screen.getByLabelText("Exchange"), "BSE");
+    await user.type(screen.getByPlaceholderText("Quantity"), "10");
+    await user.type(screen.getByPlaceholderText("Price"), "1250.5");
+    await user.click(screen.getByRole("button", { name: /Company, sector, broker/ }));
+    await user.type(screen.getByPlaceholderText("Company name"), "Reliance Industries Ltd");
+    await user.type(screen.getByPlaceholderText("Sector"), "Energy");
+    await user.type(screen.getByPlaceholderText("Broker"), "Zerodha");
+    await user.click(screen.getByRole("button", { name: /record trade/i }));
+
+    const values = onSubmit.mock.calls[0][0];
+    expect(toCreateTradeInput(values)).toMatchObject({
+      account_id: 3, symbol: "RELIANCE", exchange: "BSE", company_name: "Reliance Industries Ltd",
+      sector: "Energy", broker: "Zerodha", quantity: 10, price: 1250.5,
+    });
+  });
+
+  it("explains the broker-style import columns", async () => {
+    const { CsvUploadForm } = await import("../../components/portfolio/CsvUploadForm");
+    render(<CsvUploadForm onUpload={vi.fn()} />);
+    expect(
+      screen.getByText(/Transaction_Date, Transaction_Type, Stock_Symbol, Company_Name, Sector, Quantity, Price_INR, Exchange, Broker, Account/),
+    ).toBeInTheDocument();
+  });
+});
