@@ -1,0 +1,106 @@
+name: Deploy India staging
+
+# StockNova India (MARKET=IN) as a separate, resource-capped test stack on the
+# same VPS as production, run by the same self-hosted runner. Manual dispatch
+# only: nothing here runs on push, and it never touches the production stack
+# (`stocknova` project, ~/stocknova) or any other app on the host.
+#
+#   - Compose project `stocknova-in`: its own containers, network and
+#     database volume.
+#   - Config lives in ~/stocknova-in/.env, created on the first run with
+#     freshly generated secrets (never printed; edit the file on the server
+#     to change anything).
+#   - Hard caps from deploy/india-staging/compose.caps.yml (~1 GB, 1.75 CPUs).
+#   - Prices come from the free Yahoo NSE/BSE feed (EOD_PROVIDER=yahoo_india),
+#     which the backend refuses in production — this is testing only.
+#   - Frontend http://HOST:8280, API http://HOST:8200 (HOST = repo variable
+#     INDIA_STAGING_HOST, default the VPS IP).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to deploy"
+        type: string
+        default: "main"
+      logs_only:
+        description: "Skip the redeploy, just print status and recent backend logs"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-india-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, stocknova-vps]
+    env:
+      STAGING_DIR: /root/stocknova-in
+      PUBLIC_HOST: ${{ vars.INDIA_STAGING_HOST || '145.223.90.247' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref }}
+
+      - name: Create the staging .env on first run
+        if: ${{ github.event.inputs.logs_only != 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$STAGING_DIR"
+          if [ -f "$STAGING_DIR/.env" ]; then
+            echo "Using existing $STAGING_DIR/.env"
+            exit 0
+          fi
+          umask 077
+          fernet_key="$(openssl rand -base64 32 | tr '+/' '-_')"
+          cat > "$STAGING_DIR/.env" <<EOF
+          ENV=staging
+          MARKET=IN
+          EOD_PROVIDER=yahoo_india
+          POSTGRES_USER=stocknova
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          POSTGRES_DB=stocknova_in
+          POSTGRES_PORT=25433
+          REDIS_PORT=26380
+          BACKEND_PORT=8200
+          FRONTEND_PORT=8280
+          CORS_ORIGINS=http://$PUBLIC_HOST:8280
+          VITE_API_BASE_URL=http://$PUBLIC_HOST:8200
+          VITE_WS_BASE_URL=ws://$PUBLIC_HOST:8200
+          JWT_SECRET_KEY=$(openssl rand -hex 32)
+          BROKER_ENCRYPTION_KEY=$fernet_key
+          EOF
+          sed -i 's/^ *//' "$STAGING_DIR/.env"
+          echo "Created $STAGING_DIR/.env (secrets generated, not shown)"
+
+      - name: Build and start the stack
+        if: ${{ github.event.inputs.logs_only != 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -p stocknova-in --env-file "$STAGING_DIR/.env" \
+            -f docker-compose.yml -f deploy/india-staging/compose.caps.yml up -d --build
+          for i in $(seq 1 60); do
+            if curl -fsS -m 5 http://127.0.0.1:8200/health >/dev/null 2>&1; then
+              echo "Backend healthy after ~$((i * 5))s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Backend not healthy after 5 minutes" >&2
+          exit 1
+
+      - name: Status (diagnostic)
+        if: always()
+        shell: bash
+        run: |
+          compose=(docker compose -p stocknova-in --env-file "$STAGING_DIR/.env" -f docker-compose.yml -f deploy/india-staging/compose.caps.yml)
+          "${compose[@]}" ps || true
+          curl -sS -m 5 http://127.0.0.1:8200/market | head -c 300 || true; echo
+          docker stats --no-stream --format "{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}" $("${compose[@]}" ps -q) || true
+          echo "--- host memory"; free -m
+          echo "--- production StockNova (must stay up)"; docker compose -p stocknova ps --format "{{.Name}} {{.Status}}" || true
+          echo "--- recent backend logs"
+          "${compose[@]}" logs backend --no-color --tail 2000 2>/dev/null | { grep -v 'GET /health' || true; } | tail -n 80

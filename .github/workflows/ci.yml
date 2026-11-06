@@ -32,6 +32,17 @@ jobs:
       - name: Run backend test suite
         run: pytest -q
 
+      # The India deployment (MARKET=IN) booted as India from startup, plus
+      # the market-specific tests, so a change that only breaks India fails
+      # here rather than on staging.
+      - name: Run India market suite (MARKET=IN)
+        env:
+          MARKET: IN
+        run: >-
+          pytest -q tests/test_india_smoke.py tests/test_markets.py tests/test_market_gating.py
+          tests/test_india_listings.py tests/test_calendars.py tests/test_tax_regimes.py
+          tests/test_market_data_provider.py
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -71,9 +82,10 @@ jobs:
       - name: Build frontend image
         run: docker build -t stocknova-frontend:ci ./frontend
 
-      - name: Validate docker-compose.yml
+      - name: Validate docker-compose.yml (and the India staging caps)
         run: |
           docker compose config > /dev/null
+          docker compose -f docker-compose.yml -f deploy/india-staging/compose.caps.yml config > /dev/null
         env:
           JWT_SECRET_KEY: ci-validation-only-not-a-real-secret
           BROKER_ENCRYPTION_KEY: Y2ktdmFsaWRhdGlvbi1vbmx5LW5vdC1hLXJlYWwta2V5ISE=
