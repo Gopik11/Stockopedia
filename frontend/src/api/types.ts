@@ -49,6 +49,8 @@ export interface PositionMarketData {
   id: number;
   symbol: string;
   name: string;
+  sector?: string | null;
+  exchange?: string | null;
   quantity: number;
   avg_cost: number;
   invested_value: number;
@@ -83,6 +85,7 @@ export interface Trade {
   price: number;
   fee: number;
   trade_date: string;
+  broker?: string | null;
   created_at: string;
 }
 
@@ -96,6 +99,7 @@ export interface CsvIngestResult {
   successful: number;
   failed: number;
   errors: CsvIngestRowError[];
+  accounts_created?: string[];
 }
 
 export interface PriceResponse {

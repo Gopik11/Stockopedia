@@ -34,6 +34,20 @@ def split_listing(symbol: str) -> tuple[str | None, str]:
     return None, symbol
 
 
+def listing_symbol(symbol: str, exchange: str | None = None) -> str:
+    """The symbol a trade is stored under. India: an exchange listing
+    (`RELIANCE` + `BSE` -> `BSE:RELIANCE`; no exchange -> NSE, the primary
+    one; an already-prefixed symbol is kept). US: the bare symbol."""
+    symbol = symbol.strip().upper()
+    if get_market().code != "IN":
+        return symbol
+    prefix, code = split_listing(symbol)
+    if prefix:
+        return f"{prefix}:{code}"
+    exchange = (exchange or "").strip().upper()
+    return f"{exchange if exchange in INDIA_EXCHANGES else 'NSE'}:{symbol}"
+
+
 def default_universe() -> list[str]:
     """The symbols ingestion and Data Validation cover by default (each org's
     own holdings are added on top)."""

@@ -77,6 +77,13 @@ class TradeCreate(BaseModel):
     price: float = Field(gt=0)
     fee: float = Field(default=0.0, ge=0)
     trade_date: datetime
+    # Optional details (e.g. from a broker's transactions export). Company
+    # name, sector and exchange fill in the instrument where it doesn't have
+    # them yet; on India the exchange picks the listing (NSE:/BSE:).
+    company_name: str | None = Field(default=None, max_length=255)
+    sector: str | None = Field(default=None, max_length=100)
+    exchange: str | None = Field(default=None, max_length=50)
+    broker: str | None = Field(default=None, max_length=100)
 
 
 class TradeRead(BaseModel):
@@ -90,6 +97,7 @@ class TradeRead(BaseModel):
     price: float
     fee: float
     trade_date: datetime
+    broker: str | None = None
     created_at: datetime
 
 
@@ -111,6 +119,8 @@ class PositionMarketData(BaseModel):
     id: int
     symbol: str
     name: str
+    sector: str | None = None
+    exchange: str | None = None
     quantity: float
     avg_cost: float
     invested_value: float
@@ -145,3 +155,5 @@ class CSVIngestResult(BaseModel):
     successful: int
     failed: int
     errors: list[CSVIngestRowError]
+    # Accounts the import created because an `Account` name didn't exist yet.
+    accounts_created: list[str] = []

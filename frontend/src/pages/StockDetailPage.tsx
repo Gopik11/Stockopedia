@@ -11,7 +11,7 @@ import { VolatilitySummary } from "../components/predictive/VolatilitySummary";
 import { RegimeBadge } from "../components/predictive/RegimeBadge";
 import { MLSignalGauge } from "../components/predictive/MLSignalGauge";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
-import { TradeForm, type TradeFormValues } from "../components/portfolio/TradeForm";
+import { TradeForm, toCreateTradeInput, type TradeFormValues } from "../components/portfolio/TradeForm";
 import { useFundamentals, useNews, usePriceHistory } from "../hooks/useMarketData";
 import { useCompanySynopsis } from "../hooks/useAi";
 import { usePositionsSummary, useCreateTrade } from "../hooks/usePortfolio";
@@ -120,15 +120,7 @@ export function StockDetailPage() {
   const [quickTrade, setQuickTrade] = useState<TradeType | null>(null);
 
   async function handleTradeSubmit(values: TradeFormValues) {
-    const trade = await submit({
-      account_id: values.accountId,
-      symbol: values.symbol,
-      trade_type: values.tradeType,
-      quantity: values.quantity,
-      price: values.price,
-      fee: values.fee,
-      trade_date: values.tradeDate,
-    });
+    const trade = await submit(toCreateTradeInput(values));
     setQuickTrade(null);
     return trade;
   }

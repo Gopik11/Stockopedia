@@ -3,7 +3,7 @@ import { useAuth } from "../auth/useAuth";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
 import { PositionsTable } from "../components/portfolio/PositionsTable";
-import { TradeForm } from "../components/portfolio/TradeForm";
+import { TradeForm, toCreateTradeInput, type TradeFormValues } from "../components/portfolio/TradeForm";
 import { CsvUploadForm } from "../components/portfolio/CsvUploadForm";
 import { ResearchScoresCard } from "../components/portfolio/ResearchScoresCard";
 import { Button } from "../components/ui/Button";
@@ -12,7 +12,8 @@ import { Spinner } from "../components/ui/Spinner";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { StatTile } from "../components/ui/StatTile";
 import { Modal } from "../components/ui/Modal";
-import { useAccounts, useCreateAccount, useCreateTrade, useCsvIngest, usePositionsSummary } from "../hooks/usePortfolio";
+import { useAccounts, useCreateAccount, useCreateTrade, useCsvIngest, usePositionsSummary, useTrades } from "../hooks/usePortfolio";
+import { TransactionsTable } from "../components/portfolio/TransactionsTable";
 import { useLiveData } from "../hooks/useLiveData";
 import type { LotMethod, RegistrationType, TradeType } from "../api/types";
 import { formatNumber } from "../market/format";
@@ -52,6 +53,7 @@ export function HoldingsPage() {
   const { submit } = useCreateTrade();
   const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
+  const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(accountId ?? undefined);
   const { runningIngestion, error: ingestionError, runIngestion } = useLiveData();
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
 
@@ -71,26 +73,11 @@ export function HoldingsPage() {
     return account;
   }
 
-  async function handleTradeSubmit(values: {
-    accountId: number;
-    symbol: string;
-    tradeType: TradeType;
-    quantity: number;
-    price: number;
-    fee: number;
-    tradeDate: string;
-  }) {
-    const trade = await submit({
-      account_id: values.accountId,
-      symbol: values.symbol,
-      trade_type: values.tradeType,
-      quantity: values.quantity,
-      price: values.price,
-      fee: values.fee,
-      trade_date: values.tradeDate,
-    });
+  async function handleTradeSubmit(values: TradeFormValues) {
+    const trade = await submit(toCreateTradeInput(values));
     setQuickTrade(null);
     refetch();
+    refetchTrades();
     return trade;
   }
 
@@ -183,12 +170,18 @@ export function HoldingsPage() {
         )}
       </Card>
 
+      <Card title="Transactions">
+        {tradesLoading ? <Spinner /> : <TransactionsTable trades={trades} accounts={accounts} />}
+      </Card>
+
       <Card title="Bulk Import">
         <CsvUploadForm
           accounts={accounts}
           onUpload={async (file) => {
             const result = await upload(file);
             refetch();
+            refetchTrades();
+            refetchAccounts();
             return result;
           }}
         />
