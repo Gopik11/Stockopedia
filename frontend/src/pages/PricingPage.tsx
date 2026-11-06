@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Spinner } from "../components/ui/Spinner";
 import { formatMoney } from "../market/format";
+import { useMarket } from "../market/MarketProvider";
 
 const FEATURE_LABELS: Record<string, string> = {
   labs: "Lab modules (Analytics, ML signals, predictive suite, and more)",
@@ -18,12 +19,17 @@ const FEATURE_LABELS: Record<string, string> = {
   sso: "Single sign-on",
 };
 
+// India's Lab has no research pages (ML signals, stock picks) until a SEBI path exists.
+const INDIA_LABS_LABEL = "Lab modules (Analytics, scenario and predictive risk suite, and more)";
+
 function formatPrice(cents: number, currency: string, interval: string): string {
   if (cents === 0) return "Custom";
   return `${formatMoney(cents / 100, { currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })} / ${interval}`;
 }
 
 export function PricingPage() {
+  const market = useMarket();
+  const india = market.code === "IN";
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -56,14 +62,24 @@ export function PricingPage() {
 
       {!loading && !error && (
         <div className="mt-12 space-y-8">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
-            <p className="text-sm font-semibold text-slate-900">Every workspace includes real US tax tooling</p>
-            <p className="mt-1 text-sm text-slate-600">
-              FIFO cost-basis lots, wash-sale candidate detection, a 1099-style CSV export, and support for
-              taxable + IRA accounts in one workspace — the same on Mini and Enterprise. Not tax software, not
-              investment advice.
-            </p>
-          </div>
+          {india ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
+              <p className="text-sm font-semibold text-slate-900">Every workspace includes capital gains tracking</p>
+              <p className="mt-1 text-sm text-slate-600">
+                FIFO cost-basis lots on NSE and BSE holdings, STCG/LTCG classification by financial year, and a CSV
+                export for your CA — the same on Mini and Enterprise. Not tax software, not investment advice.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
+              <p className="text-sm font-semibold text-slate-900">Every workspace includes real US tax tooling</p>
+              <p className="mt-1 text-sm text-slate-600">
+                FIFO cost-basis lots, wash-sale candidate detection, a 1099-style CSV export, and support for
+                taxable + IRA accounts in one workspace — the same on Mini and Enterprise. Not tax software, not
+                investment advice.
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
           {plans.map((plan) => {
             const isEnterprise = plan.code === "enterprise";
@@ -83,11 +99,12 @@ export function PricingPage() {
 
                 <ul className="mt-6 space-y-2 text-sm text-slate-700">
                   {Object.entries(plan.features)
-                    .filter(([, enabled]) => enabled)
+                    // A feature this deployment's market has off (e.g. broker sync on India) isn't on offer.
+                    .filter(([key, enabled]) => enabled && market.features[key] !== false)
                     .map(([key]) => (
                       <li key={key} className="flex gap-2">
                         <span className="text-brand-600">✓</span>
-                        <span>{FEATURE_LABELS[key] ?? key}</span>
+                        <span>{(india && key === "labs" ? INDIA_LABS_LABEL : FEATURE_LABELS[key]) ?? key}</span>
                       </li>
                     ))}
                 </ul>

@@ -1,18 +1,25 @@
 import asyncio
 import random
 from collections import deque
-from datetime import datetime, time, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
 
+from app.markets.calendars import calendar_for
+from app.markets.listings import split_listing
+from app.markets.registry import get_market
 from app.streaming.ai_monitor import ai_monitor
 from app.streaming.connection_manager import connection_manager
 from app.streaming.risk_engine import RiskEngine
 
-DEFAULT_SYMBOLS = ["AAPL", "MSFT", "GOOGL", "AMZN"]
+# The simulated reference basket per market (the Live Risk Monitor page names
+# the same symbols): large, liquid names on each market's main exchange.
+STREAM_BASKETS: dict[str, list[str]] = {
+    "US": ["AAPL", "MSFT", "GOOGL", "AMZN"],
+    "IN": ["NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY"],
+}
 WINDOW_SIZE = 60
 
-# Every symbol this mock feed has ever carried is NASDAQ-listed; unrecognized
-# symbols fall back to NASDAQ too rather than guessing NYSE.
+# The US basket is NASDAQ-listed; unrecognized bare symbols fall back to
+# NASDAQ too rather than guessing NYSE. NSE:/BSE: listings name their own.
 EXCHANGE_BY_SYMBOL: dict[str, str] = {
     "AAPL": "NASDAQ",
     "MSFT": "NASDAQ",
@@ -21,28 +28,29 @@ EXCHANGE_BY_SYMBOL: dict[str, str] = {
 }
 DEFAULT_EXCHANGE = "NASDAQ"
 
-_EASTERN = ZoneInfo("America/New_York")
-_MARKET_OPEN = time(9, 30)
-_MARKET_CLOSE = time(16, 0)
-
 # Regular-session volatility stays as before; outside regular hours the walk
 # is dampened to roughly 1/10th, standing in for the much lower liquidity of
 # pre/post-market trading (still real movement, just far smaller — a fully
-# frozen line outside 9:30-4:00 ET would actually be less realistic, not more,
+# frozen line outside regular hours would actually be less realistic, not more,
 # since real tickers do keep moving a little in extended hours).
 REGULAR_SESSION_VOLATILITY = 0.004
 EXTENDED_SESSION_VOLATILITY = 0.0004
 
 
-def is_us_equity_market_open(now: datetime | None = None) -> bool:
-    """Regular-hours check only (9:30am-4:00pm ET, Mon-Fri). Does not account for
-    US market holidays, so it will report "open" on a weekday holiday like
-    Thanksgiving — good enough for a UI status indicator on a mock feed, not a
-    substitute for a real trading-calendar holiday list."""
-    now = (now or datetime.now(timezone.utc)).astimezone(_EASTERN)
-    if now.weekday() >= 5:
-        return False
-    return _MARKET_OPEN <= now.time() < _MARKET_CLOSE
+def default_symbols() -> list[str]:
+    """The deployment market's simulated basket."""
+    return list(STREAM_BASKETS.get(get_market().code, STREAM_BASKETS["US"]))
+
+
+def exchange_of(symbol: str) -> str:
+    exchange, _code = split_listing(symbol)
+    return exchange or EXCHANGE_BY_SYMBOL.get(symbol, DEFAULT_EXCHANGE)
+
+
+def is_market_open(now: datetime | None = None) -> bool:
+    """The deployment market's regular session (NYSE 9:30-16:00 ET, NSE
+    9:15-15:30 IST), holidays included (app.markets.calendars)."""
+    return calendar_for().is_open(now)
 
 
 class MarketStream:
@@ -52,7 +60,7 @@ class MarketStream:
     commentary pipeline downstream of it does not need to change."""
 
     def __init__(self, symbols: list[str] | None = None, seed: int = 7) -> None:
-        self.symbols = symbols or DEFAULT_SYMBOLS
+        self.symbols = symbols or default_symbols()
         self._rng = random.Random(seed)
         self.prices: dict[str, float] = {symbol: 100.0 + i * 10 for i, symbol in enumerate(self.symbols)}
         self.history: dict[str, deque[float]] = {symbol: deque(maxlen=WINDOW_SIZE) for symbol in self.symbols}
@@ -66,7 +74,7 @@ class MarketStream:
 
     async def tick(self) -> list[dict]:
         timestamp = datetime.now(timezone.utc).isoformat()
-        market_open = is_us_equity_market_open()
+        market_open = is_market_open()
         volatility = REGULAR_SESSION_VOLATILITY if market_open else EXTENDED_SESSION_VOLATILITY
         ticks = []
         for symbol in self.symbols:
@@ -78,7 +86,7 @@ class MarketStream:
                 "symbol": symbol,
                 "price": round(new_price, 4),
                 "timestamp": timestamp,
-                "exchange": EXCHANGE_BY_SYMBOL.get(symbol, DEFAULT_EXCHANGE),
+                "exchange": exchange_of(symbol),
                 "market_open": market_open,
             }
             ticks.append(tick)

@@ -34,7 +34,8 @@ class Account(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     broker: Mapped[str | None] = mapped_column(String(100), nullable=True)
     base_currency: Mapped[str] = mapped_column(String(10), nullable=False, default=lambda: get_market().currency)
-    # taxable | ira_traditional | ira_roth | 401k | other — drives wash-sale IRA-trap
+    # taxable | ira_traditional | ira_roth | 401k | other (India also: joint |
+    # huf | nri_nre | nri_nro; see portfolio.schemas) — drives wash-sale IRA-trap
     # detection (app.tax.wash_sale) and the realized-gains CSV export. Defaults to
     # "taxable" so every pre-existing account behaves exactly as before.
     registration_type: Mapped[str] = mapped_column(String(20), nullable=False, default="taxable")

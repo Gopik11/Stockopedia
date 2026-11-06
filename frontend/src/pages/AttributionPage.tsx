@@ -6,11 +6,35 @@ import { StatTile } from "../components/ui/StatTile";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
 import { ContributionTable } from "../components/attribution/ContributionTable";
 import { useAttribution } from "../hooks/useAttribution";
+import { getActiveMarket } from "../market/format";
+
+/** "SYMBOL: value" split on the LAST colon, so exchange-prefixed symbols
+ * like "NSE:TCS: 3400" keep their prefix. */
+function splitLine(line: string): [string, string | undefined] {
+  const at = line.lastIndexOf(":");
+  return at < 0 ? [line, undefined] : [line.slice(0, at), line.slice(at + 1)];
+}
+
+// Sample inputs per market (editable; they only illustrate the format).
+const SAMPLE_INPUTS: Record<string, { start: string; end: string; weights: string; sectors: string }> = {
+  US: {
+    start: "AAPL: 150\nMSFT: 300",
+    end: "AAPL: 165\nMSFT: 285",
+    weights: "AAPL: 60\nMSFT: 40",
+    sectors: "AAPL: Technology\nMSFT: Technology",
+  },
+  IN: {
+    start: "NSE:TCS: 3400\nNSE:HDFCBANK: 1600",
+    end: "NSE:TCS: 3550\nNSE:HDFCBANK: 1560",
+    weights: "NSE:TCS: 60\nNSE:HDFCBANK: 40",
+    sectors: "NSE:TCS: Information Technology\nNSE:HDFCBANK: Financial Services",
+  },
+};
 
 function parseKeyValuePairs(input: string): Record<string, number> {
   const result: Record<string, number> = {};
   for (const line of input.split("\n")) {
-    const [key, value] = line.split(":");
+    const [key, value] = splitLine(line);
     if (!key || value === undefined) continue;
     const parsed = Number(value.trim());
     if (!Number.isNaN(parsed)) result[key.trim()] = parsed;
@@ -21,7 +45,7 @@ function parseKeyValuePairs(input: string): Record<string, number> {
 function parseSectors(input: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const line of input.split("\n")) {
-    const [symbol, sector] = line.split(":");
+    const [symbol, sector] = splitLine(line);
     if (!symbol || !sector) continue;
     result[symbol.trim()] = sector.trim();
   }
@@ -29,10 +53,11 @@ function parseSectors(input: string): Record<string, string> {
 }
 
 export function AttributionPage() {
-  const [startPricesInput, setStartPricesInput] = useState("AAPL: 150\nMSFT: 300");
-  const [endPricesInput, setEndPricesInput] = useState("AAPL: 165\nMSFT: 285");
-  const [weightsInput, setWeightsInput] = useState("AAPL: 60\nMSFT: 40");
-  const [sectorsInput, setSectorsInput] = useState("AAPL: Technology\nMSFT: Technology");
+  const sample = SAMPLE_INPUTS[getActiveMarket().code] ?? SAMPLE_INPUTS.US;
+  const [startPricesInput, setStartPricesInput] = useState(sample.start);
+  const [endPricesInput, setEndPricesInput] = useState(sample.end);
+  const [weightsInput, setWeightsInput] = useState(sample.weights);
+  const [sectorsInput, setSectorsInput] = useState(sample.sectors);
 
   const { data, loading, error, compute } = useAttribution();
 

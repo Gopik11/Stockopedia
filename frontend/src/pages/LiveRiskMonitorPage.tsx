@@ -3,8 +3,18 @@ import { RiskDriftIndicators } from "../components/market/RiskDriftIndicators";
 import { Card } from "../components/ui/Card";
 import { useRiskStream } from "../hooks/useRiskStream";
 import type { Alert } from "../api/types";
+import { useMarket } from "../market/MarketProvider";
+
+// The simulated reference basket per market — mirrors the backend's
+// app.streaming.market_stream.STREAM_BASKETS.
+const STREAM_BASKETS: Record<string, string[]> = {
+  US: ["AAPL", "MSFT", "GOOGL", "AMZN"],
+  IN: ["NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY"],
+};
 
 export function LiveRiskMonitorPage() {
+  const market = useMarket();
+  const basket = STREAM_BASKETS[market.code] ?? STREAM_BASKETS.US;
   const { events, connected, error } = useRiskStream();
 
   const toAlert = (event: (typeof events)[number]): Alert => ({
@@ -28,7 +38,8 @@ export function LiveRiskMonitorPage() {
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
-        This stream tracks a fixed reference basket (AAPL, MSFT, GOOGL, AMZN) simulated in real time — it is{" "}
+        This stream tracks a fixed reference basket ({basket.join(", ")}) simulated in real time
+        {market.code === "IN" ? " on NSE hours (9:15–15:30 IST)" : ""} — it is{" "}
         <strong>not scoped to your account's real holdings</strong>. StockNova doesn't yet have a live intraday feed
         for arbitrary held symbols; see Holdings for your real, end-of-day-priced positions.
       </div>

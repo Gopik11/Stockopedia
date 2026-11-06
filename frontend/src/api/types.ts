@@ -11,7 +11,17 @@ export interface Instrument {
   isin?: string | null;
 }
 
-export type RegistrationType = "taxable" | "ira_traditional" | "ira_roth" | "401k" | "other";
+export type RegistrationType =
+  | "taxable"
+  | "ira_traditional"
+  | "ira_roth"
+  | "401k"
+  | "other"
+  // India (individual demat = "taxable")
+  | "joint"
+  | "huf"
+  | "nri_nre"
+  | "nri_nro";
 export type LotMethod = "fifo" | "spec_id";
 
 export interface Account {

@@ -120,3 +120,11 @@ def test_india_provider_drops_placeholder_rows_on_exchange_holidays(monkeypatch)
     monkeypatch.setattr("app.live_data.fetch_market_data.fetch_ohlcv", lambda symbol, range_="1y": rows)
     fetched = YahooIndiaEodProvider().fetch_eod("NSE:TCS")
     assert [r["date"] for r in fetched] == [date(2026, 1, 14), date(2026, 1, 16)]
+
+
+@pytest.mark.parametrize("registration_type", ["joint", "huf", "nri_nre", "nri_nro"])
+def test_indian_account_types_are_accepted(client, market, registration_type):
+    market("IN")
+    response = client.post("/portfolio/accounts", json={"name": f"Demat {registration_type}", "registration_type": registration_type})
+    assert response.status_code == 201, response.text
+    assert response.json()["registration_type"] == registration_type

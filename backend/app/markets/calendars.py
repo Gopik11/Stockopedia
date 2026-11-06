@@ -23,6 +23,7 @@ class ExchangeCalendar:
     code: str  # ISO 10383 MIC
     name: str
     timezone: str
+    open: time  # regular session open, exchange local time
     close: time  # regular session close, exchange local time
     holidays: frozenset[date]
     special_sessions: frozenset[date]  # weekend days that traded
@@ -53,6 +54,11 @@ class ExchangeCalendar:
             day -= timedelta(days=1)
         return day
 
+    def is_open(self, now: datetime | None = None) -> bool:
+        """Inside the regular session right now (trading day, open <= t < close)."""
+        local = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo(self.timezone))
+        return self.is_trading_day(local.date()) and self.open <= local.time() < self.close
+
     def last_complete_session(self, now: datetime | None = None) -> date:
         """The most recent session whose close has passed: the day an EOD
         price should exist for."""
@@ -65,12 +71,12 @@ class ExchangeCalendar:
 
 CALENDARS: dict[str, ExchangeCalendar] = {
     "XNYS": ExchangeCalendar(
-        code="XNYS", name="New York Stock Exchange", timezone="America/New_York", close=time(16, 0),
+        code="XNYS", name="New York Stock Exchange", timezone="America/New_York", open=time(9, 30), close=time(16, 0),
         holidays=holidays.NYSE_HOLIDAYS, special_sessions=holidays.NYSE_SPECIAL_SESSIONS,
         known_through=holidays.KNOWN_THROUGH["XNYS"],
     ),
     "XNSE": ExchangeCalendar(
-        code="XNSE", name="National Stock Exchange of India", timezone="Asia/Kolkata", close=time(15, 30),
+        code="XNSE", name="National Stock Exchange of India", timezone="Asia/Kolkata", open=time(9, 15), close=time(15, 30),
         holidays=holidays.NSE_HOLIDAYS, special_sessions=holidays.NSE_SPECIAL_SESSIONS,
         known_through=holidays.KNOWN_THROUGH["XNSE"],
     ),
