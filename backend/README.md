@@ -1196,3 +1196,16 @@ The VPS's host nginx already terminates TLS for the other apps on that server; S
 5. **Point the external uptime check at HTTPS:** set the repository variables `PUBLIC_BACKEND_HEALTH_URL=https://<domain>/api/health` and `PUBLIC_FRONTEND_URL=https://<domain>/`.
 
 Until step 2 runs, nothing changes: the bind and root-path settings default to the current behavior.
+
+## 8. India staging (MARKET=IN)
+
+A separate StockNova India test stack runs on the same VPS as production, deployed only by hand: **Actions → Deploy India staging → Run workflow** (`.github/workflows/deploy-in.yml`). Pick a branch with `ref`, or tick `logs_only` to just see its status and logs.
+
+- **Where:** frontend `http://<VPS>:8280`, API `http://<VPS>:8200`. The host comes from the repository variable `INDIA_STAGING_HOST` and defaults to the VPS IP.
+- **Isolation:**
+  - Compose project `stocknova-in`, with its own containers, network and database volume.
+  - Production (`stocknova`, `~/stocknova`) and the other apps on the host are never touched.
+  - Hard caps in `deploy/india-staging/compose.caps.yml`: about 1 GB of memory and 1.75 CPUs in total.
+- **Config:** `/root/stocknova-in/.env` is created on the first run with generated secrets, which are never printed. Edit that file on the server to change anything, then re-run the workflow.
+- **Data:** the free Yahoo NSE/BSE feed (`EOD_PROVIDER=yahoo_india`), for testing only. The backend refuses it when `ENV=production`. Accounts are separate from production: register a new user on staging.
+- **Removing it:** `docker compose -p stocknova-in down` stops it. Adding `-v` also deletes its database.
