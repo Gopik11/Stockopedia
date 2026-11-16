@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
+import { useMarket } from "../market/MarketProvider";
 
 const FEATURES = [
   {
@@ -29,6 +30,7 @@ const FEATURES = [
 ];
 
 export function LandingPage() {
+  const { brand_name: brand } = useMarket();
   return (
     <div>
       <section className="mx-auto max-w-6xl px-6 py-20 text-center">
@@ -50,7 +52,7 @@ export function LandingPage() {
           </Link>
         </div>
         <p className="mt-4 text-xs text-slate-400">
-          No credit card required. StockNova explains your numbers — it never tells you to buy, sell, or hold.
+          No credit card required. {brand} explains your numbers — it never tells you to buy, sell, or hold.
         </p>
       </section>
 

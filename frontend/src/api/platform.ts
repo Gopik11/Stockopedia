@@ -41,6 +41,17 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+/** POST /platform/orgs — create a workspace on a plan (e.g. Enterprise),
+ * optionally owned by an existing user (they must have registered first). */
+export interface ProvisionOrgInput {
+  name: string;
+  plan_code: string;
+  status?: string;
+  seats?: number;
+  account_limit?: number;
+  owner_email?: string;
+}
+
 export interface PatchSubscriptionInput {
   plan_code?: string;
   status?: string;
@@ -80,6 +91,8 @@ export const platformApi = {
   patchSubscription: (orgId: string, payload: PatchSubscriptionInput) =>
     apiRequest<OrgDetail>(`/platform/orgs/${orgId}/subscription`, { method: "PATCH", body: payload }),
   listPlans: () => apiRequest<PlanRead[]>("/platform/plans"),
+  provisionOrg: (payload: ProvisionOrgInput) =>
+    apiRequest<OrgDetail>("/platform/orgs", { method: "POST", body: payload }),
   listAudit: (orgId?: string) => apiRequest<AuditLogEntry[]>("/platform/audit", { query: { org_id: orgId } }),
   listUsers: (q?: string) => apiRequest<UserSummary[]>("/platform/users", { query: { q } }),
   disableUser: (userId: string) => apiRequest<UserSummary>(`/platform/users/${userId}/disable`, { method: "POST" }),

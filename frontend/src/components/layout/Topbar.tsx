@@ -1,3 +1,4 @@
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { Button } from "../ui/Button";
 
@@ -22,11 +23,27 @@ function EditionChip({ entitlements }: { entitlements: ReturnType<typeof useAuth
 }
 
 export function Topbar() {
-  const { currentUser, entitlements, logout } = useAuth();
+  const { currentUser, org, entitlements, logout } = useAuth();
+  const { pathname } = useLocation();
+  const inPlatform = pathname.startsWith("/platform");
+  const linkClass = "text-sm font-medium text-brand-600 hover:text-brand-700";
 
   return (
     <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
-      <div />
+      {/* Platform admins who also have a workspace switch between it and the
+          Platform console here (an admin without one is sent to /platform). */}
+      <div>
+        {currentUser?.is_platform_admin && !inPlatform && (
+          <Link to="/platform" className={linkClass}>
+            Platform console
+          </Link>
+        )}
+        {inPlatform && org && (
+          <Link to="/dashboard" className={linkClass}>
+            ← Back to workspace
+          </Link>
+        )}
+      </div>
       <div className="flex items-center gap-4">
         <EditionChip entitlements={entitlements} />
         <span className="text-sm text-slate-600">{currentUser?.email}</span>
