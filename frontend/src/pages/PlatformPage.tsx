@@ -18,6 +18,7 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
 import { formatDateTime, formatMoney } from "../market/format";
+import { useMarket } from "../market/MarketProvider";
 
 function useErrorMessage() {
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +35,7 @@ function useErrorMessage() {
 
 export function PlatformPage() {
   const { currentUser } = useAuth();
+  const market = useMarket();
   const [orgs, setOrgs] = useState<OrgSummary[]>([]);
   const [plans, setPlans] = useState<PlanRead[]>([]);
   const [query, setQuery] = useState("");
@@ -53,6 +55,27 @@ export function PlatformPage() {
     account_limit: "",
   });
   const manageCardRef = useRef<HTMLDivElement | null>(null);
+  const [createForm, setCreateForm] = useState({
+    name: "", plan_code: "enterprise", status: "active", owner_email: "", seats: "", account_limit: "",
+  });
+  const [createdName, setCreatedName] = useState<string | null>(null);
+
+  async function createOrganization() {
+    setCreatedName(null);
+    await run(async () => {
+      const created = await platformApi.provisionOrg({
+        name: createForm.name.trim(),
+        plan_code: createForm.plan_code,
+        status: createForm.status,
+        owner_email: createForm.owner_email.trim() || undefined,
+        seats: createForm.seats ? Number(createForm.seats) : undefined,
+        account_limit: createForm.account_limit ? Number(createForm.account_limit) : undefined,
+      });
+      setOrgs((prev) => [created, ...prev]);
+      setCreatedName(created.name);
+      setCreateForm((f) => ({ ...f, name: "", owner_email: "", seats: "", account_limit: "" }));
+    });
+  }
 
   useEffect(() => {
     run(async () => {
@@ -164,12 +187,83 @@ export function PlatformPage() {
         </Card>
       )}
 
-      {currentUser?.platform_role === "superadmin" && (
+      {/* Research run triggers only where the market offers research (not India). */}
+      {currentUser?.platform_role === "superadmin" && market.features.research && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <StockSignalsRunCard />
           <HiddenGemsRunCard />
         </div>
       )}
+
+      <Card title="Create organisation">
+        <form
+          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            createOrganization();
+          }}
+        >
+          <input
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            placeholder="Organisation name"
+            value={createForm.name}
+            onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
+            required
+          />
+          <select
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            aria-label="Plan"
+            value={createForm.plan_code}
+            onChange={(e) => setCreateForm((f) => ({ ...f, plan_code: e.target.value }))}
+          >
+            {plans.map((plan) => (
+              <option key={plan.code} value={plan.code}>
+                {plan.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            aria-label="Status"
+            value={createForm.status}
+            onChange={(e) => setCreateForm((f) => ({ ...f, status: e.target.value }))}
+          >
+            <option value="active">Active</option>
+            <option value="trialing">Trialing</option>
+          </select>
+          <input
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            type="email"
+            placeholder="Owner email (must have registered)"
+            value={createForm.owner_email}
+            onChange={(e) => setCreateForm((f) => ({ ...f, owner_email: e.target.value }))}
+          />
+          <input
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            type="number"
+            min={1}
+            placeholder="Seats (plan default if blank)"
+            value={createForm.seats}
+            onChange={(e) => setCreateForm((f) => ({ ...f, seats: e.target.value }))}
+          />
+          <input
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            type="number"
+            min={1}
+            placeholder="Account limit (plan default if blank)"
+            value={createForm.account_limit}
+            onChange={(e) => setCreateForm((f) => ({ ...f, account_limit: e.target.value }))}
+          />
+          <div className="col-span-full flex items-center gap-3">
+            <Button type="submit">Create organisation</Button>
+            {createdName && <span className="text-sm text-green-700">Created “{createdName}”.</span>}
+          </div>
+        </form>
+        <p className="mt-2 text-xs text-slate-500">
+          The owner signs in to find the new workspace. To upgrade someone's existing workspace instead, pick it under
+          Organizations below and change its plan.
+        </p>
+      </Card>
 
       <Card title="Organizations">
         <div className="mb-3 flex gap-2">
