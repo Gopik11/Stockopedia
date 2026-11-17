@@ -7,6 +7,8 @@ import { PlatformProtectedRoute } from "./auth/PlatformProtectedRoute";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { PlatformPage } from "./pages/PlatformPage";
+import { SetPasswordPage } from "./pages/SetPasswordPage";
+import { AccountPage } from "./pages/AccountPage";
 import { UpgradePage } from "./pages/UpgradePage";
 import { RootRoute } from "./pages/RootRoute";
 import { PricingPage } from "./pages/PricingPage";
@@ -54,6 +56,23 @@ export const router = createBrowserRouter([
   {
     path: "/register",
     element: <RegisterPage />,
+  },
+  {
+    // One-time set-password links (staff setup, password reset). Public: the
+    // link's own token is the credential.
+    path: "/set-password",
+    element: <SetPasswordPage />,
+  },
+  {
+    // The signed-in user's own account (change password), for workspace users
+    // and platform staff alike.
+    path: "/account",
+    element: (
+      <ProtectedRoute>
+        <PlatformLayout />
+      </ProtectedRoute>
+    ),
+    children: [{ index: true, element: <AccountPage /> }],
   },
   {
     path: "/platform",

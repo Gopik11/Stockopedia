@@ -64,6 +64,12 @@ export interface MeResponse extends UserRead {
   platform_role: string | null;
 }
 
+export interface PasswordTokenInfo {
+  email: string;
+  purpose: "setup" | "reset";
+  expires_at: string;
+}
+
 export const authApi = {
   register: (input: RegisterInput) =>
     apiRequest<RegisterResponse>("/auth/register", { method: "POST", body: input, skipAuthRefresh: true }),
@@ -85,6 +91,16 @@ export const authApi = {
   switchOrg: (orgId: string) => apiRequest<TokenResponse>("/auth/switch-org", { method: "POST", body: { org_id: orgId } }),
 
   me: () => apiRequest<MeResponse>("/auth/me"),
+
+  // One-time set-password links (the token comes from the link's #fragment).
+  inspectPasswordToken: (token: string) =>
+    apiRequest<PasswordTokenInfo>("/auth/password-token/inspect", { method: "POST", body: { token }, skipAuthRefresh: true }),
+
+  completePasswordToken: (token: string, password: string) =>
+    apiRequest<void>("/auth/password-token/complete", { method: "POST", body: { token, password }, skipAuthRefresh: true }),
+
+  changePassword: (input: { current_password: string; new_password: string; refresh_token?: string | null }) =>
+    apiRequest<void>("/auth/change-password", { method: "POST", body: input }),
 
   logout: (refreshToken: string) =>
     apiRequest<void>("/auth/logout", { method: "POST", body: { refresh_token: refreshToken }, skipAuthRefresh: true }),

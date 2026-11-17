@@ -46,7 +46,9 @@ export function Topbar() {
       </div>
       <div className="flex items-center gap-4">
         <EditionChip entitlements={entitlements} />
-        <span className="text-sm text-slate-600">{currentUser?.email}</span>
+        <Link to="/account" className="text-sm text-slate-600 hover:text-slate-900" title="Account settings">
+          {currentUser?.email}
+        </Link>
         <Button variant="secondary" onClick={logout}>
           Sign out
         </Button>

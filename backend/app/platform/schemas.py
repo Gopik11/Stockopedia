@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
@@ -84,3 +84,31 @@ class OpsReport(BaseModel):
     total_seats_used: int
     estimated_mrr_cents: int
     disabled_user_count: int
+
+
+# Staff roles that can use the Platform console (see auth.dependencies.get_platform_admin).
+StaffRole = Literal["superadmin", "billing_ops"]
+
+
+class AddStaffRequest(BaseModel):
+    email: EmailStr
+    platform_role: StaffRole
+
+
+class SetPlatformRoleRequest(BaseModel):
+    platform_role: StaffRole | None  # None revokes console access
+
+
+class PasswordLinkResponse(BaseModel):
+    """A one-time set-password token, shown to the admin once. The console
+    turns it into a link: <site>/set-password#token=<token>."""
+
+    token: str
+    purpose: Literal["setup", "reset"]
+    expires_at: datetime
+
+
+class AddStaffResponse(BaseModel):
+    user: UserSummary
+    # Set when the account has no password yet (new, or never activated).
+    setup_link: PasswordLinkResponse | None = None

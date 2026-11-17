@@ -11,6 +11,7 @@ from app.db.models.lot_close import LotClose
 from app.db.models.membership import Membership
 from app.db.models.optimization_result import OptimizationResult
 from app.db.models.organization import Organization
+from app.db.models.password_token import PasswordToken
 from app.db.models.plan import Plan
 from app.db.models.position import Position
 from app.db.models.price_history import PriceHistory
@@ -41,6 +42,7 @@ __all__ = [
     "Membership",
     "OptimizationResult",
     "Organization",
+    "PasswordToken",
     "Plan",
     "Position",
     "PriceHistory",

@@ -7,7 +7,9 @@ import {
   type OrgDetail,
   type OrgSummary,
   type PlanRead,
+  type StaffRole,
   type UserSummary,
+  setPasswordLink,
 } from "../api/platform";
 import { useAuth } from "../auth/useAuth";
 import { HiddenGemsRunCard } from "../components/platform/HiddenGemsRunCard";
@@ -110,6 +112,46 @@ export function PlatformPage() {
       const updated = await platformApi.disableUser(userId);
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
     });
+  }
+
+  // --- Staff management (superadmin only). Links are shown once, here.
+  const isSuperadmin = currentUser?.platform_role === "superadmin";
+  const [staffForm, setStaffForm] = useState<{ email: string; role: StaffRole }>({ email: "", role: "billing_ops" });
+  const [issuedLink, setIssuedLink] = useState<{ email: string; purpose: string; url: string; expires: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  function replaceUser(updated: UserSummary) {
+    setUsers((prev) => (prev.some((u) => u.id === updated.id) ? prev.map((u) => (u.id === updated.id ? updated : u)) : [updated, ...prev]));
+  }
+
+  function showLink(email: string, purpose: string, token: string, expiresAt: string) {
+    setCopied(false);
+    setIssuedLink({ email, purpose, url: setPasswordLink(token), expires: formatDateTime(expiresAt) });
+  }
+
+  async function addStaff() {
+    await run(async () => {
+      const result = await platformApi.addStaff(staffForm.email.trim(), staffForm.role);
+      replaceUser(result.user);
+      setStaffForm((f) => ({ ...f, email: "" }));
+      if (result.setup_link) showLink(result.user.email, "setup", result.setup_link.token, result.setup_link.expires_at);
+      else setIssuedLink(null);
+    });
+  }
+
+  async function changeRole(user: UserSummary, role: string) {
+    await run(async () => replaceUser(await platformApi.setPlatformRole(user.id, role ? (role as StaffRole) : null)));
+  }
+
+  async function issueLink(user: UserSummary) {
+    await run(async () => {
+      const link = await platformApi.issuePasswordLink(user.id);
+      showLink(user.email, link.purpose, link.token, link.expires_at);
+    });
+  }
+
+  async function enableUser(userId: string) {
+    await run(async () => replaceUser(await platformApi.enableUser(userId)));
   }
 
   async function selectOrg(orgId: string) {
@@ -309,6 +351,62 @@ export function PlatformPage() {
         </div>
       </Card>
 
+      {isSuperadmin && (
+        <Card title="Staff">
+          <form
+            className="flex flex-wrap items-center gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addStaff();
+            }}
+          >
+            <input
+              type="email"
+              className="min-w-64 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Staff email"
+              value={staffForm.email}
+              onChange={(e) => setStaffForm((f) => ({ ...f, email: e.target.value }))}
+              required
+            />
+            <select
+              aria-label="Staff role"
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              value={staffForm.role}
+              onChange={(e) => setStaffForm((f) => ({ ...f, role: e.target.value as StaffRole }))}
+            >
+              <option value="billing_ops">Billing ops</option>
+              <option value="superadmin">Superadmin</option>
+            </select>
+            <Button type="submit">Add staff member</Button>
+          </form>
+          <p className="mt-2 text-xs text-slate-500">
+            Staff can only be created here, never by signing up. A new email gets an account with no password and a
+            one-time setup link; an existing user keeps their password and gains the role. Change or revoke roles,
+            and issue password links, in the Users list below.
+          </p>
+          {issuedLink && (
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm" role="status">
+              <p className="font-medium text-amber-900">
+                One-time {issuedLink.purpose} link for {issuedLink.email} (expires {issuedLink.expires}). It is shown
+                only now — copy it and send it to them privately.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <input readOnly className="flex-1 rounded border border-amber-300 bg-white px-2 py-1 font-mono text-xs" value={issuedLink.url} />
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(issuedLink.url);
+                    setCopied(true);
+                  }}
+                >
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+
       <Card title="Users">
         <div className="mb-3 flex gap-2">
           <input
@@ -336,7 +434,22 @@ export function PlatformPage() {
               {users.map((user) => (
                 <tr key={user.id} className="border-t border-slate-100">
                   <td className="py-2">{user.email}</td>
-                  <td className="py-2">{user.platform_role ?? "—"}</td>
+                  <td className="py-2">
+                    {isSuperadmin && user.id !== currentUser?.id ? (
+                      <select
+                        aria-label={`Platform role for ${user.email}`}
+                        className="rounded border border-slate-300 px-2 py-1 text-xs"
+                        value={user.platform_role ?? ""}
+                        onChange={(e) => changeRole(user, e.target.value)}
+                      >
+                        <option value="">— (no console access)</option>
+                        <option value="billing_ops">Billing ops</option>
+                        <option value="superadmin">Superadmin</option>
+                      </select>
+                    ) : (
+                      user.platform_role ?? "—"
+                    )}
+                  </td>
                   <td className="py-2">
                     {user.disabled_at ? (
                       <span className="text-red-600">Disabled</span>
@@ -344,10 +457,23 @@ export function PlatformPage() {
                       <span className="text-green-600">Active</span>
                     )}
                   </td>
-                  <td className="py-2 text-right">
-                    <Button variant="danger" disabled={Boolean(user.disabled_at)} onClick={() => disableUser(user.id)}>
-                      Disable
-                    </Button>
+                  <td className="space-x-2 py-2 text-right">
+                    {isSuperadmin && !user.disabled_at && (
+                      <Button variant="secondary" onClick={() => issueLink(user)}>
+                        Password link
+                      </Button>
+                    )}
+                    {user.disabled_at ? (
+                      isSuperadmin && (
+                        <Button variant="secondary" onClick={() => enableUser(user.id)}>
+                          Enable
+                        </Button>
+                      )
+                    ) : (
+                      <Button variant="danger" disabled={user.id === currentUser?.id} onClick={() => disableUser(user.id)}>
+                        Disable
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

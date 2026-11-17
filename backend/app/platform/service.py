@@ -1,12 +1,15 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import entitlements as entitlements_module
 from app.auth.service import slugify_org_name
-from app.core.exceptions import NotFoundError, ValidationAppError
+from app.auth import password_tokens
+from app.auth.security import unusable_password_hash
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationAppError
+from app.db.models.refresh_token import RefreshToken
 from app.db.models.audit_log import AuditLog
 from app.db.models.membership import Membership
 from app.db.models.organization import Organization
@@ -123,12 +126,18 @@ def search_users(db: Session, query: str | None) -> list[User]:
 
 
 def disable_user(db: Session, actor: User, user_id: uuid.UUID) -> User:
-    from datetime import datetime, timezone
-
     user = db.get(User, user_id)
     if user is None:
         raise NotFoundError("No such user")
-    user.disabled_at = datetime.now(timezone.utc)
+    if user.id == actor.id:
+        raise ConflictError("You can't disable your own account")
+    if user.is_platform_admin and actor.platform_role != "superadmin":
+        raise ForbiddenError("Only a superadmin can disable a staff account")
+    if user.platform_role == "superadmin" and _active_superadmin_count(db) <= 1:
+        raise ConflictError("Can't disable the last active superadmin")
+    now = datetime.now(timezone.utc)
+    user.disabled_at = now
+    _revoke_sessions(db, user.id, now)
     db.commit()
     db.refresh(user)
     write_audit(db, actor, None, "user.disabled", target=user.email)
@@ -188,3 +197,96 @@ def get_ops_report(db: Session) -> dict:
         "estimated_mrr_cents": estimated_mrr_cents,
         "disabled_user_count": disabled_user_count,
     }
+
+
+# --- Staff (platform admins) and password links. Superadmin-only at the router.
+
+
+def _active_superadmin_count(db: Session) -> int:
+    return db.scalar(
+        select(func.count()).select_from(User).where(
+            User.is_platform_admin.is_(True), User.platform_role == "superadmin", User.disabled_at.is_(None)
+        )
+    ) or 0
+
+
+def _revoke_sessions(db: Session, user_id: uuid.UUID, now: datetime) -> None:
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+
+
+def _get_user(db: Session, user_id: uuid.UUID) -> User:
+    user = db.get(User, user_id)
+    if user is None:
+        raise NotFoundError("No such user")
+    return user
+
+
+def add_staff(db: Session, actor: User, email: str, platform_role: str) -> tuple[User, tuple[str, datetime] | None]:
+    """Make `email` a staff member. An existing account keeps its password and
+    gains the role; a new account is created WITHOUT one and comes back with a
+    one-time setup link (72h), so nobody types or sees a password for it."""
+    email = email.strip()
+    user = db.scalar(select(User).where(func.lower(User.email) == email.lower()))
+    created = user is None
+    if created:
+        user = User(email=email, password_hash=unusable_password_hash())
+        db.add(user)
+    elif user.disabled_at is not None:
+        raise ConflictError(f"{user.email} is disabled; re-enable it first")
+    user.is_platform_admin = True
+    user.platform_role = platform_role
+    db.commit()
+    db.refresh(user)
+    write_audit(
+        db, actor, None, "staff.created" if created else "staff.granted",
+        target=user.email, meta={"platform_role": platform_role},
+    )
+
+    link = None
+    if created or user.password_hash.endswith("!unusable"):
+        link = password_tokens.issue_token(db, user, "setup", created_by=actor)
+    return user, link
+
+
+def set_platform_role(db: Session, actor: User, user_id: uuid.UUID, platform_role: str | None) -> User:
+    user = _get_user(db, user_id)
+    if user.id == actor.id:
+        raise ConflictError("You can't change your own staff role; ask another superadmin")
+    if user.platform_role == "superadmin" and platform_role != "superadmin" and _active_superadmin_count(db) <= 1:
+        raise ConflictError("Can't remove the last active superadmin")
+    previous = user.platform_role
+    user.is_platform_admin = platform_role is not None
+    user.platform_role = platform_role
+    if platform_role is None:
+        # Console access ends now, not when their token expires.
+        _revoke_sessions(db, user.id, datetime.now(timezone.utc))
+    db.commit()
+    db.refresh(user)
+    write_audit(
+        db, actor, None, "staff.revoked" if platform_role is None else "staff.role_changed",
+        target=user.email, meta={"from": previous, "to": platform_role},
+    )
+    return user
+
+
+def issue_password_reset_link(db: Session, actor: User, user_id: uuid.UUID) -> tuple[str, str, datetime]:
+    """A one-time link (24h) for any user who can't sign in. Accounts that
+    never set a password get a fresh setup link instead."""
+    user = _get_user(db, user_id)
+    purpose = "setup" if user.password_hash.endswith("!unusable") else "reset"
+    raw, expires_at = password_tokens.issue_token(db, user, purpose, created_by=actor)
+    write_audit(db, actor, None, f"password.{purpose}_link_issued", target=user.email)
+    return raw, purpose, expires_at
+
+
+def enable_user(db: Session, actor: User, user_id: uuid.UUID) -> User:
+    user = _get_user(db, user_id)
+    user.disabled_at = None
+    db.commit()
+    db.refresh(user)
+    write_audit(db, actor, None, "user.enabled", target=user.email)
+    return user

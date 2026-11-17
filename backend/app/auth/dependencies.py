@@ -31,6 +31,9 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None:
         raise UnauthorizedError("User for this token no longer exists")
+    if user.disabled_at is not None:
+        # Disabling takes effect on the next request, not when the token expires.
+        raise UnauthorizedError("This account has been disabled")
 
     request.state.user = user
     return user
@@ -101,7 +104,13 @@ def get_current_user_ws(token: str | None, db: Session) -> User:
     return user
 
 
-def get_current_org_id(claims: dict = Depends(get_current_access_claims)) -> uuid.UUID:
+def get_current_org_id(
+    claims: dict = Depends(get_current_access_claims),
+    # Resolving the user (one primary-key lookup, shared with any other
+    # dependency on it in the same request) is what makes disabling a user,
+    # or deleting one, take effect on their very next request.
+    _current_user: User = Depends(get_current_user),
+) -> uuid.UUID:
     """The tenant key for every book query (accounts/trades/positions/lab
     artifacts) — read directly from the access token's `org_id` claim rather
     than re-resolved from the database on every call. This is a deliberate
