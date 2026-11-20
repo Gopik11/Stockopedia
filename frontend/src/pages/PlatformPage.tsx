@@ -20,6 +20,7 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Spinner } from "../components/ui/Spinner";
 import { StatTile } from "../components/ui/StatTile";
 import { formatDateTime, formatMoney } from "../market/format";
+import { copyText } from "../utils/copyText";
 import { useMarket } from "../market/MarketProvider";
 
 function useErrorMessage() {
@@ -118,14 +119,14 @@ export function PlatformPage() {
   const isSuperadmin = currentUser?.platform_role === "superadmin";
   const [staffForm, setStaffForm] = useState<{ email: string; role: StaffRole }>({ email: "", role: "billing_ops" });
   const [issuedLink, setIssuedLink] = useState<{ email: string; purpose: string; url: string; expires: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
 
   function replaceUser(updated: UserSummary) {
     setUsers((prev) => (prev.some((u) => u.id === updated.id) ? prev.map((u) => (u.id === updated.id ? updated : u)) : [updated, ...prev]));
   }
 
   function showLink(email: string, purpose: string, token: string, expiresAt: string) {
-    setCopied(false);
+    setCopied("idle");
     setIssuedLink({ email, purpose, url: setPasswordLink(token), expires: formatDateTime(expiresAt) });
   }
 
@@ -391,17 +392,26 @@ export function PlatformPage() {
                 only now — copy it and send it to them privately.
               </p>
               <div className="mt-2 flex items-center gap-2">
-                <input readOnly className="flex-1 rounded border border-amber-300 bg-white px-2 py-1 font-mono text-xs" value={issuedLink.url} />
+                <input
+                  readOnly
+                  aria-label="One-time link"
+                  className="flex-1 rounded border border-amber-300 bg-white px-2 py-1 font-mono text-xs"
+                  value={issuedLink.url}
+                  onFocus={(e) => e.target.select()}
+                  onClick={(e) => e.currentTarget.select()}
+                />
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(issuedLink.url);
-                    setCopied(true);
-                  }}
+                  onClick={async () => setCopied((await copyText(issuedLink.url)) ? "copied" : "failed")}
                 >
-                  {copied ? "Copied" : "Copy"}
+                  {copied === "copied" ? "Copied" : "Copy"}
                 </Button>
               </div>
+              {copied === "failed" && (
+                <p className="mt-1 text-xs text-red-700">
+                  This browser blocked copying — click the link box and press Ctrl+C (⌘C on a Mac).
+                </p>
+              )}
             </div>
           )}
         </Card>
