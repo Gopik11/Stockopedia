@@ -290,3 +290,18 @@ def market(monkeypatch):
 
     yield use
     registry.get_market.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def rate_limit_store(monkeypatch):
+    """A fresh in-memory Redis for the sign-in rate limiter in every test: no
+    counts leak between tests, and nothing waits on a real Redis (CI has none)."""
+    import types
+
+    import fakeredis
+
+    from app.auth import rate_limit
+
+    store = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(rate_limit, "cache", types.SimpleNamespace(redis_client=store))
+    yield store

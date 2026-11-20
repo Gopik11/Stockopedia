@@ -51,6 +51,13 @@ class ConflictError(AppError):
     status_code = status.HTTP_409_CONFLICT
 
 
+class TooManyRequestsError(AppError):
+    """Rate limited (e.g. repeated failed sign-ins); `extra` carries
+    retry_after_seconds for the client."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:

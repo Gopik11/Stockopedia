@@ -52,6 +52,25 @@ export interface ProvisionOrgInput {
   owner_email?: string;
 }
 
+export type StaffRole = "superadmin" | "billing_ops";
+
+/** A one-time set-password token, shown once; see setPasswordLink(). */
+export interface PasswordLink {
+  token: string;
+  purpose: "setup" | "reset";
+  expires_at: string;
+}
+
+export interface AddStaffResponse {
+  user: UserSummary;
+  setup_link: PasswordLink | null;
+}
+
+/** The link to hand someone: the token rides in the #fragment, never sent to a server. */
+export function setPasswordLink(token: string): string {
+  return `${window.location.origin}/set-password#token=${token}`;
+}
+
 export interface PatchSubscriptionInput {
   plan_code?: string;
   status?: string;
@@ -96,5 +115,12 @@ export const platformApi = {
   listAudit: (orgId?: string) => apiRequest<AuditLogEntry[]>("/platform/audit", { query: { org_id: orgId } }),
   listUsers: (q?: string) => apiRequest<UserSummary[]>("/platform/users", { query: { q } }),
   disableUser: (userId: string) => apiRequest<UserSummary>(`/platform/users/${userId}/disable`, { method: "POST" }),
+  enableUser: (userId: string) => apiRequest<UserSummary>(`/platform/users/${userId}/enable`, { method: "POST" }),
+  addStaff: (email: string, platformRole: StaffRole) =>
+    apiRequest<AddStaffResponse>("/platform/staff", { method: "POST", body: { email, platform_role: platformRole } }),
+  setPlatformRole: (userId: string, platformRole: StaffRole | null) =>
+    apiRequest<UserSummary>(`/platform/users/${userId}/platform-role`, { method: "PATCH", body: { platform_role: platformRole } }),
+  issuePasswordLink: (userId: string) =>
+    apiRequest<PasswordLink>(`/platform/users/${userId}/password-link`, { method: "POST" }),
   getOpsReport: () => apiRequest<OpsReport>("/platform/reports/overview"),
 };

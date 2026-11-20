@@ -318,3 +318,19 @@ def get_me_context(db: Session, user: User, claims: dict) -> dict:
         "is_platform_admin": user.is_platform_admin,
         "platform_role": user.platform_role,
     }
+
+
+def change_password(
+    db: Session, user: User, current_password: str, new_password: str, keep_refresh_token: str | None = None
+) -> None:
+    """Replace the password after checking the current one. Every other
+    session is signed out; the caller's own (its refresh token) stays."""
+    if not verify_password(current_password, user.password_hash):
+        # 422, not 401: a 401 tells the client its session expired.
+        raise ValidationAppError("Current password is incorrect")
+    user.password_hash = hash_password(new_password)
+    stmt = update(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+    if keep_refresh_token:
+        stmt = stmt.where(RefreshToken.token_hash != jwt_service.hash_refresh_token(keep_refresh_token))
+    db.execute(stmt.values(revoked_at=datetime.now(timezone.utc)))
+    db.commit()

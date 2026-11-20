@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     # See app.auth.bootstrap.
     STOCKNOVA_SUPERADMIN_EMAIL: str = ""
     STOCKNOVA_SUPERADMIN_PASSWORD: str = ""
+    # The frontend's public base URL (e.g. https://stocknova.com), used to print
+    # complete one-time set-password links from the CLI/bootstrap. Optional: the
+    # console builds links from the browser's own address.
+    PUBLIC_APP_URL: str = ""
 
     # False by default: POST /broker/connect refuses to store real broker API
     # credentials over a connection it can't tell is TLS-protected (see

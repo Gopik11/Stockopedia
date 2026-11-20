@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import entitlements as entitlements_module
-from app.auth.dependencies import get_platform_admin
+from app.auth.dependencies import get_platform_admin, require_superadmin
 from app.auth.schemas import EntitlementsRead
 from app.billing.schemas import PlanRead
 from app.db.models.plan import Plan
@@ -14,8 +14,12 @@ from app.db.session import get_db
 from app.entitlements import Entitlements
 from app.platform import service
 from app.platform.schemas import (
+    AddStaffRequest,
+    AddStaffResponse,
     AuditLogEntry,
     OpsReport,
+    PasswordLinkResponse,
+    SetPlatformRoleRequest,
     OrgDetail,
     OrgSummary,
     PatchSubscriptionRequest,
@@ -123,3 +127,45 @@ def get_audit_log(org_id: uuid.UUID | None = Query(default=None), db: Session = 
 @router.get("/reports/overview", response_model=OpsReport)
 def get_ops_report(db: Session = Depends(get_db)) -> OpsReport:
     return OpsReport(**service.get_ops_report(db))
+
+
+# --- Staff and password links (superadmin only)
+
+
+@router.post("/staff", response_model=AddStaffResponse, status_code=201)
+def add_staff(
+    payload: AddStaffRequest, actor: User = Depends(require_superadmin), db: Session = Depends(get_db)
+) -> AddStaffResponse:
+    """Grant a console role. A new email gets an account with no password and
+    a one-time setup link; there is no way to become staff by signing up."""
+    user, link = service.add_staff(db, actor, payload.email, payload.platform_role)
+    return AddStaffResponse(
+        user=UserSummary.model_validate(user),
+        setup_link=PasswordLinkResponse(token=link[0], purpose="setup", expires_at=link[1]) if link else None,
+    )
+
+
+@router.patch("/users/{user_id}/platform-role", response_model=UserSummary)
+def set_platform_role(
+    user_id: uuid.UUID,
+    payload: SetPlatformRoleRequest,
+    actor: User = Depends(require_superadmin),
+    db: Session = Depends(get_db),
+) -> UserSummary:
+    return UserSummary.model_validate(service.set_platform_role(db, actor, user_id, payload.platform_role))
+
+
+@router.post("/users/{user_id}/password-link", response_model=PasswordLinkResponse)
+def issue_password_link(
+    user_id: uuid.UUID, actor: User = Depends(require_superadmin), db: Session = Depends(get_db)
+) -> PasswordLinkResponse:
+    """A one-time set-password link for a user who can't sign in (shown once)."""
+    token, purpose, expires_at = service.issue_password_reset_link(db, actor, user_id)
+    return PasswordLinkResponse(token=token, purpose=purpose, expires_at=expires_at)
+
+
+@router.post("/users/{user_id}/enable", response_model=UserSummary)
+def enable_user(
+    user_id: uuid.UUID, actor: User = Depends(require_superadmin), db: Session = Depends(get_db)
+) -> UserSummary:
+    return UserSummary.model_validate(service.enable_user(db, actor, user_id))

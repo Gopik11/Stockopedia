@@ -1,12 +1,16 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
-from app.auth import service
+from app.auth import password_tokens, rate_limit, service
 from app.auth.dependencies import get_current_access_claims, get_current_user
 from app.auth.schemas import (
     EntitlementsRead,
+    ChangePasswordRequest,
     LoginRequest,
     MeResponse,
+    PasswordTokenCompleteRequest,
+    PasswordTokenInfo,
+    PasswordTokenInspectRequest,
     OrgRead,
     RefreshRequest,
     RegisterRequest,
@@ -15,6 +19,7 @@ from app.auth.schemas import (
     TokenResponse,
     UserRead,
 )
+from app.core.exceptions import UnauthorizedError, ValidationAppError
 from app.db.models.user import User
 from app.db.session import get_db
 from app.entitlements import Entitlements
@@ -55,9 +60,22 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> Registe
     )
 
 
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
-    tokens = service.login_user(db, payload)
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
+    # Brute-force protection: repeated failures for an email (or from an IP)
+    # are refused for a while — see app.auth.rate_limit.
+    ip = _client_ip(request)
+    rate_limit.check_allowed(payload.email, ip)
+    try:
+        tokens = service.login_user(db, payload)
+    except UnauthorizedError:
+        rate_limit.record_failure(payload.email, ip)
+        raise
+    rate_limit.record_success(payload.email)
     return TokenResponse(
         access_token=tokens["access_token"],
         refresh_token=tokens["refresh_token"],
@@ -121,3 +139,50 @@ def get_me(
         is_platform_admin=context["is_platform_admin"],
         platform_role=context["platform_role"],
     )
+
+
+@router.post("/password-token/inspect", response_model=PasswordTokenInfo)
+def inspect_password_token(
+    payload: PasswordTokenInspectRequest, request: Request, db: Session = Depends(get_db)
+) -> PasswordTokenInfo:
+    """What a one-time set-password link is for (account email, setup or
+    reset), so the page can show it before the user picks a password."""
+    rate_limit.check_allowed("password-token", _client_ip(request))
+    try:
+        row, user = password_tokens.inspect_token(db, payload.token)
+    except Exception:
+        rate_limit.record_failure("password-token", _client_ip(request))
+        raise
+    return PasswordTokenInfo(email=user.email, purpose=row.purpose, expires_at=row.expires_at)
+
+
+@router.post("/password-token/complete", status_code=204)
+def complete_password_token(
+    payload: PasswordTokenCompleteRequest, request: Request, db: Session = Depends(get_db)
+) -> None:
+    """Sets the password from a one-time link (single use). Every existing
+    session of that account is signed out; the user then signs in."""
+    rate_limit.check_allowed("password-token", _client_ip(request))
+    try:
+        password_tokens.complete_token(db, payload.token, payload.password)
+    except Exception:
+        rate_limit.record_failure("password-token", _client_ip(request))
+        raise
+
+
+@router.post("/change-password", status_code=204)
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """The signed-in user's own password. Other devices are signed out; this
+    one stays signed in when it sends its refresh token."""
+    ip = _client_ip(request)
+    rate_limit.check_allowed(current_user.email, ip)
+    try:
+        service.change_password(db, current_user, payload.current_password, payload.new_password, payload.refresh_token)
+    except ValidationAppError:
+        rate_limit.record_failure(current_user.email, ip)
+        raise
