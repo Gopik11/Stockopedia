@@ -18,6 +18,19 @@ from app.portfolio.crud import get_or_create_instrument
 REQUIRED_COLUMNS = {"symbol", "date", "close"}
 
 
+def _optional_float(raw: str | None) -> float | None:
+    raw = (raw or "").strip()
+    return float(raw) if raw else None
+
+
+def _optional_int(raw: str | None) -> int | None:
+    raw = (raw or "").strip()
+    return int(float(raw)) if raw else None
+
+
+OHLV_FIELDS = ("open_price", "high_price", "low_price", "volume")
+
+
 def _parse_rows(file_bytes: bytes) -> tuple[list[dict], list[PriceHistoryIngestRowError]]:
     text = file_bytes.decode("utf-8-sig")
     reader = csv.DictReader(io.StringIO(text))
@@ -38,6 +51,11 @@ def _parse_rows(file_bytes: bytes) -> tuple[list[dict], list[PriceHistoryIngestR
                     "symbol": raw_row["symbol"].strip().upper(),
                     "price_date": date.fromisoformat(raw_row["date"].strip()),
                     "close_price": float(raw_row["close"]),
+                    # Optional OHLV columns: blank or absent -> unknown.
+                    "open_price": _optional_float(raw_row.get("open")),
+                    "high_price": _optional_float(raw_row.get("high")),
+                    "low_price": _optional_float(raw_row.get("low")),
+                    "volume": _optional_int(raw_row.get("volume")),
                 }
             )
         except (KeyError, ValueError) as exc:
@@ -64,12 +82,18 @@ def ingest_price_history_csv(db: Session, file_bytes: bytes) -> PriceHistoryInge
             )
             if existing is not None:
                 existing.close_price = row["close_price"]
+                for field in OHLV_FIELDS:
+                    # Fill in what a fuller source now provides; never blank out
+                    # known values with a close-only re-ingest.
+                    if row[field] is not None:
+                        setattr(existing, field, row[field])
             else:
                 db.add(
                     PriceHistory(
                         instrument_id=instrument.id,
                         price_date=row["price_date"],
                         close_price=row["close_price"],
+                        **{field: row[field] for field in OHLV_FIELDS},
                     )
                 )
             db.commit()

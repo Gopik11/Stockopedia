@@ -50,9 +50,8 @@ def test_run_ingestion_for_symbol_posts_the_correct_csv_and_summarizes(monkeypat
     path, filename, csv_content = session.posted_csv[0]
     assert path == "/market_data/price_history/ingest"
     assert filename == "AAPL.csv"
-    assert "symbol,date,close" in csv_content
-    assert "AAPL,2026-09-11,150.0" in csv_content
-    assert "open" not in csv_content
+    assert "symbol,date,open,high,low,close,volume" in csv_content
+    assert "AAPL,2026-09-11,149.0,151.0,148.0,150.0,1000" in csv_content
 
     assert summary["symbol"] == "AAPL"
     assert summary["days_ingested"] == 2

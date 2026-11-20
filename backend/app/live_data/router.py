@@ -34,6 +34,7 @@ from app.live_data.fetch_market_data import DEFAULT_RANGE
 from app.live_data.ingest_helpers import build_ingest_csv
 from app.live_data.validation import validate_price_rows
 from app.market_data import price_history_service
+from app.markets.calendars import calendar_for
 from app.markets.data import get_provider
 from app.markets.listings import default_universe
 from app.portfolio import crud
@@ -57,13 +58,53 @@ class TickerStatus(BaseModel):
     is_valid: bool
 
 
+class IngestOutcome(BaseModel):
+    """What happened to one symbol in a run: rows fetched, or why it failed."""
+
+    symbol: str
+    rows_fetched: int
+    attempts: int
+    error: str | None = None
+
+
 class LiveDataStatusResponse(BaseModel):
     tickers: list[TickerStatus]
+    # Per-symbol results of a run (empty for GET /status).
+    results: list[IngestOutcome] = []
 
 
 class RunIngestionRequest(BaseModel):
     symbols: list[str] | None = None
     range_: str = DEFAULT_RANGE
+    # Only symbols with no price history, or whose latest close is more than
+    # one session behind the market's last completed session.
+    only_missing: bool = False
+
+
+MAX_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = 1.5
+
+
+def _needs_prices(db: Session, symbol: str) -> bool:
+    series = price_history_service.get_price_series(db, symbol)
+    if not series.points:
+        return True
+    calendar = calendar_for()
+    return series.points[-1].price_date < calendar.previous_session(calendar.last_complete_session())
+
+
+def _fetch_with_retry(provider, symbol: str, range_: str) -> tuple[list[dict[str, Any]], int, str | None]:
+    """A transient provider failure (timeout, rate limit) is retried with a
+    growing pause; the last error is reported, never swallowed."""
+    error = None
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return provider.fetch_eod(symbol, range_=range_), attempt, None
+        except ExternalServiceError as exc:
+            error = str(exc)
+            if attempt < MAX_ATTEMPTS:
+                time.sleep(RETRY_BACKOFF_SECONDS * attempt)
+    return [], MAX_ATTEMPTS, error
 
 
 def _status_for_symbol(db: Session, symbol: str) -> TickerStatus:
@@ -86,21 +127,21 @@ def run_ingestion(
     payload: RunIngestionRequest, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> LiveDataStatusResponse:
     symbols = payload.symbols if payload.symbols is not None else _default_symbols(db, org_id)
+    if payload.only_missing:
+        symbols = [symbol for symbol in symbols if _needs_prices(db, symbol)]
     provider = get_provider()
 
+    results: list[IngestOutcome] = []
     for i, symbol in enumerate(symbols):
         if i > 0:
             time.sleep(provider.rate_limit_seconds)
-        try:
-            rows = provider.fetch_eod(symbol, range_=payload.range_)
-        except ExternalServiceError:
-            # This symbol's status below will simply reflect whatever (if
-            # anything) was already ingested before this run — a fetch failure
-            # for one symbol never aborts the rest of the batch.
-            continue
-        if not rows:
-            continue
-        csv_content = build_ingest_csv(rows)
-        price_history_service.ingest_price_history_csv(db, csv_content.encode("utf-8"))
+        # One symbol's failure never aborts the batch; it's reported instead.
+        rows, attempts, error = _fetch_with_retry(provider, symbol, payload.range_)
+        if rows:
+            csv_content = build_ingest_csv(rows)
+            price_history_service.ingest_price_history_csv(db, csv_content.encode("utf-8"))
+        elif error is None:
+            error = "The data source returned no prices for this symbol"
+        results.append(IngestOutcome(symbol=symbol, rows_fetched=len(rows), attempts=attempts, error=error))
 
-    return LiveDataStatusResponse(tickers=[_status_for_symbol(db, symbol) for symbol in symbols])
+    return LiveDataStatusResponse(tickers=[_status_for_symbol(db, symbol) for symbol in symbols], results=results)

@@ -1,5 +1,11 @@
 import { apiRequest, downloadFile } from "./client";
-import type { RealizedGainsResponse, RecomputeResponse, WashCandidatesResponse } from "./types";
+import type {
+  HarvestCandidatesResponse,
+  RealizedGainsResponse,
+  RealizedSummary,
+  RecomputeResponse,
+  WashCandidatesResponse,
+} from "./types";
 
 export const taxApi = {
   getRealized: (year?: number, accountId?: number) =>
@@ -16,4 +22,12 @@ export const taxApi = {
     ),
 
   recompute: () => apiRequest<RecomputeResponse>("/tax/recompute", { method: "POST" }),
+
+  getRealizedSummary: (year?: number, accountId?: number) =>
+    apiRequest<RealizedSummary>("/tax/realized-summary", { query: { year, account_id: accountId } }),
+
+  getHarvestCandidates: (accountId?: number, minLossPct?: number) =>
+    apiRequest<HarvestCandidatesResponse>("/tax/harvest-candidates", {
+      query: { account_id: accountId, min_loss_pct: minLossPct },
+    }),
 };

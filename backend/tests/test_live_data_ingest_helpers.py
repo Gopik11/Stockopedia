@@ -3,20 +3,18 @@ from datetime import date
 from app.live_data.ingest_helpers import build_ingest_csv, compute_missing_days, summarize_ingestion
 
 
-def test_build_ingest_csv_only_includes_symbol_date_close():
+def test_build_ingest_csv_carries_full_ohlcv_with_blanks_for_missing_fields():
     rows = [
-        {"symbol": "AAPL", "date": date(2026, 9, 11), "close": 150.25, "open": 149.0, "volume": 1000},
-        {"symbol": "AAPL", "date": date(2026, 9, 14), "close": 152.5, "open": 151.0, "volume": 2000},
+        {"symbol": "AAPL", "date": date(2026, 9, 11), "close": 150.25, "open": 149.0, "high": 151.0, "low": 148.5, "volume": 1000},
+        {"symbol": "AAPL", "date": date(2026, 9, 14), "close": 152.5, "open": 151.0, "volume": 2000},  # no high/low
     ]
 
     csv_text = build_ingest_csv(rows)
 
     lines = csv_text.strip().splitlines()
-    assert lines[0] == "symbol,date,close"
-    assert lines[1] == "AAPL,2026-09-11,150.25"
-    assert lines[2] == "AAPL,2026-09-14,152.5"
-    assert "open" not in csv_text
-    assert "volume" not in csv_text
+    assert lines[0] == "symbol,date,open,high,low,close,volume"
+    assert lines[1] == "AAPL,2026-09-11,149.0,151.0,148.5,150.25,1000"
+    assert lines[2] == "AAPL,2026-09-14,151.0,,,152.5,2000"
 
 
 def test_compute_missing_days_uses_business_days_for_equities():
