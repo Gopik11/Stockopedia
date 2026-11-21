@@ -6,6 +6,7 @@ import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { TradeForm, toCreateTradeInput, type TradeFormValues } from "../components/portfolio/TradeForm";
 import { CsvUploadForm } from "../components/portfolio/CsvUploadForm";
 import { ResearchScoresCard } from "../components/portfolio/ResearchScoresCard";
+import { HoldingsAnalysisCard } from "../components/ai/HoldingsAnalysisCard";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
@@ -68,12 +69,11 @@ export function HoldingsPage() {
   const { summary: realized, refetch: refetchRealized } = useRealizedSummary(undefined, accountId ?? undefined);
   const failedFetches = (ingestResults ?? []).filter((r) => r.error);
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
+  const [analysisSymbol, setAnalysisSymbol] = useState<string | null>(null);
 
   const missingPriceDataCount = summary.positions.filter((p) => !p.has_price_data).length;
 
   async function handleFetchPriceHistory() {
-    // Only the held symbols still missing prices (or more than a session
-    // stale), each retried by the server; failures are listed below.
     const missing = summary.positions.filter((p) => !p.has_price_data).map((p) => p.symbol);
     await runIngestion({ symbols: missing, only_missing: true });
     refetch();
@@ -202,7 +202,28 @@ export function HoldingsPage() {
             signals={signals?.positions ?? null}
           />
         )}
+        {summary.positions.length > 0 && (
+          <div className="mt-3">
+            <label className="text-sm text-slate-600">
+              Analyze with LangGraph:{" "}
+              <select
+                className="ml-2 rounded border px-2 py-1 text-sm"
+                value={analysisSymbol ?? ""}
+                onChange={(e) => setAnalysisSymbol(e.target.value || null)}
+              >
+                <option value="">Select symbol…</option>
+                {summary.positions.map((p) => (
+                  <option key={p.symbol} value={p.symbol}>
+                    {p.symbol}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
       </Card>
+
+      {analysisSymbol && <HoldingsAnalysisCard symbol={analysisSymbol} accountId={accountId} />}
 
       {market.features.research && <ResearchScoresCard accountId={accountId} />}
 
