@@ -7,5 +7,6 @@ in computed data and never issue direct buy/sell recommendations.
 
 from .holdings_analysis import holdings_analysis_graph
 from .hidden_gems import hidden_gems_graph
+from .weekly_report import weekly_report_graph
 
-__all__ = ["holdings_analysis_graph", "hidden_gems_graph"]
+__all__ = ["holdings_analysis_graph", "hidden_gems_graph", "weekly_report_graph"]
