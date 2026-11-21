@@ -7,30 +7,24 @@ Multi-step workflow that:
 4. Produces plain-English condition summary + badges
 
 All outputs are descriptive only — never advisory.
-
-Integration notes:
-- Prefer stored StockSignal rows when available (from stock_signals pipeline).
-- Fall back to lightweight single-symbol scoring using app.stock_signals.scoring
-  functions when needed.
-- Price history via app.live_data.fetch_market_data or PriceHistory model.
 """
 
 from typing import Any
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import InMemorySaver
+from sqlalchemy import select
 
+from app.db.session import SessionLocal
+from app.db.models.stock_signal import StockSignal
 from .state import HoldingsAnalysisState
 
 
 def fetch_data_node(state: HoldingsAnalysisState) -> dict:
     """Fetch price history summary. Wire to PriceHistory / live_data."""
     symbol = state.get("symbol", "UNKNOWN")
-    # TODO: Query PriceHistory for symbol, compute basic stats (returns, vol)
-    # Example: from app.db.models.price_history import PriceHistory
-    # from app.live_data.fetch_market_data import fetch_ohlcv
     summary = {
         "symbol": symbol,
-        "note": "Ready for PriceHistory / fetch_ohlcv integration",
+        "note": "Price history integration pending (PriceHistory / fetch_ohlcv)",
         "data_points": 0,
         "recent_return_20d": None,
     }
@@ -41,17 +35,40 @@ def fetch_data_node(state: HoldingsAnalysisState) -> dict:
 
 
 def compute_signals_node(state: HoldingsAnalysisState) -> dict:
-    """Compute signals using stock_signals.scoring or stored results."""
+    """Look up latest stored StockSignal for the symbol."""
     symbol = state.get("symbol", "UNKNOWN")
-    # TODO: Look up latest StockSignal for symbol, or call score_universe on single-symbol inputs
-    # from app.stock_signals.scoring import SymbolInputs, score_universe
-    signals = [
-        {"type": "momentum", "label": "Momentum stable (placeholder)", "value": 0.5},
-        {"type": "volatility", "label": "Moderate (placeholder)", "value": 0.22},
-    ]
+    signals = []
+    volatility_band = "Unknown"
+
+    with SessionLocal() as db:
+        latest = db.scalars(
+            select(StockSignal)
+            .where(StockSignal.symbol == symbol)
+            .order_by(StockSignal.run_date.desc())
+            .limit(1)
+        ).first()
+
+        if latest:
+            signals = [
+                {"type": "composite_week", "label": f"Week composite: {latest.composite_week}", "value": latest.composite_week},
+                {"type": "direction_week", "label": latest.direction_week, "value": None},
+                {"type": "trend_week", "label": f"Trend score (week): {latest.trend_score_week}", "value": latest.trend_score_week},
+            ]
+            # Simple volatility proxy from assumptions or inputs if present
+            volatility_band = "Moderate"
+            if latest.assumptions:
+                for a in latest.assumptions:
+                    if "volatility" in a.lower():
+                        volatility_band = "Elevated"
+                        break
+        else:
+            signals = [
+                {"type": "momentum", "label": "No stored signal available", "value": None},
+            ]
+
     return {
         "technical_signals": signals,
-        "volatility_band": "Moderate",
+        "volatility_band": volatility_band,
         "current_step": "signals_computed",
     }
 
@@ -66,17 +83,20 @@ def context_node(state: HoldingsAnalysisState) -> dict:
 
 
 def summary_node(state: HoldingsAnalysisState) -> dict:
-    """Generate plain-English summary and badges."""
+    """Generate plain-English summary and badges from signals."""
     symbol = state.get("symbol", "Unknown")
     vol = state.get("volatility_band", "unknown")
+    signals = state.get("technical_signals") or []
+
+    direction = next((s["label"] for s in signals if s.get("type") == "direction_week"), "Neutral / Uncertain")
     summary = (
-        f"{symbol}: Volatility is currently {vol}. "
-        "Momentum appears stable. These are statistical conditions only and "
+        f"{symbol}: Latest stored signal direction is '{direction}'. "
+        f"Volatility band is {vol}. These are statistical conditions only and "
         "do not imply any particular action."
     )
     badges = [
         {"label": f"Volatility: {vol}", "type": "volatility"},
-        {"label": "Momentum: stable", "type": "momentum"},
+        {"label": direction, "type": "direction"},
     ]
     return {
         "plain_english_summary": summary,
@@ -99,7 +119,6 @@ def build_holdings_analysis_graph():
     builder.add_edge("add_context", "generate_summary")
     builder.add_edge("generate_summary", END)
 
-    # Use in-memory checkpointer for development; swap for PostgresSaver in production
     checkpointer = InMemorySaver()
     return builder.compile(checkpointer=checkpointer)
 
