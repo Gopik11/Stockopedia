@@ -8,6 +8,7 @@ import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
 import { useAccounts } from "../hooks/usePortfolio";
 import { useWeeklyReport } from "../hooks/useWeeklyReport";
+import { WeeklyReportCard } from "../components/ai/WeeklyReportCard";
 
 function formatPercent(value: number | null | undefined): string {
   return value !== null && value !== undefined ? `${(value * 100).toFixed(2)}%` : "—";
@@ -59,6 +60,8 @@ export function WeeklyReportPage() {
           Week of {report.week_start} to {report.week_end}
         </p>
       )}
+
+      <WeeklyReportCard accountId={accountId} />
 
       <Card title="Weekly Summary">
         {report ? (
