@@ -10,6 +10,19 @@ interface Props {
   accountId?: number | null;
 }
 
+function badgeClass(type: string): string {
+  switch (type) {
+    case "direction":
+      return "bg-blue-50 text-blue-700 border border-blue-200";
+    case "volatility":
+      return "bg-amber-50 text-amber-700 border border-amber-200";
+    case "return":
+      return "bg-green-50 text-green-700 border border-green-200";
+    default:
+      return "bg-slate-100 text-slate-700 border border-slate-200";
+  }
+}
+
 export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
   const [result, setResult] = useState<HoldingsAnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -44,7 +57,7 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
             {result.badges.map((b, i) => (
               <span
                 key={i}
-                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700"
+                className={`rounded-full px-3 py-1 text-xs font-medium ${badgeClass(b.type)}`}
               >
                 {b.label}
               </span>
