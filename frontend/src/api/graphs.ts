@@ -6,6 +6,7 @@ export interface HoldingsAnalysisResponse {
   badges: { label: string; type: string }[];
   volatility_band: string;
   current_step: string;
+  regime_details?: Record<string, unknown>;
 }
 
 export interface HiddenGemsResponse {
