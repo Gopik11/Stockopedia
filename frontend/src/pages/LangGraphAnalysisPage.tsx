@@ -14,16 +14,18 @@ export function LangGraphAnalysisPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-slate-900">LangGraph Analysis</h1>
+        <h1 className="text-2xl font-semibold text-slate-900">Intelligent Analysis</h1>
         <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
       </div>
 
       <Card>
         <p className="mb-2 text-sm text-slate-600">
-          Multi-step, explainable analysis workflows. All outputs are descriptive conditions only — never direct recommendations.
+          Thorough, multi-step analysis of market conditions, technical performance, sentiment, and stored signals.
+          Designed to surface statistical conditions that historically correlate with stronger or weaker periods —
+          without making predictions or recommendations.
         </p>
         <label className="text-sm text-slate-600">
-          Symbol for holdings analysis:{" "}
+          Symbol:{" "}
           <input
             type="text"
             value={symbol}
