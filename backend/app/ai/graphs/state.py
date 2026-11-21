@@ -13,6 +13,8 @@ class HoldingsAnalysisState(TypedDict):
     volatility_band: Optional[str]
     valuation_context: Optional[str]
     regime: Optional[str]
+    regime_details: Optional[dict]
+    sentiment_note: Optional[str]
     plain_english_summary: Optional[str]
     badges: Annotated[list, add]
     error: Optional[str]
