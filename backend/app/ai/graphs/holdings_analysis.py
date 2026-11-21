@@ -4,7 +4,9 @@ Multi-step workflow that explains one holding from real computed numbers:
 1. Fetch its stored daily prices and basic statistics.
 2. Compute technical signals with the shared signal engine
    (app.portfolio.signals: momentum, EWMA volatility band, 200-day trend,
-   ATR range), plus the latest stored Stock Signals reading if there is one.
+   ATR range), the stock's own price-behaviour regime
+   (app.predictive.regime_detection), and the latest stored Stock Signals
+   reading with its headline sentiment, if there is one.
 3. Add valuation context (trailing P/E, vs the account's median when an
    account is given) and the market regime (benchmark vs its 200-day average).
 4. Produce a plain-English condition summary and badges.
@@ -18,9 +20,11 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, StateGraph
 from sqlalchemy import select
 
+from app.core.exceptions import ValidationAppError
 from app.db.models.stock_signal import StockSignal
 from app.portfolio import crud
 from app.portfolio import signals as sig
+from app.predictive import regime_detection
 
 from .db import node_session
 from .state import HoldingsAnalysisState
@@ -43,9 +47,69 @@ def fetch_data_node(state: HoldingsAnalysisState, config: RunnableConfig) -> dic
     return {"price_history_summary": summary, "current_step": "data_fetched"}
 
 
+# classify_regime's labels, in words that fit a single stock and say what
+# the rule behind each one actually checks.
+REGIME_DESCRIPTIONS = {
+    "liquidity-crisis": "severe stress (deep drawdown, volatility far above its usual level)",
+    "rate-shock": "a volatility shock (volatility about double its usual level, with a drawdown)",
+    "risk-off": "falling, with volatility above its usual level",
+    "risk-on": "rising, with volatility below its usual level",
+    "momentum": "trending (recent moves have tended to follow through)",
+    "mean-reversion": "no clear trend (recent moves have tended to reverse or stall)",
+}
+SENTIMENT_TONE_CUTOFF = 0.15  # the Stock Signals engine's own positive/negative cut-off on -1..1
+
+
+def stock_regime(closes: list[float]) -> dict | None:
+    """This stock's own price-behaviour regime: the rule-based classifier over
+    the last 20 sessions against up to a year of history, the low/high
+    volatility state, and the Kalman trend direction. None with fewer than
+    30 sessions of prices."""
+    history = closes[-252:]
+    if len(history) < 30:
+        return None
+    try:
+        regime = regime_detection.classify_regime(history)
+        vol_state = regime_detection.two_state_markov_switching(history)
+        kalman = regime_detection.kalman_trend(history[-21:])
+    except ValidationAppError:
+        return None
+    return {
+        "label": regime["label"],
+        "description": REGIME_DESCRIPTIONS.get(regime["label"], regime["label"]),
+        "volatility_ratio": round(regime["volatility_ratio"], 2),
+        "return_20d_pct": round(regime["cumulative_return"] * 100, 1),
+        "max_drawdown_20d_pct": round(regime["drawdown"] * 100, 1),
+        "volatility_state": vol_state["current_state"],
+        "kalman_direction": kalman["direction"],
+        "sessions_used": len(history),
+    }
+
+
+def headline_sentiment(latest: StockSignal | None) -> dict | None:
+    """Company headline sentiment from the latest Stock Signals run (LLM-scored,
+    -1..1), or None when that run scored no company headlines. The stored
+    sentiment_score blends company, sector and macro headlines and falls back
+    to a neutral 5 without them, so it isn't read as the company's tone."""
+    company = ((latest.inputs or {}).get("company_sentiment") if latest is not None else None)
+    if company is None:
+        return None
+    tone = ("positive" if company > SENTIMENT_TONE_CUTOFF
+            else "negative" if company < -SENTIMENT_TONE_CUTOFF else "mixed")
+    return {
+        "tone": tone,
+        "company": round(company, 2),
+        "blended_score": round(latest.sentiment_score, 1),
+        "detail": (f"Headline sentiment (LLM-scored, {latest.run_date}): {tone} for the company "
+                   f"({company:+.2f} on a -1 to +1 scale); {latest.sentiment_score:.1f}/10 "
+                   "blended with sector and market headlines"),
+    }
+
+
 def compute_signals_node(state: HoldingsAnalysisState, config: RunnableConfig) -> dict:
-    """The same signals Holdings shows (app.portfolio.signals), plus the
-    latest stored Stock Signals reading when one exists."""
+    """The same signals Holdings shows (app.portfolio.signals), the stock's
+    own regime, plus the latest stored Stock Signals reading and its headline
+    sentiment when they exist."""
     symbol = state.get("symbol", "UNKNOWN")
     with node_session(config) as db:
         rows = sig._rows(db, symbol)
@@ -70,11 +134,26 @@ def compute_signals_node(state: HoldingsAnalysisState, config: RunnableConfig) -
             "value": latest.composite_week,
             "detail": f"Stored Stock Signals ({latest.run_date}): week direction '{latest.direction_week}', composite {latest.composite_week:.1f}",
         })
+    regime = stock_regime(closes)
+    if regime is not None:
+        computed.append({
+            "type": "stock_regime",
+            "label": regime["label"],
+            "detail": (f"Its own price behaviour: {regime['description']} — 20-session volatility "
+                       f"{regime['volatility_ratio']:.1f}x its longer-run level, deepest dip "
+                       f"{regime['max_drawdown_20d_pct']:.1f}%, a {regime['volatility_state'].replace('-vol', '-volatility')} period, "
+                       f"Kalman trend {regime['kalman_direction']}"),
+        })
+    sentiment = headline_sentiment(latest)
+    if sentiment is not None:
+        computed.append({"type": "sentiment", "label": sentiment["tone"], "detail": sentiment["detail"]})
 
     volatility = next((s for s in computed if s["type"] == "volatility"), None)
     return {
         "technical_signals": computed,
         "volatility_band": volatility["band"] if volatility else None,
+        "regime_details": regime,
+        "sentiment_note": sentiment["detail"] if sentiment else None,
         "current_step": "signals_computed",
     }
 
@@ -125,6 +204,12 @@ def summary_node(state: HoldingsAnalysisState) -> dict:
             badges.append({"label": label, "type": kind})
     if "range" in computed:
         sentences.append(computed["range"]["detail"])
+    if "stock_regime" in computed:
+        sentences.append(computed["stock_regime"]["detail"] + ".")
+        badges.append({"label": f"Regime: {computed['stock_regime']['label']}", "type": "regime"})
+    if "sentiment" in computed:
+        sentences.append(computed["sentiment"]["detail"] + ".")
+        badges.append({"label": f"Headlines: {computed['sentiment']['label']}", "type": "sentiment"})
     if "stock_signal" in computed:
         sentences.append(computed["stock_signal"]["detail"] + ".")
     if state.get("valuation_context"):

@@ -22,10 +22,12 @@ export function LangGraphAnalysisPage() {
 
       <Card>
         <p className="mb-2 text-sm text-slate-600">
-          Multi-step, explainable analysis workflows. All outputs are descriptive conditions only — never direct recommendations.
+          Multi-step, explainable analysis built from your stored prices and signals: momentum, volatility, trend,
+          the stock's own price regime, headline sentiment and the market regime. Descriptive conditions only —
+          never predictions or recommendations.
         </p>
         <label className="text-sm text-slate-600">
-          Symbol for holdings analysis:{" "}
+          Symbol:{" "}
           <input
             type="text"
             value={symbol}

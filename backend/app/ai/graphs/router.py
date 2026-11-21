@@ -84,6 +84,7 @@ def run_holdings_analysis(
         "summary": result.get("plain_english_summary"),
         "badges": result.get("badges", []),
         "volatility_band": result.get("volatility_band"),
+        "regime_details": result.get("regime_details"),
         "current_step": result.get("current_step"),
     }
 

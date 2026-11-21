@@ -59,6 +59,13 @@ def test_research_graphs_need_the_lab_plan_and_market_research(client, lab_clien
     assert lab_client.post("/ai/graphs/hidden-gems", json={}).status_code == 403
 
 
+def test_holdings_analysis_returns_the_regime_details(lab_client, market, monkeypatch):
+    market("US")
+    details = {"label": "momentum", "volatility_state": "low-vol"}
+    monkeypatch.setattr(graphs, "holdings_analysis_graph", FakeGraph({"plain_english_summary": "ok", "regime_details": details}))
+    assert lab_client.post("/ai/graphs/holdings-analysis", json={"symbol": "AAPL"}).json()["regime_details"] == details
+
+
 def test_graph_memory_is_keyed_by_workspace_not_by_the_caller(lab_client, market, monkeypatch):
     market("US")
     fake = FakeGraph({"plain_english_summary": "ok"})

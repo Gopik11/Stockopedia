@@ -13,6 +13,7 @@ from app.db.models.price_history import PriceHistory
 from app.db.models.stock_signal import StockSignal
 from app.portfolio import crud
 from app.portfolio import signals as sig
+from app.predictive import regime_detection
 
 
 def _config(db, thread):
@@ -98,6 +99,67 @@ def test_stored_stock_signals_reading_is_included(db_session, market):
     db_session.commit()
     result = holdings_analysis_graph.invoke(_holdings_input("UPCO"), config=_config(db_session, "t-ss"))
     assert "week direction 'Likely Up', composite 72.5" in result["plain_english_summary"]
+
+
+def _stock_signal(symbol, inputs, sentiment_score=5):
+    return StockSignal(
+        run_date=date(2026, 11, 20), symbol=symbol, company_name="Up Co", sector="Technology", rank=1,
+        financial_score=6, trend_score_day=6, trend_score_week=7, trend_score_month=6, sector_score=5,
+        sentiment_score=sentiment_score, composite_day=70, composite_week=72.5, composite_month=70,
+        direction_day="Likely Up", direction_week="Likely Up", direction_month="Likely Up", key_reasons=[],
+        assumptions=[], inputs=inputs, universe_as_of="2026-11-20", engine_version="stock-signals-v1",
+        computed_at=datetime(2026, 11, 20, 22, tzinfo=timezone.utc),
+    )
+
+
+def test_stock_regime_comes_from_the_regime_detector(db_session, market):
+    market("US")
+    closes = _uptrend()
+    _seed_prices(db_session, "UPCO", closes)
+
+    result = holdings_analysis_graph.invoke(_holdings_input("UPCO"), config=_config(db_session, "t-regime"))
+
+    history = closes[-252:]
+    expected = regime_detection.classify_regime(history)
+    details = result["regime_details"]
+    assert details["label"] == expected["label"]
+    assert details["volatility_ratio"] == round(expected["volatility_ratio"], 2)
+    assert details["volatility_state"] == regime_detection.two_state_markov_switching(history)["current_state"]
+    assert details["kalman_direction"] == regime_detection.kalman_trend(history[-21:])["direction"] == "up"
+    assert details["sessions_used"] == 252
+    assert "Its own price behaviour:" in result["plain_english_summary"]
+    assert {"label": f"Regime: {expected['label']}", "type": "regime"} in result["badges"]
+
+
+def test_short_history_gives_no_regime(db_session, market):
+    market("US")
+    _seed_prices(db_session, "NEWCO", [100.0 + i for i in range(20)])
+    result = holdings_analysis_graph.invoke(_holdings_input("NEWCO"), config=_config(db_session, "t-short"))
+    assert result["regime_details"] is None
+    assert "price behaviour" not in result["plain_english_summary"]
+    assert not any(b["type"] == "regime" for b in result["badges"])
+
+
+def test_headline_sentiment_uses_the_companys_own_score(db_session, market):
+    market("US")
+    _seed_prices(db_session, "UPCO", _uptrend())
+    db_session.add(_stock_signal("UPCO", {"company_sentiment": 0.42}, sentiment_score=6.3))
+    db_session.commit()
+    result = holdings_analysis_graph.invoke(_holdings_input("UPCO"), config=_config(db_session, "t-sent"))
+    summary = result["plain_english_summary"]
+    assert "Headline sentiment (LLM-scored, 2026-11-20): positive for the company (+0.42" in summary
+    assert "6.3/10 blended with sector and market headlines" in summary
+    assert {"label": "Headlines: positive", "type": "sentiment"} in result["badges"]
+
+
+def test_no_scored_headlines_is_not_reported_as_neutral(db_session, market):
+    market("US")
+    _seed_prices(db_session, "UPCO", _uptrend())
+    db_session.add(_stock_signal("UPCO", {"company_sentiment": None}))  # stored score falls back to a neutral 5
+    db_session.commit()
+    result = holdings_analysis_graph.invoke(_holdings_input("UPCO"), config=_config(db_session, "t-nosent"))
+    assert "sentiment" not in result["plain_english_summary"].lower()
+    assert result["sentiment_note"] is None
 
 
 def test_hidden_gems_reads_the_latest_complete_scan(db_session):
