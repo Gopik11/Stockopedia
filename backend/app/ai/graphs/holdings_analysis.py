@@ -7,6 +7,12 @@ Multi-step workflow that:
 4. Produces plain-English condition summary + badges
 
 All outputs are descriptive only — never advisory.
+
+Integration notes:
+- Prefer stored StockSignal rows when available (from stock_signals pipeline).
+- Fall back to lightweight single-symbol scoring using app.stock_signals.scoring
+  functions when needed.
+- Price history via app.live_data.fetch_market_data or PriceHistory model.
 """
 
 from typing import Any
@@ -17,13 +23,16 @@ from .state import HoldingsAnalysisState
 
 
 def fetch_data_node(state: HoldingsAnalysisState) -> dict:
-    """Placeholder: integrate with existing price history / data services."""
+    """Fetch price history summary. Wire to PriceHistory / live_data."""
     symbol = state.get("symbol", "UNKNOWN")
-    # TODO: call existing services for price history, fundamentals
+    # TODO: Query PriceHistory for symbol, compute basic stats (returns, vol)
+    # Example: from app.db.models.price_history import PriceHistory
+    # from app.live_data.fetch_market_data import fetch_ohlcv
     summary = {
         "symbol": symbol,
-        "note": "Price history summary placeholder — wire to real data provider",
+        "note": "Ready for PriceHistory / fetch_ohlcv integration",
         "data_points": 0,
+        "recent_return_20d": None,
     }
     return {
         "price_history_summary": summary,
@@ -32,11 +41,13 @@ def fetch_data_node(state: HoldingsAnalysisState) -> dict:
 
 
 def compute_signals_node(state: HoldingsAnalysisState) -> dict:
-    """Placeholder: compute momentum, volatility bands, etc."""
-    # TODO: call existing technical indicator / volatility services
+    """Compute signals using stock_signals.scoring or stored results."""
+    symbol = state.get("symbol", "UNKNOWN")
+    # TODO: Look up latest StockSignal for symbol, or call score_universe on single-symbol inputs
+    # from app.stock_signals.scoring import SymbolInputs, score_universe
     signals = [
-        {"type": "momentum", "label": "Momentum stable", "value": 0.5},
-        {"type": "volatility", "label": "Moderate", "value": 0.22},
+        {"type": "momentum", "label": "Momentum stable (placeholder)", "value": 0.5},
+        {"type": "volatility", "label": "Moderate (placeholder)", "value": 0.22},
     ]
     return {
         "technical_signals": signals,

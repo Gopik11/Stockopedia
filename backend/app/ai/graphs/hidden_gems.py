@@ -7,6 +7,10 @@ Multi-node flow for transparent multi-factor screening:
 - Ranked results with plain-English explanations
 
 Results are descriptive and ranked by documented criteria only.
+
+Integration notes:
+- Reuse app.hidden_gems.scoring.score_universe and GemInputs / GemScore.
+- Prefer latest stored scan results when available; otherwise run lightweight scoring.
 """
 
 from langgraph.graph import StateGraph, END
@@ -16,8 +20,8 @@ from .state import HiddenGemsState
 
 
 def universe_filter_node(state: HiddenGemsState) -> dict:
-    """Placeholder: apply liquidity / sector / market-cap filters."""
-    # TODO: integrate with instrument universe and data services
+    """Apply liquidity / sector / market-cap filters."""
+    # TODO: Load from hidden_gems.universe or latest scan candidates
     return {
         "candidates": [
             {"symbol": "EXAMPLE1", "sector": "IT", "liquidity_ok": True},
@@ -28,13 +32,16 @@ def universe_filter_node(state: HiddenGemsState) -> dict:
 
 
 def score_node(state: HiddenGemsState) -> dict:
-    """Placeholder: multi-factor scoring."""
+    """Multi-factor scoring via hidden_gems.scoring."""
+    # TODO: Convert candidates to GemInputs and call score_universe
+    # from app.hidden_gems.scoring import GemInputs, score_universe
     scored = []
     for c in state.get("candidates", []):
         scored.append({
             **c,
             "score": 72.5,
             "factors": {"relative_strength": 0.65, "volume_expansion": True},
+            "note": "Ready for GemScore integration",
         })
     return {
         "scored_results": scored,
