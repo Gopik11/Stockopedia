@@ -21,8 +21,12 @@ export function LangGraphAnalysisPage() {
       <Card>
         <p className="mb-2 text-sm text-slate-600">
           Thorough, multi-step analysis of market conditions, technical performance, sentiment, and stored signals.
-          Designed to surface statistical conditions that historically correlate with stronger or weaker periods —
-          without making predictions or recommendations.
+          Now includes statistical regime classification (heuristic + simplified Markov switching + Kalman trend)
+          from the existing predictive module.
+        </p>
+        <p className="mb-3 text-xs text-slate-400">
+          An exploratory Gaussian Mixture Model prototype is available in the backend for future richer clustering.
+          All outputs remain descriptive conditions only.
         </p>
         <label className="text-sm text-slate-600">
           Symbol:{" "}
