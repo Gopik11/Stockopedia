@@ -18,6 +18,8 @@ function badgeClass(type: string): string {
       return "bg-amber-50 text-amber-700 border border-amber-200";
     case "return":
       return "bg-green-50 text-green-700 border border-green-200";
+    case "sentiment":
+      return "bg-purple-50 text-purple-700 border border-purple-200";
     default:
       return "bg-slate-100 text-slate-700 border border-slate-200";
   }
@@ -42,9 +44,12 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
   }
 
   return (
-    <Card title={`LangGraph Analysis — ${symbol}`}>
+    <Card title={`Intelligent Analysis — ${symbol}`}>
+      <p className="mb-3 text-sm text-slate-500">
+        Multi-factor view combining stored technical signals, recent price action, and sentiment context.
+      </p>
       <Button onClick={runAnalysis} disabled={loading}>
-        {loading ? "Analyzing…" : "Run Analysis"}
+        {loading ? "Analyzing…" : "Run Thorough Analysis"}
       </Button>
 
       {loading && <Spinner />}
@@ -52,7 +57,7 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
 
       {result && (
         <div className="mt-4 space-y-3">
-          <p className="text-sm text-slate-700">{result.summary}</p>
+          <p className="text-sm leading-relaxed text-slate-700">{result.summary}</p>
           <div className="flex flex-wrap gap-2">
             {result.badges.map((b, i) => (
               <span
@@ -63,7 +68,9 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
               </span>
             ))}
           </div>
-          <p className="text-xs text-slate-400">Descriptive conditions only — not investment advice.</p>
+          <p className="text-xs text-slate-400">
+            Statistical conditions based on available data. Not a prediction of future prices and not investment advice.
+          </p>
         </div>
       )}
     </Card>
