@@ -7,7 +7,7 @@ export interface NavItem {
   label: string;
   /** A market-level feature (GET /market `features`) the page needs. Off on
    * the deployment's market = hidden for every plan (e.g. research on India). */
-  requires?: "research" | "broker_import";
+  requires?: "research" | "broker_import" | "langgraph";
 }
 
 /** The Mini edition's full nav — every account, on every plan, sees these.
@@ -50,6 +50,8 @@ export const LAB_NAV: NavItem[] = [
   { to: "/benchmark", label: "Benchmark Comparison" },
   { to: "/stock-signals", label: "Stock Signals", requires: "research" },
   { to: "/hidden-gems", label: "Hidden Gems", requires: "research" },
+  // Only where the deployment enables the LangGraph analysis endpoints.
+  { to: "/langgraph-analysis", label: "LangGraph Analysis", requires: "langgraph" },
 ];
 
 function hasLabAccess(entitlements: AuthEntitlements | null | undefined): boolean {
@@ -61,6 +63,7 @@ function matches(item: NavItem, pathname: string): boolean {
 }
 
 function marketAllows(item: NavItem, market: MarketProfile): boolean {
+  if (item.requires === "langgraph") return Boolean(market.capabilities?.langgraph);
   return !item.requires || Boolean(market.features[item.requires]);
 }
 

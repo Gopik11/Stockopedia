@@ -6,7 +6,17 @@ export interface HoldingsAnalysisResponse {
   badges: { label: string; type: string }[];
   volatility_band: string;
   current_step: string;
-  regime_details?: Record<string, unknown>;
+  // The stock's own price-behaviour regime (null with under 30 sessions of prices).
+  regime_details?: {
+    label: string;
+    description: string;
+    volatility_ratio: number;
+    return_20d_pct: number;
+    max_drawdown_20d_pct: number;
+    volatility_state: string;
+    kalman_direction: string;
+    sessions_used: number;
+  } | null;
 }
 
 export interface HiddenGemsResponse {

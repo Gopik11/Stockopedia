@@ -9,6 +9,7 @@ import { GroupAttributionChart } from "../components/attribution/GroupAttributio
 import { useAccounts } from "../hooks/usePortfolio";
 import { useWeeklyReport } from "../hooks/useWeeklyReport";
 import { WeeklyReportCard } from "../components/ai/WeeklyReportCard";
+import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 
 function formatPercent(value: number | null | undefined): string {
   return value !== null && value !== undefined ? `${(value * 100).toFixed(2)}%` : "—";
@@ -21,6 +22,7 @@ function formatSignedPercent(value: number | null | undefined): string {
 }
 
 export function WeeklyReportPage() {
+  const langGraph = useLangGraphAccess();
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
   const { latest, history, analysis, loading, runningReport, error, connected, runNow } = useWeeklyReport(accountId);
@@ -61,7 +63,7 @@ export function WeeklyReportPage() {
         </p>
       )}
 
-      <WeeklyReportCard accountId={accountId} />
+      {langGraph.enabled && <WeeklyReportCard accountId={accountId} />}
 
       <Card title="Weekly Summary">
         {report ? (

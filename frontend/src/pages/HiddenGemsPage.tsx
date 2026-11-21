@@ -7,6 +7,7 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useHiddenGems } from "../hooks/useHiddenGems";
 import { formatNumber } from "../market/format";
 import { HiddenGemsScannerCard } from "../components/ai/HiddenGemsScannerCard";
+import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 
 const SCORE_KEYS: HiddenGemScoreKey[] = ["F", "G", "V", "M", "S", "N", "I", "R"];
 const SCORE_NAMES: Record<HiddenGemScoreKey, string> = {
@@ -25,6 +26,7 @@ const LABEL_STYLES: Record<string, string> = {
   "Watchlist / emerging": "bg-amber-50 text-amber-700 border-amber-200",
   "Not a hidden gem": "bg-slate-50 text-slate-600 border-slate-200",
 };
+// "Strong fundamentals" and "moderate risk or safer" as sub-score floors.
 const STRONG_FUNDAMENTALS_MIN_F = 7;
 const MODERATE_RISK_MIN_R = 5;
 
@@ -58,6 +60,7 @@ function readFilters(params: URLSearchParams): HiddenGemsFilters {
 }
 
 export function HiddenGemsPage() {
+  const langGraph = useLangGraphAccess();
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => readFilters(params), [params]);
   const { data, facets, loading, error, runActive } = useHiddenGems(filters);
@@ -99,7 +102,7 @@ export function HiddenGemsPage() {
       )}
       {loading && !data && <p className="text-sm text-slate-400">Loading…</p>}
 
-      <HiddenGemsScannerCard />
+      {langGraph.research && <HiddenGemsScannerCard />}
 
       {data && !data.scan_date && (
         <Card>
@@ -147,7 +150,7 @@ export function HiddenGemsPage() {
               <option value="">All caps</option>
               <option value="small">Small ($300M–2B)</option>
               <option value="mid">Mid ($2–10B)</option>
-              <option value="large">Large (>$10B)</option>
+              <option value="large">Large (&gt;$10B)</option>
             </select>
             <select
               aria-label="Minimum score"

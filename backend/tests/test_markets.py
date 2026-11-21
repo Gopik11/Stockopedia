@@ -45,3 +45,13 @@ def test_market_endpoint_is_public_and_returns_the_profile(raw_client, market):
     body = raw_client.get("/market").json()
     assert body["code"] == "IN" and body["locale"] == "en-IN" and body["fiscal_year_start_month"] == 4
     assert body["features"]["research"] is False
+
+
+def test_market_endpoint_reports_the_deployments_opt_ins(raw_client, market, monkeypatch):
+    from app.markets import router as market_router
+
+    market("US")
+    assert raw_client.get("/market").json()["capabilities"] == {"langgraph": False, "recommendations": False}
+    monkeypatch.setattr(market_router.settings, "ENABLE_LANGGRAPH_GRAPHS", True)
+    monkeypatch.setattr(market_router.settings, "ENABLE_RECOMMENDATIONS", True)
+    assert raw_client.get("/market").json()["capabilities"] == {"langgraph": True, "recommendations": True}

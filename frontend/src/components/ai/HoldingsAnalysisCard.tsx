@@ -18,10 +18,13 @@ function badgeClass(type: string): string {
       return "bg-amber-50 text-amber-700 border border-amber-200";
     case "return":
       return "bg-green-50 text-green-700 border border-green-200";
-    case "sentiment":
-      return "bg-purple-50 text-purple-700 border border-purple-200";
+    case "momentum":
+    case "trend":
+      return "bg-sky-50 text-sky-700 border border-sky-200";
     case "regime":
       return "bg-indigo-50 text-indigo-700 border border-indigo-200";
+    case "sentiment":
+      return "bg-purple-50 text-purple-700 border border-purple-200";
     default:
       return "bg-slate-100 text-slate-700 border border-slate-200";
   }
@@ -46,12 +49,9 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
   }
 
   return (
-    <Card title={`Intelligent Analysis — ${symbol}`}>
-      <p className="mb-3 text-sm text-slate-500">
-        Multi-factor view combining stored technical signals, recent price action, sentiment, and regime classification.
-      </p>
-      <Button onClick={runAnalysis} disabled={loading}>
-        {loading ? "Analyzing…" : "Run Thorough Analysis"}
+    <Card title={`LangGraph Analysis — ${symbol}`}>
+      <Button onClick={runAnalysis} disabled={loading || !symbol.trim()}>
+        {loading ? "Analyzing…" : "Run Analysis"}
       </Button>
 
       {loading && <Spinner />}
@@ -59,7 +59,7 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
 
       {result && (
         <div className="mt-4 space-y-3">
-          <p className="text-sm leading-relaxed text-slate-700">{result.summary}</p>
+          <p className="text-sm text-slate-700">{result.summary}</p>
           <div className="flex flex-wrap gap-2">
             {result.badges.map((b, i) => (
               <span
@@ -70,13 +70,42 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
               </span>
             ))}
           </div>
-          {result.regime_details && Object.keys(result.regime_details).length > 0 && (
-            <div className="rounded border border-indigo-100 bg-indigo-50/50 p-2 text-xs text-indigo-800">
-              <strong>Regime details:</strong> {JSON.stringify(result.regime_details)}
-            </div>
+          {result.regime_details && (
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded border border-indigo-100 bg-indigo-50/50 p-3 text-xs text-indigo-900 sm:grid-cols-3">
+              <div className="col-span-2 sm:col-span-3">
+                <dt className="font-medium">Own price regime</dt>
+                <dd>
+                  {result.regime_details.label}: {result.regime_details.description}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-indigo-600">20-session return</dt>
+                <dd>{result.regime_details.return_20d_pct.toFixed(1)}%</dd>
+              </div>
+              <div>
+                <dt className="text-indigo-600">Deepest dip (20 sessions)</dt>
+                <dd>{result.regime_details.max_drawdown_20d_pct.toFixed(1)}%</dd>
+              </div>
+              <div>
+                <dt className="text-indigo-600">Volatility vs usual</dt>
+                <dd>{result.regime_details.volatility_ratio.toFixed(2)}×</dd>
+              </div>
+              <div>
+                <dt className="text-indigo-600">Volatility state</dt>
+                <dd>{result.regime_details.volatility_state}</dd>
+              </div>
+              <div>
+                <dt className="text-indigo-600">Kalman trend</dt>
+                <dd>{result.regime_details.kalman_direction}</dd>
+              </div>
+              <div>
+                <dt className="text-indigo-600">Sessions used</dt>
+                <dd>{result.regime_details.sessions_used}</dd>
+              </div>
+            </dl>
           )}
           <p className="text-xs text-slate-400">
-            Statistical conditions based on available data. Not a prediction of future prices and not investment advice.
+            Descriptive conditions from available data — not a prediction of future prices and not investment advice.
           </p>
         </div>
       )}

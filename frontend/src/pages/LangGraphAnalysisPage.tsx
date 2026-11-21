@@ -5,28 +5,26 @@ import { HiddenGemsScannerCard } from "../components/ai/HiddenGemsScannerCard";
 import { WeeklyReportCard } from "../components/ai/WeeklyReportCard";
 import { useAccounts } from "../hooks/usePortfolio";
 import { Card } from "../components/ui/Card";
+import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 
 export function LangGraphAnalysisPage() {
+  const { enabled, research } = useLangGraphAccess();
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const [symbol, setSymbol] = useState("AAPL");
+  const [symbol, setSymbol] = useState("");
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-slate-900">Intelligent Analysis</h1>
+        <h1 className="text-2xl font-semibold text-slate-900">LangGraph Analysis</h1>
         <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
       </div>
 
       <Card>
         <p className="mb-2 text-sm text-slate-600">
-          Thorough, multi-step analysis of market conditions, technical performance, sentiment, and stored signals.
-          Now includes statistical regime classification (heuristic + simplified Markov switching + Kalman trend)
-          from the existing predictive module.
-        </p>
-        <p className="mb-3 text-xs text-slate-400">
-          An exploratory Gaussian Mixture Model prototype is available in the backend for future richer clustering.
-          All outputs remain descriptive conditions only.
+          Multi-step, explainable analysis built from your stored prices and signals: momentum, volatility, trend,
+          the stock's own price regime, headline sentiment and the market regime. Descriptive conditions only —
+          never predictions or recommendations.
         </p>
         <label className="text-sm text-slate-600">
           Symbol:{" "}
@@ -40,12 +38,28 @@ export function LangGraphAnalysisPage() {
         </label>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <HoldingsAnalysisCard symbol={symbol} accountId={accountId} />
-        <HiddenGemsScannerCard />
-      </div>
-
-      <WeeklyReportCard accountId={accountId} />
+      {!enabled ? (
+        <Card>
+          <p className="text-sm text-slate-500">LangGraph analysis isn't enabled on this deployment.</p>
+        </Card>
+      ) : (
+        <>
+          {research ? (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <HoldingsAnalysisCard symbol={symbol} accountId={accountId} />
+              <HiddenGemsScannerCard />
+            </div>
+          ) : (
+            <Card>
+              <p className="text-sm text-slate-500">
+                Holdings analysis and the scanner use research data, which needs the Lab plan and isn't offered on
+                every market.
+              </p>
+            </Card>
+          )}
+          <WeeklyReportCard accountId={accountId} />
+        </>
+      )}
     </div>
   );
 }

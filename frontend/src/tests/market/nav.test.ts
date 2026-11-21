@@ -19,7 +19,9 @@ describe("market AND plan nav gating", () => {
   afterEach(() => setActiveMarket(US_MARKET));
 
   it("leaves the US nav exactly as before", () => {
-    expect(visibleNav(enterprise, US_MARKET)).toEqual({ mini: MINI_NAV, lab: LAB_NAV });
+    // Everything except deployment opt-ins (LangGraph is off unless enabled).
+    const withoutOptIns = LAB_NAV.filter((item) => item.requires !== "langgraph");
+    expect(visibleNav(enterprise, US_MARKET)).toEqual({ mini: MINI_NAV, lab: withoutOptIns });
     expect(visibleNav(mini, US_MARKET)).toEqual({ mini: MINI_NAV, lab: [] });
     expect(isMarketBlockedRoute("/stock-signals", US_MARKET)).toBe(false);
   });
@@ -45,5 +47,15 @@ describe("market AND plan nav gating", () => {
     // The plan check itself is unchanged.
     expect(guardRoute("/hidden-gems", mini)).toBe(false);
     expect(guardRoute("/dashboard", mini)).toBe(true);
+  });
+});
+
+describe("deployment opt-ins", () => {
+  it("shows LangGraph Analysis only where the deployment enables it", () => {
+    const off = visibleNav(enterprise, US_MARKET).lab.map((item) => item.to);
+    expect(off).not.toContain("/langgraph-analysis");
+    const on = visibleNav(enterprise, { ...US_MARKET, capabilities: { langgraph: true, recommendations: false } }).lab.map((item) => item.to);
+    expect(on).toContain("/langgraph-analysis");
+    expect(isMarketBlockedRoute("/langgraph-analysis", US_MARKET)).toBe(true);
   });
 });
