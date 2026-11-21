@@ -43,7 +43,7 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
 
   return (
     <Card title={`LangGraph Analysis — ${symbol}`}>
-      <Button onClick={runAnalysis} disabled={loading}>
+      <Button onClick={runAnalysis} disabled={loading || !symbol.trim()}>
         {loading ? "Analyzing…" : "Run Analysis"}
       </Button>
 

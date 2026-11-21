@@ -134,6 +134,31 @@ def test_hidden_gems_with_no_scan_returns_nothing_rather_than_samples(db_session
     assert result["ranked_results"] == [] and result["explanations"] == []
 
 
-def test_weekly_report_graph_runs(db_session):
-    result = weekly_report_graph.invoke({"account_id": 1, "current_step": "start", "messages": []}, config=_config(db_session, "t-weekly"))
-    assert result["current_step"] == "complete" and "narrative" in result
+def test_weekly_report_for_a_missing_account_says_so(db_session):
+    result = weekly_report_graph.invoke({"account_id": 999999, "current_step": "start", "messages": []}, config=_config(db_session, "t-missing"))
+    assert result["narrative"] == "No report: the account wasn't found."
+
+
+def test_weekly_report_narrates_the_accounts_real_numbers(client, db_session, market):
+    from tests.test_tax_router import _buy, _sell
+
+    market("US")
+    account = client.post("/portfolio/accounts", json={"name": "Weekly"}).json()["id"]
+    _buy(client, account, "UPCO", 10, 100.0, "2026-01-05")
+    _buy(client, account, "DOWNCO", 10, 300.0, "2026-01-05")
+    _buy(client, account, "SOLD", 5, 50.0, "2026-01-05")
+    _sell(client, account, "SOLD", 5, 60.0, (date.today() - timedelta(days=3)).isoformat())  # +50 realized this year
+    _seed_prices(db_session, "UPCO", _uptrend())  # last close well above 100
+    _seed_prices(db_session, "DOWNCO", [300.0 * 0.998 ** i for i in range(260)])
+    _seed_prices(db_session, "SPY", _uptrend())
+
+    result = weekly_report_graph.invoke({"account_id": account, "current_step": "start", "messages": []}, config=_config(db_session, "t-weekly"))
+
+    metrics, narrative = result["portfolio_metrics"], result["narrative"]
+    assert metrics["positions_count"] == 2 and metrics["realized_total"] == 50.0
+    assert narrative.startswith("Weekly: 2 position(s) worth")
+    assert "Largest gains: UPCO +" in narrative and "Largest losses: DOWNCO -" in narrative
+    assert f"Realized in {date.today().year}: +50.00" in narrative
+    assert "Market: Risk-on" in narrative
+    assert "Neutral" not in narrative and "placeholder" not in narrative.lower()
+    assert narrative.endswith("Descriptive only; no recommendations are made.")

@@ -28,6 +28,7 @@ import type { LotMethod, RegistrationType, TradeType } from "../api/types";
 import { formatNumber } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
 import { useRealizedSummary } from "../hooks/useTax";
+import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 
 function formatMoney(value: number): string {
   return formatNumber(value, { maximumFractionDigits: 2 });
@@ -52,6 +53,7 @@ function pnlValueClass(value: number): string {
 export function HoldingsPage() {
   const { entitlements } = useAuth();
   const market = useMarket();
+  const langGraph = useLangGraphAccess();
   const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
   const {
@@ -202,7 +204,7 @@ export function HoldingsPage() {
             signals={signals?.positions ?? null}
           />
         )}
-        {summary.positions.length > 0 && (
+        {langGraph.research && summary.positions.length > 0 && (
           <div className="mt-3">
             <label className="text-sm text-slate-600">
               Analyze with LangGraph:{" "}
@@ -223,7 +225,7 @@ export function HoldingsPage() {
         )}
       </Card>
 
-      {analysisSymbol && <HoldingsAnalysisCard symbol={analysisSymbol} accountId={accountId} />}
+      {langGraph.research && analysisSymbol && <HoldingsAnalysisCard symbol={analysisSymbol} accountId={accountId} />}
 
       {market.features.research && <ResearchScoresCard accountId={accountId} />}
 
