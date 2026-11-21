@@ -4,7 +4,8 @@ import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { StatTile } from "../components/ui/StatTile";
 import { Spinner } from "../components/ui/Spinner";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
-import { useAccounts, usePositionsSummary } from "../hooks/usePortfolio";
+import { useAccounts, usePortfolioSignals, usePositionsSummary } from "../hooks/usePortfolio";
+import { AttentionList } from "../components/portfolio/AttentionList";
 import { useRealizedSummary } from "../hooks/useTax";
 import { formatNumber } from "../market/format";
 
@@ -17,6 +18,7 @@ export function DashboardPage() {
     error: positionsError,
   } = usePositionsSummary(accountId ?? undefined);
   const { summary: realized } = useRealizedSummary(undefined, accountId ?? undefined);
+  const { signals } = usePortfolioSignals(accountId ?? undefined);
 
   const distinctSymbols = useMemo(
     () => new Set(summary.positions.map((p) => p.symbol)).size,
@@ -61,9 +63,15 @@ export function DashboardPage() {
         />
       </div>
 
+      <AttentionList signals={signals} />
+
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Positions</h2>
-        {positionsLoading ? <Spinner /> : <PositionsTable positions={summary.positions} accountId={accountId} />}
+        {positionsLoading ? (
+          <Spinner />
+        ) : (
+          <PositionsTable positions={summary.positions} accountId={accountId} signals={signals?.positions ?? null} />
+        )}
       </div>
     </div>
   );

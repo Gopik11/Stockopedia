@@ -9,7 +9,9 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.portfolio import crud, service
 from app.portfolio.holdings import build_portfolio_market_summary
+from app.portfolio.signals import portfolio_signals
 from app.portfolio.schemas import (
+    PortfolioSignalsResponse,
     AccountCreate,
     AccountRead,
     AccountUpdate,
@@ -88,6 +90,23 @@ def get_positions_summary(
         service.require_account(db, account_id, org_id)
     positions = crud.list_positions(db, account_id, org_id)
     return build_portfolio_market_summary(db, positions)
+
+
+@router.get("/signals", response_model=PortfolioSignalsResponse)
+def get_portfolio_signals(
+    account_id: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> PortfolioSignalsResponse:
+    """Explainable signals per holding (momentum, volatility band, trend,
+    valuation context, ATR price range), the market regime and an attention
+    list; Buy/Hold/Sell only where the deployment enables recommendations.
+    See app.portfolio.signals for every rule and threshold."""
+    if account_id is not None:
+        service.require_account(db, account_id, org_id)
+    positions = crud.list_positions(db, account_id, org_id)
+    summary = build_portfolio_market_summary(db, positions)
+    return PortfolioSignalsResponse(**portfolio_signals(db, summary))
 
 
 @router.post("/trades", response_model=TradeRead, status_code=201)
