@@ -37,10 +37,13 @@ on:
         type: string
         default: "300"
 
-# Read-only token: enough to look up which pull request a commit came from.
+# Read-only token: look up which pull request a commit came from and that PR's
+# CI results. (Listing permissions sets every unlisted one to none, so the
+# check-runs lookup needs `checks: read` explicitly.)
 permissions:
   contents: read
   pull-requests: read
+  checks: read
 
 jobs:
   deploy:
