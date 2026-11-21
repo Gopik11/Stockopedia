@@ -16,7 +16,7 @@ export function DataValidationPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-900">Data Validation</h1>
-        <Button onClick={runIngestion} disabled={runningIngestion}>
+        <Button onClick={() => runIngestion()} disabled={runningIngestion}>
           {runningIngestion ? "Running Ingestion…" : "Run Ingestion"}
         </Button>
       </div>
