@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     # Per deployment and off by default: on India, publishing recommendations
     # needs SEBI Research Analyst registration (the operator's decision).
     ENABLE_RECOMMENDATIONS: bool = False
+    # LangGraph analysis endpoints (/ai/graphs/*): off until the graphs are
+    # wired to real data (some nodes still return placeholders).
+    ENABLE_LANGGRAPH_GRAPHS: bool = False
     ENV: str = "development"
     LOG_LEVEL: str = "INFO"
 

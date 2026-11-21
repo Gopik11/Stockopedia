@@ -158,7 +158,10 @@ app.include_router(portfolio_router)
 app.include_router(market_data_router)
 app.include_router(analytics_router)
 app.include_router(ai_router)
-app.include_router(graphs_router)
+# LangGraph analysis (work in progress): mounted only when the deployment
+# opts in; see app.ai.graphs.router for its auth and gating.
+if settings.ENABLE_LANGGRAPH_GRAPHS:
+    app.include_router(graphs_router)
 app.include_router(alerts_router)
 app.include_router(broker_router)
 app.include_router(streaming_router)
