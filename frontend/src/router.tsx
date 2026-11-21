@@ -47,6 +47,7 @@ import { GuidancePage } from "./pages/GuidancePage";
 import { BenchmarkComparisonPage } from "./pages/BenchmarkComparisonPage";
 import { StockSignalsPage } from "./pages/StockSignalsPage";
 import { HiddenGemsPage } from "./pages/HiddenGemsPage";
+import { LangGraphAnalysisPage } from "./pages/LangGraphAnalysisPage";
 
 export const router = createBrowserRouter([
   {
@@ -58,14 +59,10 @@ export const router = createBrowserRouter([
     element: <RegisterPage />,
   },
   {
-    // One-time set-password links (staff setup, password reset). Public: the
-    // link's own token is the credential.
     path: "/set-password",
     element: <SetPasswordPage />,
   },
   {
-    // The signed-in user's own account (change password), for workspace users
-    // and platform staff alike.
     path: "/account",
     element: (
       <ProtectedRoute>
@@ -133,6 +130,7 @@ export const router = createBrowserRouter([
       { path: "benchmark", element: <BenchmarkComparisonPage /> },
       { path: "stock-signals", element: <StockSignalsPage /> },
       { path: "hidden-gems", element: <HiddenGemsPage /> },
+      { path: "langgraph-analysis", element: <LangGraphAnalysisPage /> },
     ],
   },
 ]);

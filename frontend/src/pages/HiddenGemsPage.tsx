@@ -6,6 +6,8 @@ import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useHiddenGems } from "../hooks/useHiddenGems";
 import { formatNumber } from "../market/format";
+import { HiddenGemsScannerCard } from "../components/ai/HiddenGemsScannerCard";
+import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 
 const SCORE_KEYS: HiddenGemScoreKey[] = ["F", "G", "V", "M", "S", "N", "I", "R"];
 const SCORE_NAMES: Record<HiddenGemScoreKey, string> = {
@@ -58,6 +60,7 @@ function readFilters(params: URLSearchParams): HiddenGemsFilters {
 }
 
 export function HiddenGemsPage() {
+  const langGraph = useLangGraphAccess();
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => readFilters(params), [params]);
   const { data, facets, loading, error, runActive } = useHiddenGems(filters);
@@ -98,6 +101,8 @@ export function HiddenGemsPage() {
         </p>
       )}
       {loading && !data && <p className="text-sm text-slate-400">Loading…</p>}
+
+      {langGraph.research && <HiddenGemsScannerCard />}
 
       {data && !data.scan_date && (
         <Card>
