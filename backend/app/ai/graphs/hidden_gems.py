@@ -4,21 +4,22 @@ Loads the latest complete HiddenGemScan and returns ranked results with explanat
 All outputs are descriptive only.
 """
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 
-from app.db.session import SessionLocal
 from app.db.models.hidden_gem import HiddenGem, HiddenGemScan
+from .db import node_session
 from .state import HiddenGemsState
 
 
-def load_latest_scan_node(state: HiddenGemsState) -> dict:
+def load_latest_scan_node(state: HiddenGemsState, config: RunnableConfig) -> dict:
     """Load the most recent complete scan and its top results."""
     ranked = []
     explanations = []
 
-    with SessionLocal() as db:
+    with node_session(config) as db:
         latest_scan = db.scalars(
             select(HiddenGemScan)
             .where(HiddenGemScan.status == "complete")
@@ -39,14 +40,14 @@ def load_latest_scan_node(state: HiddenGemsState) -> dict:
                     "symbol": gem.ticker,
                     "name": gem.company_name,
                     "sector": gem.sector,
-                    "score": gem.hidden_gem_score,
+                    "score": round(gem.hidden_gem_score, 1),
                     "label": gem.label,
                     "rank": gem.rank,
                     "key_drivers": gem.key_drivers,
                 })
                 drivers = ", ".join(gem.key_drivers[:2]) if gem.key_drivers else "multiple factors"
                 explanations.append(
-                    f"{gem.ticker} (rank {gem.rank}): {gem.label} with score {gem.hidden_gem_score}. "
+                    f"{gem.ticker} (rank {gem.rank}, scan of {latest_scan.scan_date}): {gem.label}, score {gem.hidden_gem_score:.1f}/100. "
                     f"Key drivers: {drivers}. Statistical ranking only."
                 )
 

@@ -51,9 +51,11 @@ class WeeklyReportRequest(BaseModel):
     account_id: int
 
 
-def _invoke(graph, initial: dict, thread_id: str, what: str) -> dict:
+def _invoke(graph, initial: dict, thread_id: str, what: str, db: Session) -> dict:
+    # The request's session rides in the config (app.ai.graphs.db), so graph
+    # nodes share it rather than opening their own connections.
     try:
-        return graph.invoke(initial, config={"configurable": {"thread_id": thread_id}})
+        return graph.invoke(initial, config={"configurable": {"thread_id": thread_id, "db": db}})
     except Exception:  # noqa: BLE001 - report generically, log the detail
         logger.exception("LangGraph %s failed", what)
         raise ExternalServiceError(f"The {what} analysis could not be completed right now")
@@ -76,7 +78,7 @@ def run_holdings_analysis(
         "technical_signals": [],
         "badges": [],
     }
-    result = _invoke(holdings_analysis_graph, initial, f"{org_id}:holdings:{symbol}", "holdings")
+    result = _invoke(holdings_analysis_graph, initial, f"{org_id}:holdings:{symbol}", "holdings", db)
     return {
         "symbol": result.get("symbol"),
         "summary": result.get("plain_english_summary"),
@@ -87,7 +89,11 @@ def run_holdings_analysis(
 
 
 @router.post("/hidden-gems", dependencies=RESEARCH)
-def run_hidden_gems(payload: HiddenGemsRequest, org_id: uuid.UUID = Depends(get_current_org_id)):
+def run_hidden_gems(
+    payload: HiddenGemsRequest,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+):
     initial = {
         "universe_filters": payload.filters or {},
         "current_step": "start",
@@ -96,7 +102,7 @@ def run_hidden_gems(payload: HiddenGemsRequest, org_id: uuid.UUID = Depends(get_
         "scored_results": [],
         "explanations": [],
     }
-    result = _invoke(hidden_gems_graph, initial, f"{org_id}:hidden-gems", "hidden gems")
+    result = _invoke(hidden_gems_graph, initial, f"{org_id}:hidden-gems", "hidden gems", db)
     return {
         "ranked_results": result.get("ranked_results", []),
         "explanations": result.get("explanations", []),
@@ -112,7 +118,7 @@ def run_weekly_report(
 ):
     require_account(db, payload.account_id, org_id)
     initial = {"account_id": payload.account_id, "current_step": "start", "messages": []}
-    result = _invoke(weekly_report_graph, initial, f"{org_id}:weekly:{payload.account_id}", "weekly report")
+    result = _invoke(weekly_report_graph, initial, f"{org_id}:weekly:{payload.account_id}", "weekly report", db)
     return {
         "account_id": result.get("account_id"),
         "narrative": result.get("narrative"),
