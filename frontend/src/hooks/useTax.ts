@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { taxApi } from "../api/tax";
-import type { RealizedGain } from "../api/types";
+import type { HarvestCandidatesResponse, RealizedGain, RealizedSummary } from "../api/types";
 import { useAsync } from "./useAsync";
 
 export function useRealizedGains(year: number) {
@@ -57,4 +57,21 @@ export function useRecomputeTax() {
   }, []);
 
   return { submit, submitting, error };
+}
+
+/** Realized P&L for a tax year (default: the current one). */
+export function useRealizedSummary(year?: number, accountId?: number) {
+  const { data, loading, error, refetch } = useAsync<RealizedSummary>(
+    () => taxApi.getRealizedSummary(year, accountId),
+    [year, accountId],
+  );
+  return { summary: data, loading, error, refetch };
+}
+
+export function useHarvestCandidates(minLossPct: number, accountId?: number) {
+  const { data, loading, error, refetch } = useAsync<HarvestCandidatesResponse>(
+    () => taxApi.getHarvestCandidates(accountId, minLossPct),
+    [minLossPct, accountId],
+  );
+  return { harvest: data, loading, error, refetch };
 }

@@ -73,3 +73,68 @@ class TaxRegimeRead(BaseModel):
     year_label: str  # "2026" | "FY 2026-27"
     year_start: date
     year_end: date  # inclusive
+
+
+class RealizedBySymbol(BaseModel):
+    symbol: str
+    realized: float
+    short_term: float
+    long_term: float
+    quantity: float
+    closes: int
+
+
+class RealizedByAccount(BaseModel):
+    account_id: int
+    account_name: str
+    realized: float
+    short_term: float
+    long_term: float
+
+
+class RealizedSummary(BaseModel):
+    """Realized gains/losses for one tax year (calendar year in the US, the
+    April-March financial year in India), from closed FIFO lots."""
+
+    year: int
+    year_label: str
+    short_term_label: str
+    long_term_label: str
+    total: float
+    short_term: float
+    long_term: float
+    proceeds: float
+    cost_basis: float
+    by_symbol: list[RealizedBySymbol]
+    by_account: list[RealizedByAccount]
+
+
+class HarvestCandidate(BaseModel):
+    account_id: int
+    account_name: str
+    symbol: str
+    name: str
+    quantity: float
+    average_cost: float
+    last_price: float
+    price_as_of: date | None
+    cost_basis: float
+    market_value: float
+    unrealized_loss: float
+    unrealized_loss_pct: float
+    short_term_part: float  # loss a sale today would realize from short-term lots
+    long_term_part: float
+    days_held_min: int
+    days_held_max: int
+    avg_daily_volume: int | None
+    liquidity: str  # ok | low | unknown
+
+
+class HarvestCandidatesResponse(BaseModel):
+    as_of: date
+    min_loss_pct: float
+    short_term_label: str
+    long_term_label: str
+    rule_notes: list[str]
+    candidates: list[HarvestCandidate]
+    skipped_no_price: list[str]

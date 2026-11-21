@@ -25,8 +25,11 @@ from app.db.models.lot import Lot
 from app.db.models.lot_close import LotClose
 from app.db.session import get_db
 from app.markets.calendars import fiscal_year_start
+from app.tax import insights
 from app.tax.regimes import get_regime
 from app.tax.schemas import (
+    HarvestCandidatesResponse,
+    RealizedSummary,
     LotRead,
     RealizedGainRead,
     RealizedGainsResponse,
@@ -212,3 +215,28 @@ def get_tax_regime(year: int | None = None, org_id: uuid.UUID = Depends(get_curr
 def recompute(db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)) -> RecomputeResponse:
     pairs_rebuilt = recompute_org(db, org_id)
     return RecomputeResponse(pairs_rebuilt=pairs_rebuilt)
+
+
+@router.get("/realized-summary", response_model=RealizedSummary)
+def get_realized_summary(
+    year: int | None = None,
+    account_id: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> RealizedSummary:
+    """Realized P&L for a tax year (default: the current one), split short-
+    and long-term, by symbol and by account."""
+    return RealizedSummary(**insights.realized_summary(db, org_id, year, account_id))
+
+
+@router.get("/harvest-candidates", response_model=HarvestCandidatesResponse)
+def get_harvest_candidates(
+    account_id: int | None = None,
+    min_loss_pct: float = 1.0,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> HarvestCandidatesResponse:
+    """Open positions at a loss of at least `min_loss_pct`, with what selling
+    today would realize (by short/long-term lot), holding periods and a
+    liquidity check. Information for planning, not a recommendation to sell."""
+    return HarvestCandidatesResponse(**insights.harvest_candidates(db, org_id, account_id, min_loss_pct))

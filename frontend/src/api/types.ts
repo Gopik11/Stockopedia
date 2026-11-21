@@ -1032,13 +1032,79 @@ export interface TickerStatus {
   is_valid: boolean;
 }
 
+export interface IngestOutcome {
+  symbol: string;
+  rows_fetched: number;
+  attempts: number;
+  error: string | null;
+}
+
 export interface LiveDataStatusResponse {
   tickers: TickerStatus[];
+  results?: IngestOutcome[];
 }
 
 export interface RunIngestionInput {
   symbols?: string[];
   range_?: string;
+  // Only symbols with no prices, or more than a session behind.
+  only_missing?: boolean;
+}
+
+// --- Realized P&L and tax-loss harvesting (from FIFO lots) ---
+
+export interface RealizedBySymbol {
+  symbol: string;
+  realized: number;
+  short_term: number;
+  long_term: number;
+  quantity: number;
+  closes: number;
+}
+
+export interface RealizedSummary {
+  year: number;
+  year_label: string;
+  short_term_label: string;
+  long_term_label: string;
+  total: number;
+  short_term: number;
+  long_term: number;
+  proceeds: number;
+  cost_basis: number;
+  by_symbol: RealizedBySymbol[];
+  by_account: { account_id: number; account_name: string; realized: number; short_term: number; long_term: number }[];
+}
+
+export interface HarvestCandidate {
+  account_id: number;
+  account_name: string;
+  symbol: string;
+  name: string;
+  quantity: number;
+  average_cost: number;
+  last_price: number;
+  price_as_of: string | null;
+  cost_basis: number;
+  market_value: number;
+  unrealized_loss: number;
+  unrealized_loss_pct: number;
+  short_term_part: number;
+  long_term_part: number;
+  days_held_min: number;
+  days_held_max: number;
+  avg_daily_volume: number | null;
+  liquidity: "ok" | "low" | "unknown";
+}
+
+export interface HarvestCandidatesResponse {
+  as_of: string;
+  min_loss_pct: number;
+  short_term_label: string;
+  long_term_label: string;
+  rule_notes: string[];
+  candidates: HarvestCandidate[];
+  skipped_no_price: string[];
 }
 
 // --- Real walk-forward signal backtesting ---

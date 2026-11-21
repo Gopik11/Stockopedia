@@ -48,6 +48,8 @@ vi.mock("../../hooks/useTax", () => ({
   useWashCandidates: () => useWashCandidates(),
   useDownloadRealizedCsv: () => ({ download: vi.fn(), downloading: false, error: null }),
   useRecomputeTax: () => ({ submit: vi.fn(), submitting: false, error: null }),
+  useRealizedSummary: () => ({ summary: undefined, loading: false, error: null, refetch: vi.fn() }),
+  useHarvestCandidates: () => ({ harvest: undefined, loading: false, error: null, refetch: vi.fn() }),
 }));
 
 describe("TaxPage on India", () => {

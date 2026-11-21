@@ -44,6 +44,29 @@ vi.mock("../../hooks/useTax", () => ({
   useWashCandidates: () => ({ candidates: mockCandidates, loading: false, error: null, refetch: vi.fn() }),
   useDownloadRealizedCsv: () => ({ download: downloadMock, downloading: false, error: null }),
   useRecomputeTax: () => ({ submit: recomputeMock, submitting: false, error: null }),
+  useRealizedSummary: () => ({
+    summary: {
+      year: 2026, year_label: "2026", short_term_label: "Short-term", long_term_label: "Long-term",
+      total: 500, short_term: 500, long_term: 0, proceeds: 1500, cost_basis: 1000,
+      by_symbol: [{ symbol: "AAPL", realized: 500, short_term: 500, long_term: 0, quantity: 10, closes: 1 }],
+      by_account: [],
+    },
+    loading: false, error: null, refetch: vi.fn(),
+  }),
+  useHarvestCandidates: () => ({
+    harvest: {
+      as_of: "2026-11-20", min_loss_pct: 5, short_term_label: "Short-term", long_term_label: "Long-term",
+      rule_notes: ["Buying the same security within 30 days can make the loss a wash sale."],
+      candidates: [{
+        account_id: 1, account_name: "Main", symbol: "INTC", name: "Intel", quantity: 10, average_cost: 30,
+        last_price: 25, price_as_of: "2026-11-19", cost_basis: 300, market_value: 250, unrealized_loss: -50,
+        unrealized_loss_pct: -16.7, short_term_part: -50, long_term_part: 0, days_held_min: 40, days_held_max: 40,
+        avg_daily_volume: 2000000, liquidity: "ok",
+      }],
+      skipped_no_price: ["NODATA"],
+    },
+    loading: false, error: null, refetch: vi.fn(),
+  }),
 }));
 
 describe("TaxPage", () => {
@@ -53,7 +76,7 @@ describe("TaxPage", () => {
     expect(screen.getByText("Tax")).toBeInTheDocument();
     expect(screen.getByText(/Candidate flags for your CPA/)).toBeInTheDocument();
     expect(screen.getByText(/Not a Form 1099-B/)).toBeInTheDocument();
-    expect(screen.getByText("AAPL")).toBeInTheDocument();
+    expect(screen.getAllByText("AAPL").length).toBeGreaterThan(0); // realized list + by-symbol card
   });
 
   it("shows the wash-candidates section with an IRA callout only when a candidate has ira_trap", () => {
@@ -81,5 +104,17 @@ describe("TaxPage", () => {
 
     await user.click(screen.getByRole("button", { name: /recompute/i }));
     expect(recomputeMock).toHaveBeenCalled();
+  });
+});
+
+describe("TaxPage realized summary and harvesting", () => {
+  it("shows realized gains by symbol and harvesting candidates with rule notes", () => {
+    render(<TaxPage />);
+    expect(screen.getByText(/Realized by symbol/)).toBeInTheDocument();
+    expect(screen.getByText("INTC")).toBeInTheDocument();
+    expect(screen.getByText(/-16.7%/)).toBeInTheDocument();
+    expect(screen.getByText(/wash sale/)).toBeInTheDocument();
+    expect(screen.getByText(/No price data yet for NODATA/)).toBeInTheDocument();
+    expect(screen.getByText(/not a recommendation to sell/)).toBeInTheDocument();
   });
 });

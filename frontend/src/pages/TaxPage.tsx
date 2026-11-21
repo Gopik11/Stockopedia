@@ -3,7 +3,14 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Table } from "../components/ui/Table";
-import { useDownloadRealizedCsv, useRealizedGains, useRecomputeTax, useWashCandidates } from "../hooks/useTax";
+import {
+  useDownloadRealizedCsv,
+  useHarvestCandidates,
+  useRealizedGains,
+  useRealizedSummary,
+  useRecomputeTax,
+  useWashCandidates,
+} from "../hooks/useTax";
 import type { RealizedGain } from "../api/types";
 import { StatTile } from "../components/ui/StatTile";
 import { fiscalYearLabel, formatNumber } from "../market/format";
@@ -39,11 +46,16 @@ export function TaxPage() {
   const { candidates, loading: candidatesLoading, error: candidatesError, refetch: refetchCandidates } = useWashCandidates(year);
   const { download, downloading, error: downloadError } = useDownloadRealizedCsv();
   const { submit: recompute, submitting: recomputing, error: recomputeError } = useRecomputeTax();
+  const { summary: bySymbol, refetch: refetchBySymbol } = useRealizedSummary(year);
+  const [minLossPct, setMinLossPct] = useState(5);
+  const { harvest, loading: harvestLoading, refetch: refetchHarvest } = useHarvestCandidates(minLossPct);
 
   async function handleRecompute() {
     await recompute();
     refetchRealized();
     refetchCandidates();
+    refetchBySymbol();
+    refetchHarvest();
   }
 
   const usColumns = [
@@ -170,6 +182,100 @@ export function TaxPage() {
             emptyMessage="No realized gains or losses for this year yet."
           />
         )}
+      </Card>
+
+      {bySymbol && bySymbol.by_symbol.length > 0 && (
+        <Card title={`Realized by symbol — ${bySymbol.year_label}`}>
+          <Table
+            rows={bySymbol.by_symbol}
+            rowKey={(row) => row.symbol}
+            columns={[
+              { key: "symbol", header: "Symbol", render: (row) => <span className="font-medium">{row.symbol}</span> },
+              { key: "qty", header: "Qty sold", render: (row) => formatNumber(row.quantity) },
+              { key: "st", header: bySymbol.short_term_label, render: (row) => <span className={gainClass(row.short_term)}>{formatMoney(row.short_term)}</span> },
+              { key: "lt", header: bySymbol.long_term_label, render: (row) => <span className={gainClass(row.long_term)}>{formatMoney(row.long_term)}</span> },
+              { key: "total", header: "Total", render: (row) => <span className={`font-medium ${gainClass(row.realized)}`}>{formatMoney(row.realized)}</span> },
+            ]}
+          />
+        </Card>
+      )}
+
+      <Card title="Tax-loss harvesting candidates">
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+          <span>Open positions at a loss of at least</span>
+          <select
+            aria-label="Minimum loss"
+            className="rounded-lg border border-slate-300 px-2 py-1 text-sm"
+            value={minLossPct}
+            onChange={(e) => setMinLossPct(Number(e.target.value))}
+          >
+            {[1, 5, 10, 20].map((pct) => (
+              <option key={pct} value={pct}>
+                {pct}%
+              </option>
+            ))}
+          </select>
+          {harvest && <span className="text-xs text-slate-400">as of {harvest.as_of}</span>}
+        </div>
+        {harvestLoading ? (
+          <p className="py-6 text-center text-sm text-slate-400">Loading…</p>
+        ) : harvest ? (
+          <>
+            <Table
+              rows={harvest.candidates}
+              rowKey={(row) => `${row.account_id}-${row.symbol}`}
+              emptyMessage="No open position is at that loss right now."
+              columns={[
+                { key: "symbol", header: "Symbol", render: (row) => <span className="font-medium">{row.symbol}</span> },
+                { key: "account", header: "Account", render: (row) => row.account_name },
+                { key: "qty", header: "Qty", render: (row) => formatNumber(row.quantity) },
+                { key: "cost", header: "Avg cost", render: (row) => formatMoney(row.average_cost) },
+                { key: "last", header: "Last", render: (row) => formatMoney(row.last_price) },
+                {
+                  key: "loss",
+                  header: "Unrealized",
+                  render: (row) => (
+                    <span className="text-red-600">
+                      {formatMoney(row.unrealized_loss)} ({row.unrealized_loss_pct.toFixed(1)}%)
+                    </span>
+                  ),
+                },
+                { key: "st", header: `If sold: ${harvest.short_term_label}`, render: (row) => formatMoney(row.short_term_part) },
+                { key: "lt", header: harvest.long_term_label, render: (row) => formatMoney(row.long_term_part) },
+                {
+                  key: "held",
+                  header: "Held",
+                  render: (row) => (row.days_held_min === row.days_held_max ? `${row.days_held_min}d` : `${row.days_held_min}–${row.days_held_max}d`),
+                },
+                {
+                  key: "liquidity",
+                  header: "Liquidity",
+                  render: (row) =>
+                    row.liquidity === "ok" ? (
+                      <span className="text-green-700">OK</span>
+                    ) : row.liquidity === "low" ? (
+                      <span className="text-amber-700" title={`~${formatNumber(row.avg_daily_volume ?? 0)} shares/day`}>
+                        Low
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">Unknown</span>
+                    ),
+                },
+              ]}
+            />
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-500">
+              {harvest.rule_notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+              <li>A sale realizes losses lot by lot (FIFO); the split above is what selling the whole position today would book. Information for planning, not a recommendation to sell.</li>
+            </ul>
+            {harvest.skipped_no_price.length > 0 && (
+              <p className="mt-2 text-xs text-amber-700">
+                No price data yet for {harvest.skipped_no_price.join(", ")} — fetch prices on Holdings to include them.
+              </p>
+            )}
+          </>
+        ) : null}
       </Card>
     </div>
   );

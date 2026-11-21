@@ -18,6 +18,7 @@ import { useLiveData } from "../hooks/useLiveData";
 import type { LotMethod, RegistrationType, TradeType } from "../api/types";
 import { formatNumber } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
+import { useRealizedSummary } from "../hooks/useTax";
 
 function formatMoney(value: number): string {
   return formatNumber(value, { maximumFractionDigits: 2 });
@@ -54,13 +55,18 @@ export function HoldingsPage() {
   const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
   const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(accountId ?? undefined);
-  const { runningIngestion, error: ingestionError, runIngestion } = useLiveData();
+  const { runningIngestion, error: ingestionError, runIngestion, results: ingestResults } = useLiveData();
+  const { summary: realized, refetch: refetchRealized } = useRealizedSummary(undefined, accountId ?? undefined);
+  const failedFetches = (ingestResults ?? []).filter((r) => r.error);
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
 
   const missingPriceDataCount = summary.positions.filter((p) => !p.has_price_data).length;
 
   async function handleFetchPriceHistory() {
-    await runIngestion();
+    // Only the held symbols still missing prices (or more than a session
+    // stale), each retried by the server; failures are listed below.
+    const missing = summary.positions.filter((p) => !p.has_price_data).map((p) => p.symbol);
+    await runIngestion({ symbols: missing, only_missing: true });
     refetch();
   }
 
@@ -78,6 +84,7 @@ export function HoldingsPage() {
     setQuickTrade(null);
     refetch();
     refetchTrades();
+    refetchRealized();
     return trade;
   }
 
@@ -130,7 +137,16 @@ export function HoldingsPage() {
           valueClassName={pnlValueClass(summary.day_pnl)}
           hint="vs. most recent ingested close, not live intraday"
         />
-        <StatTile label="Realised P&L" value="—" hint="not tracked yet — see backend README" />
+        <StatTile
+          label={`Realised P&L${realized ? ` · ${realized.year_label}` : ""}`}
+          value={realized ? formatSignedMoney(realized.total) : "—"}
+          valueClassName={realized ? pnlValueClass(realized.total) : undefined}
+          hint={
+            realized
+              ? `${realized.short_term_label} ${formatSignedMoney(realized.short_term)} · ${realized.long_term_label} ${formatSignedMoney(realized.long_term)} (FIFO; details on Tax)`
+              : undefined
+          }
+        />
       </div>
 
       <Card title="Positions">
@@ -149,6 +165,18 @@ export function HoldingsPage() {
           </div>
         )}
         {ingestionError && <ErrorBanner message={ingestionError.message} />}
+        {failedFetches.length > 0 && (
+          <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="status">
+            <p className="font-medium">Couldn't fetch prices for {failedFetches.length} symbol(s):</p>
+            <ul className="mt-1 list-disc pl-5">
+              {failedFetches.map((r) => (
+                <li key={r.symbol}>
+                  {r.symbol} — {r.error} (tried {r.attempts}×)
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {summaryLoading ? (
           <Spinner />
         ) : (
@@ -180,6 +208,7 @@ export function HoldingsPage() {
           onUpload={async (file) => {
             const result = await upload(file);
             refetch();
+            refetchRealized();
             refetchTrades();
             refetchAccounts();
             return result;

@@ -14,20 +14,20 @@ from app.markets.calendars import calendar_for
 
 
 def build_ingest_csv(rows: list[dict[str, Any]]) -> str:
-    """Builds the `symbol,date,close` CSV `/market_data/price_history/ingest`
-    actually accepts. This is a deliberate narrowing: `fetch_ohlcv` returns full
-    OHLCV, but `PriceHistory` (the destination table) only has a single
-    `close_price` column — open/high/low/volume are fetched (and available to
-    anything consuming `fetch_ohlcv`'s return value directly, e.g. for local
-    inspection) but not persisted today. Extending the schema to store full
-    OHLCV would be a real, separate schema change — out of scope for this
-    data-preparation phase, which works with the ingestion endpoint as it
-    already exists rather than modifying it."""
+    """The `symbol,date,open,high,low,close,volume` CSV that
+    `/market_data/price_history/ingest` accepts (open/high/low/volume are
+    optional there; blank when a source doesn't provide them)."""
+    def cell(value: Any) -> Any:
+        return "" if value is None else value
+
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["symbol", "date", "close"])
+    writer.writerow(["symbol", "date", "open", "high", "low", "close", "volume"])
     for row in rows:
-        writer.writerow([row["symbol"], row["date"].isoformat(), row["close"]])
+        writer.writerow([
+            row["symbol"], row["date"].isoformat(), cell(row.get("open")), cell(row.get("high")),
+            cell(row.get("low")), row["close"], cell(row.get("volume")),
+        ])
     return buffer.getvalue()
 
 

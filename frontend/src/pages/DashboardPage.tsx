@@ -5,6 +5,7 @@ import { StatTile } from "../components/ui/StatTile";
 import { Spinner } from "../components/ui/Spinner";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useAccounts, usePositionsSummary } from "../hooks/usePortfolio";
+import { useRealizedSummary } from "../hooks/useTax";
 import { formatNumber } from "../market/format";
 
 export function DashboardPage() {
@@ -15,6 +16,7 @@ export function DashboardPage() {
     loading: positionsLoading,
     error: positionsError,
   } = usePositionsSummary(accountId ?? undefined);
+  const { summary: realized } = useRealizedSummary(undefined, accountId ?? undefined);
 
   const distinctSymbols = useMemo(
     () => new Set(summary.positions.map((p) => p.symbol)).size,
@@ -35,7 +37,7 @@ export function DashboardPage() {
       {accountsError && <ErrorBanner message={accountsError.message} />}
       {positionsError && <ErrorBanner message={positionsError.message} />}
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <StatTile label="Positions" value={String(summary.positions.length)} />
         <StatTile label="Distinct Symbols" value={String(distinctSymbols)} />
         <StatTile
@@ -50,6 +52,12 @@ export function DashboardPage() {
           label="Unrealised P&L"
           value={`${formatNumber(summary.unrealized_pnl, { maximumFractionDigits: 2 })} (${(summary.unrealized_pnl_pct * 100).toFixed(2)}%)`}
           valueClassName={summary.unrealized_pnl > 0 ? "text-green-600" : summary.unrealized_pnl < 0 ? "text-red-600" : undefined}
+        />
+        <StatTile
+          label={`Realised P&L${realized ? ` · ${realized.year_label}` : ""}`}
+          value={realized ? formatNumber(realized.total, { maximumFractionDigits: 2 }) : "—"}
+          valueClassName={realized && realized.total > 0 ? "text-green-600" : realized && realized.total < 0 ? "text-red-600" : undefined}
+          hint={realized ? `${realized.short_term_label} ${formatNumber(realized.short_term, { maximumFractionDigits: 2 })} · ${realized.long_term_label} ${formatNumber(realized.long_term, { maximumFractionDigits: 2 })}` : undefined}
         />
       </div>
 

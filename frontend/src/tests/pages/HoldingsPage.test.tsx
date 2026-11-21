@@ -107,6 +107,17 @@ vi.mock("../../hooks/useLiveData", () => ({
     error: null,
     runIngestion: runIngestionMock,
     refresh: vi.fn(),
+    results: [{ symbol: "BADSYM", rows_fetched: 0, attempts: 3, error: "timeout fetching BADSYM" }],
+  }),
+}));
+
+vi.mock("../../hooks/useTax", () => ({
+  useRealizedSummary: () => ({
+    summary: {
+      year: 2026, year_label: "2026", short_term_label: "Short-term", long_term_label: "Long-term",
+      total: 1250.5, short_term: 1000.5, long_term: 250, proceeds: 0, cost_basis: 0, by_symbol: [], by_account: [],
+    },
+    loading: false, error: null, refetch: vi.fn(),
   }),
 }));
 
@@ -162,7 +173,8 @@ describe("HoldingsPage", () => {
 
     await user.click(screen.getByRole("button", { name: /fetch price history/i }));
 
-    await waitFor(() => expect(runIngestionMock).toHaveBeenCalled());
+    // Only the held symbols missing prices, server-side retried.
+    await waitFor(() => expect(runIngestionMock).toHaveBeenCalledWith(expect.objectContaining({ only_missing: true })));
     expect(refetchSummaryMock).toHaveBeenCalled();
   });
 });
@@ -180,5 +192,18 @@ describe("HoldingsPage transactions", () => {
     expect(row.textContent).toContain("Technology");
     expect(row.textContent).toContain("NASDAQ");
     expect(row.textContent).toContain("Main");
+  });
+});
+
+describe("HoldingsPage realized P&L and fetch failures", () => {
+  it("shows realized P&L for the tax year and lists symbols whose prices failed", () => {
+    render(
+      <MemoryRouter>
+        <HoldingsPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Realised P&L · 2026/)).toBeInTheDocument();
+    expect(screen.getByText("+1,250.5")).toBeInTheDocument();
+    expect(screen.getByText(/BADSYM — timeout fetching BADSYM \(tried 3×\)/)).toBeInTheDocument();
   });
 });
