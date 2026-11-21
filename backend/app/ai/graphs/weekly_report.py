@@ -10,14 +10,20 @@ from .state import WeeklyReportState
 
 
 def fetch_metrics_node(state: WeeklyReportState) -> dict:
-    """Placeholder: integrate with portfolio, performance, and tax services."""
-    # TODO: call existing portfolio summary, performance attribution, tax realized P&L
+    """Fetch portfolio metrics. Wire to portfolio summary / performance services."""
+    account_id = state.get("account_id")
+    # TODO: Query positions summary, performance attribution, realized P&L for account_id
+    # from app.portfolio... and app.performance...
+    metrics = {
+        "account_id": account_id,
+        "total_value": 0.0,
+        "note": "Full metrics integration pending — using structured placeholder",
+        "positions_count": 0,
+    }
     return {
-        "portfolio_metrics": {
-            "total_value": 0.0,
-            "note": "Wire to real portfolio metrics",
-        },
+        "portfolio_metrics": metrics,
         "top_contributors": [],
+        "regime_summary": "Neutral",
         "current_step": "metrics_fetched",
     }
 
@@ -25,10 +31,12 @@ def fetch_metrics_node(state: WeeklyReportState) -> dict:
 def synthesize_narrative_node(state: WeeklyReportState) -> dict:
     """Generate grounded narrative from metrics."""
     metrics = state.get("portfolio_metrics") or {}
+    regime = state.get("regime_summary", "Neutral")
     narrative = (
-        "Weekly portfolio review (descriptive only). "
-        f"Metrics available: {list(metrics.keys())}. "
-        "No recommendations are provided."
+        f"Weekly portfolio review for account {metrics.get('account_id', 'N/A')} (descriptive only). "
+        f"Current regime assessment: {regime}. "
+        f"Available metrics: {', '.join(metrics.keys())}. "
+        "No recommendations are provided. Full performance and tax details should be reviewed in the main reports."
     )
     return {
         "narrative": narrative,
