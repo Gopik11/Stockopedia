@@ -5,8 +5,7 @@ Multi-step workflow that explains one holding from real computed numbers:
 2. Compute technical signals with the shared signal engine
    (app.portfolio.signals: momentum, EWMA volatility band, 200-day trend,
    ATR range), plus the latest stored Stock Signals reading if there is one.
-3. Add valuation context (trailing P/E, vs the account's median when an
-   account is given) and the market regime (benchmark vs its 200-day average).
+3. Add valuation context and both market-level and symbol-level regime.
 4. Produce a plain-English condition summary and badges.
 
 Every sentence is built from those numbers; when data is missing the summary
@@ -21,6 +20,7 @@ from sqlalchemy import select
 from app.db.models.stock_signal import StockSignal
 from app.portfolio import crud
 from app.portfolio import signals as sig
+from app.predictive import regime_detection
 
 from .db import node_session
 from .state import HoldingsAnalysisState
@@ -32,7 +32,7 @@ def fetch_data_node(state: HoldingsAnalysisState, config: RunnableConfig) -> dic
     with node_session(config) as db:
         closes = [row.close_price for row in sig._rows(db, symbol)]
     summary = {"symbol": symbol, "data_points": len(closes), "recent_return_20d": None, "last_close": None,
-               "note": "No price history available"}
+               "closes": closes, "note": "No price history available"}
     if len(closes) >= 2:
         window = closes[-21:]
         summary.update(
@@ -80,10 +80,12 @@ def compute_signals_node(state: HoldingsAnalysisState, config: RunnableConfig) -
 
 
 def context_node(state: HoldingsAnalysisState, config: RunnableConfig) -> dict:
-    """Valuation (trailing P/E; vs the account's median P/E when an account
-    is given) and the market regime — or None when they can't be computed."""
+    """Valuation, market regime, and symbol-level regime classification."""
     symbol = state.get("symbol", "UNKNOWN")
     account_id = state.get("account_id")
+    price_summary = state.get("price_history_summary") or {}
+    closes = price_summary.get("closes") or []
+
     with node_session(config) as db:
         regime = sig.market_regime(db)
         peers = [symbol]
@@ -93,9 +95,27 @@ def context_node(state: HoldingsAnalysisState, config: RunnableConfig) -> dict:
     positive = [pe for pe in pes.values() if pe is not None and pe > 0]
     median = sorted(positive)[len(positive) // 2] if len(positive) >= 2 else None
     valuation = sig.valuation(pes.get(symbol), median)
+
+    symbol_regime = None
+    if len(closes) >= 25:
+        try:
+            classed = regime_detection.classify_regime(closes)
+            markov = regime_detection.two_state_markov_switching(closes)
+            kalman = regime_detection.kalman_trend(closes)
+            symbol_regime = {
+                "label": classed["label"],
+                "volatility_ratio": round(classed["volatility_ratio"], 2),
+                "drawdown": round(classed["drawdown"], 3),
+                "markov_state": markov["current_state"],
+                "kalman_direction": kalman["direction"],
+            }
+        except Exception:
+            symbol_regime = None
+
     return {
         "valuation_context": valuation["detail"] if valuation else None,
         "regime": regime["detail"] if regime else None,
+        "symbol_regime": symbol_regime,
         "current_step": "context_added",
     }
 
@@ -105,6 +125,7 @@ def summary_node(state: HoldingsAnalysisState) -> dict:
     symbol = state.get("symbol", "Unknown")
     computed = {s["type"]: s for s in state.get("technical_signals") or []}
     price = state.get("price_history_summary") or {}
+    symbol_regime = state.get("symbol_regime")
 
     if not computed and not price.get("data_points"):
         return {
@@ -131,8 +152,20 @@ def summary_node(state: HoldingsAnalysisState) -> dict:
         sentences.append(f"Valuation: {state['valuation_context']}.")
     if state.get("regime"):
         sentences.append(f"Market: {state['regime']}.")
+    if symbol_regime:
+        sentences.append(
+            f"Symbol regime label: {symbol_regime['label']} "
+            f"(vol state {symbol_regime['markov_state']}, Kalman {symbol_regime['kalman_direction']})."
+        )
+        badges.append({"label": f"Regime: {symbol_regime['label']}", "type": "regime"})
+        badges.append({"label": f"Vol: {symbol_regime['markov_state']}", "type": "regime"})
     sentences.append("These describe recent conditions only and do not imply any particular action.")
-    return {"plain_english_summary": f"{symbol}: " + " ".join(sentences), "badges": badges, "current_step": "complete"}
+    return {
+        "plain_english_summary": f"{symbol}: " + " ".join(sentences),
+        "badges": badges,
+        "symbol_regime": symbol_regime,
+        "current_step": "complete",
+    }
 
 
 def build_holdings_analysis_graph():
