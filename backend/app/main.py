@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.router import router as ai_router
+from app.ai.graphs.router import router as graphs_router
 from app.markets.router import router as market_router
 from app.alerts.router import router as alerts_router
 from app.alerts.scheduler import run_alert_notifications_forever
@@ -157,6 +158,7 @@ app.include_router(portfolio_router)
 app.include_router(market_data_router)
 app.include_router(analytics_router)
 app.include_router(ai_router)
+app.include_router(graphs_router)
 app.include_router(alerts_router)
 app.include_router(broker_router)
 app.include_router(streaming_router)
