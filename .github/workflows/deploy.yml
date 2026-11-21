@@ -37,16 +37,62 @@ on:
         type: string
         default: "300"
 
+# Read-only token: enough to look up which pull request a commit came from.
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   deploy:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: [self-hosted, stocknova-vps]
     steps:
+      # Branch protection needs a paid plan for private repos, so production
+      # guards itself. An automatic deploy only ships a commit that is the
+      # merge of a pull request whose backend, frontend and docker-build
+      # checks had all PASSED BEFORE it was merged. A direct push, or a PR
+      # merged before its CI finished, is refused (this job fails, saying
+      # why). Manual dispatch from the Actions tab stays as the explicit
+      # override.
+      - name: Only deploy PRs merged after their CI passed
+        if: ${{ github.event_name == 'workflow_run' }}
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          prs=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$SHA/pulls")
+          pr=$(echo "$prs" | jq -c --arg sha "$SHA" '[.[] | select(.merged_at != null and .merge_commit_sha == $sha)][0] // empty')
+          if [ -z "$pr" ]; then
+            echo "::error::$SHA was pushed directly to main, not merged from a pull request. Not deploying — open a PR."
+            exit 1
+          fi
+          number=$(echo "$pr" | jq -r .number)
+          head=$(echo "$pr" | jq -r .head.sha)
+          merged_at=$(echo "$pr" | jq -r .merged_at)
+          checks=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$head/check-runs?per_page=100")
+          for name in backend frontend docker-build; do
+            ok=$(echo "$checks" | jq --arg name "$name" --arg merged "$merged_at" \
+              '[.check_runs[] | select(.name == $name and .conclusion == "success" and .completed_at != null and .completed_at <= $merged)] | length')
+            if [ "$ok" -eq 0 ]; then
+              echo "::error::PR #$number was merged before its '$name' check passed. Not deploying — wait for CI on the PR before merging."
+              exit 1
+            fi
+          done
+          echo "Deploying $SHA: PR #$number, merged at $merged_at after backend, frontend and docker-build passed."
       - name: Pull and redeploy
         if: ${{ github.event.inputs.logs_only != 'true' }}
+        env:
+          # The verified merge commit (automatic deploys), or main's tip (manual).
+          TARGET: ${{ github.event.workflow_run.head_sha || 'origin/main' }}
         run: |
           cd ~/stocknova
-          git pull origin main
+          git fetch origin main
+          # Fast-forward to exactly the verified commit, never past it: a
+          # direct push landing after the merge isn't shipped along with it.
+          git merge --ff-only "$TARGET"
           docker compose -p stocknova up -d --build
           docker image prune -f
       - name: Show backend logs (diagnostic)

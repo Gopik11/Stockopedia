@@ -1,59 +1,93 @@
-"""FastAPI router exposing LangGraph analysis endpoints."""
+"""FastAPI router exposing LangGraph analysis endpoints.
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import Optional
+Mounted only when settings.ENABLE_LANGGRAPH_GRAPHS is on (off by default:
+the graphs are still being wired to real data). When mounted:
+- every endpoint requires a signed-in workspace user;
+- holdings-analysis and hidden-gems read research data (stored Stock
+  Signals / scans), so they need the Lab plan AND the market's `research`
+  feature (off on India unless the deployment enables it);
+- weekly-report only accepts an account in the caller's workspace;
+- graphs run synchronously in FastAPI's worker threads (plain `def`), never on
+  the event loop;
+- graph memory (checkpointer threads) is keyed by workspace on the server,
+  never by a client-supplied id, so callers can't grow it without bound;
+- failures return a generic message; details go to the log.
+"""
 
-from .holdings_analysis import holdings_analysis_graph
+import logging
+import uuid
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.auth.dependencies import get_current_org_id, require_feature
+from app.core.exceptions import ExternalServiceError
+from app.db.session import get_db
+from app.markets.gating import require_market_feature
+from app.portfolio.service import require_account
+
 from .hidden_gems import hidden_gems_graph
+from .holdings_analysis import holdings_analysis_graph
 from .weekly_report import weekly_report_graph
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai/graphs", tags=["langgraph"])
 
+RESEARCH = [Depends(require_feature("labs")), Depends(require_market_feature("research"))]
+
 
 class HoldingsAnalysisRequest(BaseModel):
-    symbol: str
-    account_id: Optional[int] = None
-    thread_id: Optional[str] = None
+    symbol: str = Field(min_length=1, max_length=20)
+    account_id: int | None = None
 
 
 class HiddenGemsRequest(BaseModel):
-    filters: Optional[dict] = None
-    thread_id: Optional[str] = None
+    filters: dict | None = None
 
 
 class WeeklyReportRequest(BaseModel):
     account_id: int
-    thread_id: Optional[str] = None
 
 
-@router.post("/holdings-analysis")
-async def run_holdings_analysis(payload: HoldingsAnalysisRequest):
-    config = {"configurable": {"thread_id": payload.thread_id or f"holdings-{payload.symbol}"}}
+def _invoke(graph, initial: dict, thread_id: str, what: str) -> dict:
+    try:
+        return graph.invoke(initial, config={"configurable": {"thread_id": thread_id}})
+    except Exception:  # noqa: BLE001 - report generically, log the detail
+        logger.exception("LangGraph %s failed", what)
+        raise ExternalServiceError(f"The {what} analysis could not be completed right now")
+
+
+@router.post("/holdings-analysis", dependencies=RESEARCH)
+def run_holdings_analysis(
+    payload: HoldingsAnalysisRequest,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+):
+    if payload.account_id is not None:
+        require_account(db, payload.account_id, org_id)
+    symbol = payload.symbol.strip().upper()
     initial = {
-        "symbol": payload.symbol,
+        "symbol": symbol,
         "account_id": payload.account_id,
         "current_step": "start",
         "messages": [],
         "technical_signals": [],
         "badges": [],
     }
-    try:
-        result = holdings_analysis_graph.invoke(initial, config=config)
-        return {
-            "symbol": result.get("symbol"),
-            "summary": result.get("plain_english_summary"),
-            "badges": result.get("badges", []),
-            "volatility_band": result.get("volatility_band"),
-            "current_step": result.get("current_step"),
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    result = _invoke(holdings_analysis_graph, initial, f"{org_id}:holdings:{symbol}", "holdings")
+    return {
+        "symbol": result.get("symbol"),
+        "summary": result.get("plain_english_summary"),
+        "badges": result.get("badges", []),
+        "volatility_band": result.get("volatility_band"),
+        "current_step": result.get("current_step"),
+    }
 
 
-@router.post("/hidden-gems")
-async def run_hidden_gems(payload: HiddenGemsRequest):
-    config = {"configurable": {"thread_id": payload.thread_id or "hidden-gems"}}
+@router.post("/hidden-gems", dependencies=RESEARCH)
+def run_hidden_gems(payload: HiddenGemsRequest, org_id: uuid.UUID = Depends(get_current_org_id)):
     initial = {
         "universe_filters": payload.filters or {},
         "current_step": "start",
@@ -62,32 +96,26 @@ async def run_hidden_gems(payload: HiddenGemsRequest):
         "scored_results": [],
         "explanations": [],
     }
-    try:
-        result = hidden_gems_graph.invoke(initial, config=config)
-        return {
-            "ranked_results": result.get("ranked_results", []),
-            "explanations": result.get("explanations", []),
-            "current_step": result.get("current_step"),
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    result = _invoke(hidden_gems_graph, initial, f"{org_id}:hidden-gems", "hidden gems")
+    return {
+        "ranked_results": result.get("ranked_results", []),
+        "explanations": result.get("explanations", []),
+        "current_step": result.get("current_step"),
+    }
 
 
 @router.post("/weekly-report")
-async def run_weekly_report(payload: WeeklyReportRequest):
-    config = {"configurable": {"thread_id": payload.thread_id or f"weekly-{payload.account_id}"}}
-    initial = {
-        "account_id": payload.account_id,
-        "current_step": "start",
-        "messages": [],
+def run_weekly_report(
+    payload: WeeklyReportRequest,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+):
+    require_account(db, payload.account_id, org_id)
+    initial = {"account_id": payload.account_id, "current_step": "start", "messages": []}
+    result = _invoke(weekly_report_graph, initial, f"{org_id}:weekly:{payload.account_id}", "weekly report")
+    return {
+        "account_id": result.get("account_id"),
+        "narrative": result.get("narrative"),
+        "portfolio_metrics": result.get("portfolio_metrics"),
+        "current_step": result.get("current_step"),
     }
-    try:
-        result = weekly_report_graph.invoke(initial, config=config)
-        return {
-            "account_id": result.get("account_id"),
-            "narrative": result.get("narrative"),
-            "portfolio_metrics": result.get("portfolio_metrics"),
-            "current_step": result.get("current_step"),
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
