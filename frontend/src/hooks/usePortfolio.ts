@@ -1,6 +1,13 @@
 import { useCallback, useState } from "react";
 import { portfolioApi, type CreateAccountInput, type CreateTradeInput } from "../api/portfolio";
-import type { Account, Position, PortfolioMarketSummary, Trade, CsvIngestResult } from "../api/types";
+import type {
+  Account,
+  CsvIngestResult,
+  PortfolioMarketSummary,
+  PortfolioSignalsResponse,
+  Position,
+  Trade,
+} from "../api/types";
 import { useAsync } from "./useAsync";
 
 export function useAccounts() {
@@ -101,4 +108,13 @@ export function useCsvIngest() {
   }, []);
 
   return { upload, submitting, error };
+}
+
+/** Explainable per-holding signals, market regime and attention list. */
+export function usePortfolioSignals(accountId?: number) {
+  const { data, loading, error, refetch } = useAsync<PortfolioSignalsResponse>(
+    () => portfolioApi.getSignals(accountId),
+    [accountId],
+  );
+  return { signals: data ?? null, loading, error, refetch };
 }

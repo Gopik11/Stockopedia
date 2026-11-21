@@ -1,5 +1,13 @@
 import { apiRequest } from "./client";
-import type { Account, CsvIngestResult, PortfolioMarketSummary, Position, Trade, TradeType } from "./types";
+import type {
+  Account,
+  CsvIngestResult,
+  PortfolioMarketSummary,
+  PortfolioSignalsResponse,
+  Position,
+  Trade,
+  TradeType,
+} from "./types";
 
 export interface CreateAccountInput {
   name: string;
@@ -33,6 +41,9 @@ export const portfolioApi = {
 
   listPositions: (accountId?: number) =>
     apiRequest<Position[]>("/portfolio/positions", { query: { account_id: accountId } }),
+
+  getSignals: (accountId?: number) =>
+    apiRequest<PortfolioSignalsResponse>("/portfolio/signals", { query: { account_id: accountId } }),
 
   getPositionsSummary: (accountId?: number) =>
     apiRequest<PortfolioMarketSummary>("/portfolio/positions/summary", { query: { account_id: accountId } }),

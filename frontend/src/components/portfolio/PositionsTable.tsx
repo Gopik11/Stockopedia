@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import type { PositionMarketData } from "../../api/types";
+import type { PositionMarketData, PositionSignals } from "../../api/types";
+import { PriceRangeCell, SignalBadges } from "./SignalBadges";
 import { Table } from "../ui/Table";
 import { formatNumber } from "../../market/format";
 
@@ -7,6 +8,8 @@ interface PositionsTableProps {
   positions: PositionMarketData[];
   onQuickTrade?: (symbol: string, tradeType: "BUY" | "SELL") => void;
   accountId?: number | null;
+  // When given, adds the Signals and Range columns (see app.portfolio.signals).
+  signals?: PositionSignals[] | null;
 }
 
 function formatMoney(value: number): string {
@@ -28,7 +31,8 @@ function formatAsOf(dateStr: string | null): string {
   return new Date(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export function PositionsTable({ positions, onQuickTrade, accountId }: PositionsTableProps) {
+export function PositionsTable({ positions, onQuickTrade, accountId, signals }: PositionsTableProps) {
+  const bySymbol = new Map((signals ?? []).map((s) => [s.symbol, s]));
   return (
     <Table
       rows={positions}
@@ -49,6 +53,12 @@ export function PositionsTable({ positions, onQuickTrade, accountId }: Positions
         },
         { key: "name", header: "Name", render: (p) => p.name },
         { key: "sector", header: "Sector", render: (p) => p.sector || "—" },
+        ...(signals
+          ? [
+              { key: "signals", header: "Signals", render: (p: PositionMarketData) => <SignalBadges signals={bySymbol.get(p.symbol)} /> },
+              { key: "range", header: "Expected range (1d)", render: (p: PositionMarketData) => <PriceRangeCell signals={bySymbol.get(p.symbol)} /> },
+            ]
+          : []),
         { key: "quantity", header: "Qty", render: (p) => formatNumber(p.quantity) },
         { key: "avg_cost", header: "Avg Price", render: (p) => p.avg_cost.toFixed(2) },
         {

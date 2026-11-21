@@ -1305,3 +1305,39 @@ export interface HiddenGemsScanStatus {
   started_at: string | null;
   finished_at: string | null;
 }
+
+// --- Holdings signals (GET /portfolio/signals) ---
+
+export interface PositionSignals {
+  symbol: string;
+  name: string;
+  weight_pct: number;
+  drawdown_pct: number | null;
+  sessions: number;
+  momentum: { state: string; detail: string } | null;
+  volatility: { band: string; annualized_pct: number; detail: string } | null;
+  trend: { state: string; above: boolean; detail: string } | null;
+  range: {
+    atr: number;
+    atr_pct: number | null;
+    low_1d: number;
+    high_1d: number;
+    low_5d: number;
+    high_5d: number;
+    support_20d: number;
+    resistance_20d: number;
+    estimated: boolean;
+    detail: string;
+  } | null;
+  valuation: { state: string; pe: number; relative_pct: number | null; detail: string } | null;
+  recommendation?: { label: string; score: number | null; confidence: string; reasons: string[]; disclaimer: string } | null;
+}
+
+export interface PortfolioSignalsResponse {
+  as_of: string;
+  market_regime: { benchmark: string; state: string; risk_on: boolean; detail: string } | null;
+  recommendations_enabled: boolean;
+  disclaimer: string;
+  positions: PositionSignals[];
+  attention: { severity: "high" | "warn" | "info"; symbol: string; title: string; detail: string }[];
+}

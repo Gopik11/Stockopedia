@@ -157,3 +157,88 @@ class CSVIngestResult(BaseModel):
     errors: list[CSVIngestRowError]
     # Accounts the import created because an `Account` name didn't exist yet.
     accounts_created: list[str] = []
+
+
+# --- Holdings signals (app.portfolio.signals) ---
+
+
+class MomentumSignal(BaseModel):
+    state: str  # Strengthening | Positive, slowing | Mixed | Negative, easing | Weakening
+    detail: str
+
+
+class VolatilitySignal(BaseModel):
+    band: str  # Calm | Moderate | Elevated | Turbulent
+    annualized_pct: float
+    detail: str
+
+
+class TrendSignal(BaseModel):
+    state: str
+    above: bool
+    detail: str
+
+
+class ValuationSignal(BaseModel):
+    state: str
+    pe: float
+    relative_pct: float | None = None
+    detail: str
+
+
+class PriceRange(BaseModel):
+    atr: float
+    atr_pct: float | None
+    low_1d: float
+    high_1d: float
+    low_5d: float
+    high_5d: float
+    support_20d: float
+    resistance_20d: float
+    estimated: bool  # ATR from closes only (no high/low stored yet)
+    detail: str
+
+
+class Recommendation(BaseModel):
+    label: str  # Buy | Hold | Sell | Insufficient data
+    score: float | None
+    confidence: str
+    reasons: list[str]
+    disclaimer: str
+
+
+class PositionSignals(BaseModel):
+    symbol: str
+    name: str
+    weight_pct: float
+    drawdown_pct: float | None
+    sessions: int
+    momentum: MomentumSignal | None
+    volatility: VolatilitySignal | None
+    trend: TrendSignal | None
+    range: PriceRange | None
+    valuation: ValuationSignal | None
+    recommendation: Recommendation | None = None
+
+
+class MarketRegime(BaseModel):
+    benchmark: str
+    state: str  # Risk-on | Risk-off
+    risk_on: bool
+    detail: str
+
+
+class AttentionItem(BaseModel):
+    severity: str  # high | warn | info
+    symbol: str
+    title: str
+    detail: str
+
+
+class PortfolioSignalsResponse(BaseModel):
+    as_of: date
+    market_regime: MarketRegime | None
+    recommendations_enabled: bool
+    disclaimer: str
+    positions: list[PositionSignals]
+    attention: list[AttentionItem]

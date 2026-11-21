@@ -78,6 +78,29 @@ vi.mock("../../hooks/usePortfolio", () => ({
   useCreateTrade: () => ({ submit: submitMock, submitting: false, error: null }),
   useCreateAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
   useCsvIngest: () => ({ upload: vi.fn(), submitting: false, error: null }),
+  usePortfolioSignals: () => ({
+    signals: {
+      as_of: "2026-11-21",
+      market_regime: { benchmark: "S&P 500 (SPY)", state: "Risk-on", risk_on: true, detail: "S&P 500 (SPY): above its 200-day average" },
+      recommendations_enabled: true,
+      disclaimer: "Rule-based signal; not personalised investment advice.",
+      positions: [
+        {
+          symbol: "AAPL", name: "Apple", weight_pct: 60, drawdown_pct: -3, sessions: 260,
+          momentum: { state: "Strengthening", detail: "Price 120 vs 20-day avg 115" },
+          volatility: { band: "Moderate", annualized_pct: 22.5, detail: "Annualized volatility 22.5%" },
+          trend: { state: "Above 200-day average", above: true, detail: "Price vs 200-day +8%" },
+          range: { atr: 2.4, atr_pct: 2, low_1d: 117.6, high_1d: 122.4, low_5d: 114.6, high_5d: 125.4, support_20d: 110, resistance_20d: 123, estimated: false, detail: "Typical daily move 2.4" },
+          valuation: { state: "Above portfolio median", pe: 30, relative_pct: 25, detail: "Trailing P/E 30 vs portfolio median 24" },
+          recommendation: { label: "Buy", score: 3.5, confidence: "normal", reasons: ["Momentum strengthening (+2)"], disclaimer: "Not advice" },
+        },
+      ],
+      attention: [],
+    },
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
   useTrades: () => ({
     trades: [
       {
@@ -205,5 +228,22 @@ describe("HoldingsPage realized P&L and fetch failures", () => {
     expect(screen.getByText(/Realised P&L · 2026/)).toBeInTheDocument();
     expect(screen.getByText("+1,250.5")).toBeInTheDocument();
     expect(screen.getByText(/BADSYM — timeout fetching BADSYM \(tried 3×\)/)).toBeInTheDocument();
+  });
+});
+
+describe("HoldingsPage signals", () => {
+  it("shows scannable badges, the expected range and the disclaimer", () => {
+    render(
+      <MemoryRouter>
+        <HoldingsPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("Strengthening")).toHaveAttribute("title", "Price 120 vs 20-day avg 115");
+    expect(screen.getByText("Moderate")).toBeInTheDocument();
+    expect(screen.getByText("Above 200d")).toBeInTheDocument();
+    expect(screen.getByText("P/E above portfolio median")).toBeInTheDocument();
+    expect(screen.getAllByText("Buy").some((el) => el.getAttribute("title")?.includes("Momentum strengthening"))).toBe(true);
+    expect(screen.getByText(/117.6–122.4/)).toBeInTheDocument();
+    expect(screen.getByText(/not personalised investment advice/)).toBeInTheDocument();
   });
 });

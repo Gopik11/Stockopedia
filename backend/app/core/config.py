@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     # Overrides the market's default end-of-day price source (app.markets.data).
     # "yahoo_india" = free NSE/BSE data for local/staging testing only.
     EOD_PROVIDER: str = ""
+    # Buy / Hold / Sell labels on holdings signals (app.portfolio.signals).
+    # Per deployment and off by default: on India, publishing recommendations
+    # needs SEBI Research Analyst registration (the operator's decision).
+    ENABLE_RECOMMENDATIONS: bool = False
     ENV: str = "development"
     LOG_LEVEL: str = "INFO"
 

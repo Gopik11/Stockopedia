@@ -12,7 +12,15 @@ import { Spinner } from "../components/ui/Spinner";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { StatTile } from "../components/ui/StatTile";
 import { Modal } from "../components/ui/Modal";
-import { useAccounts, useCreateAccount, useCreateTrade, useCsvIngest, usePositionsSummary, useTrades } from "../hooks/usePortfolio";
+import {
+  useAccounts,
+  useCreateAccount,
+  useCreateTrade,
+  useCsvIngest,
+  usePortfolioSignals,
+  usePositionsSummary,
+  useTrades,
+} from "../hooks/usePortfolio";
 import { TransactionsTable } from "../components/portfolio/TransactionsTable";
 import { useLiveData } from "../hooks/useLiveData";
 import type { LotMethod, RegistrationType, TradeType } from "../api/types";
@@ -55,6 +63,7 @@ export function HoldingsPage() {
   const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
   const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(accountId ?? undefined);
+  const { signals, refetch: refetchSignals } = usePortfolioSignals(accountId ?? undefined);
   const { runningIngestion, error: ingestionError, runIngestion, results: ingestResults } = useLiveData();
   const { summary: realized, refetch: refetchRealized } = useRealizedSummary(undefined, accountId ?? undefined);
   const failedFetches = (ingestResults ?? []).filter((r) => r.error);
@@ -68,6 +77,7 @@ export function HoldingsPage() {
     const missing = summary.positions.filter((p) => !p.has_price_data).map((p) => p.symbol);
     await runIngestion({ symbols: missing, only_missing: true });
     refetch();
+    refetchSignals();
   }
 
   const accountLimit = entitlements?.account_limit ?? null;
@@ -150,6 +160,11 @@ export function HoldingsPage() {
       </div>
 
       <Card title="Positions">
+        {signals && (
+          <p className="mb-2 text-xs text-slate-400">
+            Hover a badge for the numbers behind it. {signals.disclaimer}
+          </p>
+        )}
         {summary.as_of && (
           <p className="mb-2 text-xs text-slate-400">Official EOD as-of {summary.as_of}</p>
         )}
@@ -184,6 +199,7 @@ export function HoldingsPage() {
             positions={summary.positions}
             onQuickTrade={(symbol, tradeType) => setQuickTrade({ symbol, tradeType })}
             accountId={accountId}
+            signals={signals?.positions ?? null}
           />
         )}
       </Card>
