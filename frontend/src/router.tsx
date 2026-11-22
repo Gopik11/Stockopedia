@@ -48,6 +48,7 @@ import { BenchmarkComparisonPage } from "./pages/BenchmarkComparisonPage";
 import { StockSignalsPage } from "./pages/StockSignalsPage";
 import { HiddenGemsPage } from "./pages/HiddenGemsPage";
 import { LangGraphAnalysisPage } from "./pages/LangGraphAnalysisPage";
+import { WatchlistPage } from "./pages/WatchlistPage";
 
 export const router = createBrowserRouter([
   {
@@ -99,6 +100,7 @@ export const router = createBrowserRouter([
       { path: "upgrade", element: <UpgradePage /> },
       { path: "dashboard", element: <DashboardPage /> },
       { path: "holdings", element: <HoldingsPage /> },
+      { path: "watchlist", element: <WatchlistPage /> },
       { path: "tax", element: <TaxPage /> },
       { path: "stock/:symbol", element: <StockDetailPage /> },
       { path: "analytics", element: <AnalyticsPage /> },
