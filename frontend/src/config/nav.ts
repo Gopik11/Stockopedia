@@ -16,6 +16,7 @@ export interface NavItem {
  * product rule that nothing gets removed, only regated. */
 export const MINI_NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/daily-intelligence-dashboard", label: "Daily Intelligence" },
   { to: "/holdings", label: "Holdings" },
   { to: "/tax", label: "Tax" },
   { to: "/guide", label: "Guide" },
@@ -43,7 +44,7 @@ export const LAB_NAV: NavItem[] = [
   { to: "/predict/signals", label: "ML Signals", requires: "research" },
   { to: "/predict/portfolio-risk", label: "Predictive Portfolio Risk" },
   { to: "/predict/insights", label: "AI Predictive Insights", requires: "research" },
-  { to: "/daily-intelligence", label: "Daily Intelligence", requires: "research" },
+  { to: "/daily-intelligence", label: "Predictive Daily Intelligence", requires: "research" },
   { to: "/signal-intelligence", label: "Signal Intelligence", requires: "research" },
   { to: "/portfolio-optimization", label: "Portfolio Optimization" },
   { to: "/model-portfolio", label: "Model Portfolio Builder" },
