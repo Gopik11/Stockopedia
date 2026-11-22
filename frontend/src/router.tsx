@@ -38,7 +38,6 @@ import { MLSignalsPage } from "./pages/MLSignalsPage";
 import { PredictivePortfolioRiskPage } from "./pages/PredictivePortfolioRiskPage";
 import { AIPredictiveInsightsPage } from "./pages/AIPredictiveInsightsPage";
 import { DailyIntelligencePage } from "./pages/DailyIntelligencePage";
-import { DailyIntelligenceDashboardPage } from "./pages/DailyIntelligenceDashboardPage";
 import { SignalIntelligencePage } from "./pages/SignalIntelligencePage";
 import { WeeklyReportPage } from "./pages/WeeklyReportPage";
 import { PortfolioOptimizationPage } from "./pages/PortfolioOptimizationPage";
@@ -122,7 +121,6 @@ export const router = createBrowserRouter([
       { path: "predict/portfolio-risk", element: <PredictivePortfolioRiskPage /> },
       { path: "predict/insights", element: <AIPredictiveInsightsPage /> },
       { path: "daily-intelligence", element: <DailyIntelligencePage /> },
-      { path: "daily-intelligence-dashboard", element: <DailyIntelligenceDashboardPage /> },
       { path: "signal-intelligence", element: <SignalIntelligencePage /> },
       { path: "weekly-report", element: <WeeklyReportPage /> },
       { path: "portfolio-optimization", element: <PortfolioOptimizationPage /> },
