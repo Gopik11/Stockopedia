@@ -51,6 +51,7 @@ from app.stock_signals.scheduler import run_stock_signals_forever
 from app.markets.gating import market_disabled_reason
 from app.streaming.router import router as streaming_router
 from app.tax.router import router as tax_router
+from app.watchlist.router import router as watchlist_router
 
 configure_logging(settings.LOG_LEVEL)
 logger = get_logger(__name__)
@@ -180,6 +181,7 @@ app.include_router(onboarding_router)
 app.include_router(tax_router)
 app.include_router(stock_signals_router)
 app.include_router(hidden_gems_router)
+app.include_router(watchlist_router)
 
 
 @app.get("/health", tags=["health"])
