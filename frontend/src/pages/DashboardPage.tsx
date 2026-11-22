@@ -7,6 +7,9 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useAccounts, usePortfolioSignals, usePositionsSummary } from "../hooks/usePortfolio";
 import { AttentionList } from "../components/portfolio/AttentionList";
 import { useRealizedSummary } from "../hooks/useTax";
+import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
+import { FocusAnalysisCard } from "../components/ai/FocusAnalysisCard";
+import { WeeklyReportCard } from "../components/ai/WeeklyReportCard";
 import { formatNumber } from "../market/format";
 
 export function DashboardPage() {
@@ -19,6 +22,7 @@ export function DashboardPage() {
   } = usePositionsSummary(accountId ?? undefined);
   const { summary: realized } = useRealizedSummary(undefined, accountId ?? undefined);
   const { signals } = usePortfolioSignals(accountId ?? undefined);
+  const langGraph = useLangGraphAccess();
 
   const distinctSymbols = useMemo(
     () => new Set(summary.positions.map((p) => p.symbol)).size,
@@ -64,6 +68,20 @@ export function DashboardPage() {
       </div>
 
       <AttentionList signals={signals} />
+
+      {/* LangGraph analysis, only where it works: the weekly report needs the
+          deployment to enable LangGraph; the focus analysis also reads
+          research data (Lab plan + the market's research feature). */}
+      {langGraph.enabled && (
+        <div className={langGraph.research ? "grid gap-6 lg:grid-cols-3" : undefined}>
+          {langGraph.research && (
+            <div className="lg:col-span-2">
+              <FocusAnalysisCard positions={summary.positions} accountId={accountId} />
+            </div>
+          )}
+          <WeeklyReportCard accountId={accountId} />
+        </div>
+      )}
 
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Positions</h2>
