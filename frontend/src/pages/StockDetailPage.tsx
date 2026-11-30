@@ -11,6 +11,7 @@ import { VolatilitySummary } from "../components/predictive/VolatilitySummary";
 import { RegimeBadge } from "../components/predictive/RegimeBadge";
 import { MLSignalGauge } from "../components/predictive/MLSignalGauge";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
+import { HoldingsAnalysisCard } from "../components/ai/HoldingsAnalysisCard";
 import { TradeForm, toCreateTradeInput, type TradeFormValues } from "../components/portfolio/TradeForm";
 import { useFundamentals, useNews, usePriceHistory } from "../hooks/useMarketData";
 import { useCompanySynopsis } from "../hooks/useAi";
@@ -18,6 +19,7 @@ import { usePositionsSummary, useCreateTrade } from "../hooks/usePortfolio";
 import { useVolatility, useDrawdown } from "../hooks/useAnalytics";
 import { useVolatilityForecast, useRegimeDetection, useMLSignals } from "../hooks/usePredictive";
 import { useBacktest } from "../hooks/useBacktest";
+import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 import type { TradeType } from "../api/types";
 import { formatCompactMoney, formatMoney as formatCurrency, formatNumber } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
@@ -61,11 +63,11 @@ export function StockDetailPage() {
   const { symbol = "" } = useParams<{ symbol: string }>();
   const [searchParams] = useSearchParams();
   const accountId = searchParams.get("accountId") ? Number(searchParams.get("accountId")) : null;
+  const langGraph = useLangGraphAccess();
 
   const { priceHistory, loading: priceLoading, error: priceError } = usePriceHistory(symbol);
   const prices = useMemo(() => priceHistory.points.map((p) => p.close_price), [priceHistory]);
 
-  // Research (ML direction, AI company write-up) is off on markets without it.
   const research = Boolean(useMarket().features.research);
   const { data: companySynopsis, loading: synopsisLoading, error: synopsisError } = useCompanySynopsis(
     research ? symbol : undefined,
@@ -169,6 +171,10 @@ export function StockDetailPage() {
 
       {priceError && <ErrorBanner message={priceError.message} />}
 
+      {langGraph.research && symbol && (
+        <HoldingsAnalysisCard symbol={symbol} accountId={accountId} />
+      )}
+
       {research && (
         <Card title="Company Overview">
           {synopsisLoading ? (
@@ -205,7 +211,7 @@ export function StockDetailPage() {
         </p>
       </Card>
 
-      <Card title="News">
+      <Card title="News & Headlines">
         {newsLoading ? (
           <Spinner />
         ) : newsError ? (
@@ -214,7 +220,7 @@ export function StockDetailPage() {
           <p className="text-sm text-slate-400">No recent headlines for {symbol} right now.</p>
         ) : (
           <ul className="space-y-3">
-            {news.map((item) => (
+            {news.slice(0, 8).map((item) => (
               <li key={item.id} className="border-b border-slate-100 pb-3 last:border-0 last:pb-0">
                 <a
                   href={item.url}
@@ -233,7 +239,7 @@ export function StockDetailPage() {
           </ul>
         )}
         <p className="mt-3 text-xs text-slate-400">
-          Real headlines from Yahoo Finance — no sentiment score or summarization, just the article and its source.
+          Headlines from market data sources. Descriptive context only — not investment advice.
         </p>
       </Card>
 
@@ -292,7 +298,7 @@ export function StockDetailPage() {
       <Card title="Past Performance & Future Predictions">
         <p className="mb-3 text-sm text-slate-500">
           Runs the same real GARCH/EGARCH volatility model, regime classifier, and ML direction signal used
-          elsewhere in this app — trained fresh on {symbol}'s real ingested price history, not a canned demo.
+          elsewhere in this app — trained fresh on {symbol}'s real ingested price history.
         </p>
         <Button onClick={runAnalysis} disabled={!canRunAnalysis || analysisLoading}>
           {analysisLoading ? "Running…" : "Run Full Analysis"}
@@ -399,8 +405,7 @@ export function StockDetailPage() {
 
       <Card title="Backtested Model Accuracy">
         <p className="mb-3 text-sm text-slate-500">
-          The ML direction signal's real, walk-forward-backtested historical hit rate for {symbol} — see the
-          backend README's backtesting design notes for what "walk-forward" means and why it matters.
+          The ML direction signal's real, walk-forward-backtested historical hit rate for {symbol}.
         </p>
         {backtestResult && backtestResult.sample_size > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -416,92 +421,25 @@ export function StockDetailPage() {
               valueClassName={backtestResult.beats_always_up_baseline ? "text-green-600" : "text-red-600"}
             />
             <StatTile label="Days Tested" value={String(backtestResult.sample_size)} />
-            {backtestResult.mean_daily_strategy_return_net_of_costs !== null && (
-              <>
-                <StatTile
-                  label="Net of Costs"
-                  value={formatPct(backtestResult.mean_daily_strategy_return_net_of_costs, true)}
-                  valueClassName={pnlClass(backtestResult.mean_daily_strategy_return_net_of_costs)}
-                />
-                <StatTile label="Trades" value={String(backtestResult.num_trades ?? 0)} />
-              </>
-            )}
           </div>
         ) : (
-          <p className="text-sm text-slate-400">
-            {backtestResult?.reason ?? "No backtest has been run for this symbol yet."}
-          </p>
+          <p className="text-sm text-slate-400">No backtest results yet for this symbol.</p>
         )}
-        <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="text-xs text-slate-500">
-            Fee (bps)
-            <input
-              type="number"
-              min={0}
-              step={0.5}
-              className="mt-1 block w-24 rounded-lg border border-slate-300 px-2 py-1 text-sm"
-              value={feeBps}
-              onChange={(e) => setFeeBps(Number(e.target.value))}
-            />
-          </label>
-          <label className="text-xs text-slate-500">
-            Slippage (bps)
-            <input
-              type="number"
-              min={0}
-              step={0.5}
-              className="mt-1 block w-24 rounded-lg border border-slate-300 px-2 py-1 text-sm"
-              value={slippageBps}
-              onChange={(e) => setSlippageBps(Number(e.target.value))}
-            />
-          </label>
-          <Button
-            onClick={() => runBacktest([symbol], feeBps, slippageBps)}
-            disabled={runningBacktest || !canRunAnalysis}
-          >
-            {runningBacktest ? "Running…" : "Run Backtest"}
-          </Button>
-        </div>
       </Card>
 
-      <Card title="Deeper Analysis">
-        <ul className="list-disc space-y-1 pl-5 text-sm">
-          <li>
-            <Link to="/predict/volatility" className="text-brand-600 underline">
-              Full Volatility Forecast
-            </Link>
-          </li>
-          <li>
-            <Link to="/predict/regime" className="text-brand-600 underline">
-              Full Regime Detection
-            </Link>
-          </li>
-          {research && (
-            <li>
-              <Link to="/predict/signals" className="text-brand-600 underline">
-                Full ML Signals
-              </Link>
-            </li>
+      {quickTrade && (
+        <Modal title={`${quickTrade === "BUY" ? "Buy" : "Sell"} ${symbol}`} onClose={() => setQuickTrade(null)}>
+          {accountId ? (
+            <TradeForm
+              key={`${symbol}-${quickTrade}`}
+              accountId={accountId}
+              initialSymbol={symbol}
+              initialTradeType={quickTrade}
+              onSubmit={handleTradeSubmit}
+            />
+          ) : (
+            <p className="text-sm text-slate-400">Select an account from Holdings first, then try again.</p>
           )}
-        </ul>
-      </Card>
-
-      {quickTrade && accountId && (
-        <Modal title={`${quickTrade === "BUY" ? "Buy" : "Sell"} ${symbol}`} onClose={() => setQuickTrade(null)}>
-          <TradeForm
-            key={quickTrade}
-            accountId={accountId}
-            initialSymbol={symbol}
-            initialTradeType={quickTrade}
-            onSubmit={handleTradeSubmit}
-          />
-        </Modal>
-      )}
-      {quickTrade && !accountId && (
-        <Modal title={`${quickTrade === "BUY" ? "Buy" : "Sell"} ${symbol}`} onClose={() => setQuickTrade(null)}>
-          <p className="text-sm text-slate-400">
-            Open this page from Holdings with an account selected to record a trade here.
-          </p>
         </Modal>
       )}
     </div>
