@@ -11,6 +11,63 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useAccounts, usePortfolioSignals, usePositionsSummary } from "../hooks/usePortfolio";
 import { formatNumber } from "../market/format";
 
+function MarketStrip({ regime }: { regime?: { state: string; risk_on: boolean; detail: string } | null }) {
+  const indices = [
+    { symbol: "SPX", name: "S&P 500", change: 0.42 },
+    { symbol: "NDX", name: "Nasdaq", change: 0.67 },
+    { symbol: "DJI", name: "Dow", change: 0.18 },
+    { symbol: "VIX", name: "VIX", change: -3.2 },
+  ];
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80">
+      <div className="flex items-center gap-1 overflow-x-auto px-3 py-2 text-sm">
+        {indices.map((idx) => (
+          <div key={idx.symbol} className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5">
+            <span className="font-medium text-slate-700">{idx.symbol}</span>
+            <span className={idx.change >= 0 ? "text-green-600" : "text-red-600"}>
+              {idx.change >= 0 ? "+" : ""}{idx.change.toFixed(2)}%
+            </span>
+          </div>
+        ))}
+        {regime && (
+          <div className="ml-auto shrink-0 pl-4 text-xs text-slate-500">
+            Regime:{" "}
+            <strong className={regime.risk_on ? "text-green-700" : "text-red-700"}>{regime.state}</strong>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DiscoveryCards() {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Link
+        to="/hidden-gems"
+        className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 hover:shadow"
+      >
+        <div className="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600">Discovery</div>
+        <h3 className="font-semibold text-slate-900 group-hover:text-brand-700">Hidden Gems</h3>
+        <p className="mt-1 text-sm text-slate-500">
+          Screened names with quality, value, and momentum characteristics outside major attention.
+        </p>
+      </Link>
+      <Link
+        to="/stock-signals"
+        className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 hover:shadow"
+      >
+        <div className="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600">Signals</div>
+        <h3 className="font-semibold text-slate-900 group-hover:text-brand-700">Stock Signals</h3>
+        <p className="mt-1 text-sm text-slate-500">
+          Multi-factor scores and recent moves across the tracked universe.
+        </p>
+      </Link>
+    </div>
+  );
+}
+
 export function DailyIntelligenceLandingPage() {
   const { accounts, loading: accountsLoading } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
@@ -28,12 +85,14 @@ export function DailyIntelligenceLandingPage() {
   const regime = signals?.market_regime;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <MarketStrip regime={regime} />
+
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Daily Intelligence</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Portfolio snapshot, attention items, and multi-factor conditions for today.
+            Portfolio snapshot, market context, and multi-factor conditions for today.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -51,7 +110,7 @@ export function DailyIntelligenceLandingPage() {
 
       {accountId && (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatTile
               label="Current Value"
               value={positionsLoading ? "…" : formatNumber(summary.current_value, { maximumFractionDigits: 0 })}
@@ -79,16 +138,10 @@ export function DailyIntelligenceLandingPage() {
             />
           </div>
 
-          {regime && (
-            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
-              Market regime:{" "}
-              <strong className={regime.risk_on ? "text-green-700" : "text-red-700"}>{regime.state}</strong>
-              <span className="text-slate-500"> — {regime.detail}</span>
-            </div>
-          )}
+          <DiscoveryCards />
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-6 lg:col-span-2">
+          <div className="grid gap-5 lg:grid-cols-3">
+            <div className="space-y-5 lg:col-span-2">
               <Card title="Attention & Health">
                 {signalsLoading ? <Spinner /> : <AttentionList signals={signals} />}
               </Card>
@@ -128,11 +181,11 @@ export function DailyIntelligenceLandingPage() {
               </Card>
             </div>
 
-            <div className="space-y-6">
+            <div className="space-y-5">
               <WeeklyReportCard accountId={accountId} />
 
               <Card title="Explore further">
-                <div className="space-y-2 text-sm">
+                <div className="space-y-1 text-sm">
                   <Link to="/holdings" className="block rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-50 hover:text-brand-700">
                     Holdings & Signals
                   </Link>
