@@ -131,42 +131,82 @@ export function StockDetailPage() {
   const dayChangePct = position?.day_change_pct ?? null;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link to="/holdings" className="text-sm text-brand-600 underline">
-          ← Back to Holdings
+    <div className="space-y-5">
+      <div className="flex items-center justify-between text-sm">
+        <Link to="/dashboard" className="text-brand-600 hover:underline">
+          ← Daily Intelligence
+        </Link>
+        <Link to="/holdings" className="text-slate-500 hover:text-slate-700">
+          Holdings
         </Link>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{symbol}</h1>
-          {position && <p className="text-sm text-slate-500">{position.name}</p>}
-        </div>
-        <div className="flex items-center gap-3">
-          {latestPrice !== undefined && (
-            <div className="text-right">
-              <p className="text-xl font-semibold text-slate-900">${latestPrice.toFixed(2)}</p>
-              {dayChangePct !== null && (
-                <p className={`text-sm ${pnlClass(dayChangePct)}`}>{formatPct(dayChangePct, true)} today</p>
-              )}
+      {/* Research-style symbol header */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-baseline gap-3">
+              <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{symbol}</h1>
+              {position?.name && <span className="text-base text-slate-500">{position.name}</span>}
             </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setQuickTrade("BUY")}
-            className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700"
-          >
-            Buy
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickTrade("SELL")}
-            className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
-          >
-            Sell
-          </button>
+            {latestPrice !== undefined && (
+              <div className="mt-2 flex items-baseline gap-3">
+                <span className="text-2xl font-semibold text-slate-900">${latestPrice.toFixed(2)}</span>
+                {dayChangePct !== null && (
+                  <span className={`text-lg font-medium ${pnlClass(dayChangePct)}`}>
+                    {formatPct(dayChangePct, true)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickTrade("BUY")}
+              className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+            >
+              Buy
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickTrade("SELL")}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Sell
+            </button>
+          </div>
         </div>
+
+        {/* Key stats strip */}
+        {!fundamentalsLoading && fundamentals && (
+          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-100 pt-4 text-sm">
+            <div>
+              <span className="text-slate-500">Mkt Cap</span>{" "}
+              <span className="font-medium text-slate-800">
+                {formatFundamental(fundamentals.market_cap ?? null, formatCompactUsd)}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500">P/E</span>{" "}
+              <span className="font-medium text-slate-800">
+                {formatFundamental(fundamentals.trailing_pe ?? null, (v) => v.toFixed(1))}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500">P/B</span>{" "}
+              <span className="font-medium text-slate-800">
+                {formatFundamental(fundamentals.price_to_book ?? null, (v) => v.toFixed(1))}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500">Div Yield</span>{" "}
+              <span className="font-medium text-slate-800">
+                {formatFundamental(fundamentals.dividend_yield_pct ?? null, (v) => `${v.toFixed(2)}%`)}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {priceError && <ErrorBanner message={priceError.message} />}
@@ -207,7 +247,7 @@ export function StockDetailPage() {
           </div>
         )}
         <p className="mt-3 text-xs text-slate-400">
-          Real figures from Yahoo Finance — a dash means Yahoo doesn't report that field for this symbol, not zero.
+          Figures from market data sources. A dash means the field is not reported.
         </p>
       </Card>
 
@@ -263,7 +303,7 @@ export function StockDetailPage() {
         </Card>
       )}
 
-      <Card title="Technical Chart — Real Ingested Price History">
+      <Card title="Price Chart">
         <div className="mb-3 flex gap-2">
           {PERIODS.map((p) => (
             <button
@@ -287,7 +327,7 @@ export function StockDetailPage() {
             <ForecastLineChart series={chartPrices} labels={chartDates} valueFormatter={formatUsd} />
             {totalReturn !== null && (
               <p className="mt-2 text-sm text-slate-600">
-                Total return over {prices.length} ingested trading day{prices.length === 1 ? "" : "s"}:{" "}
+                Total return over {prices.length} trading day{prices.length === 1 ? "" : "s"}:{" "}
                 <span className={pnlClass(totalReturn)}>{formatPct(totalReturn, true)}</span>
               </p>
             )}
@@ -295,17 +335,16 @@ export function StockDetailPage() {
         )}
       </Card>
 
-      <Card title="Past Performance & Future Predictions">
+      <Card title="Volatility, Regime & Signals">
         <p className="mb-3 text-sm text-slate-500">
-          Runs the same real GARCH/EGARCH volatility model, regime classifier, and ML direction signal used
-          elsewhere in this app — trained fresh on {symbol}'s real ingested price history.
+          GARCH/EGARCH volatility, regime classifier, and ML direction signal trained on {symbol}'s price history.
         </p>
         <Button onClick={runAnalysis} disabled={!canRunAnalysis || analysisLoading}>
           {analysisLoading ? "Running…" : "Run Full Analysis"}
         </Button>
         {!canRunAnalysis && (
           <p className="mt-2 text-sm text-slate-400">
-            Need at least {MIN_ANALYSIS_LENGTH} days of ingested price history ({prices.length} available).
+            Need at least {MIN_ANALYSIS_LENGTH} days of price history ({prices.length} available).
           </p>
         )}
         {analysisError && <ErrorBanner message={analysisError.message} />}
@@ -315,17 +354,17 @@ export function StockDetailPage() {
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatTile
-              label="Realized Volatility (annualized)"
+              label="Realized Volatility"
               value={volData ? formatPct(volData.volatility) : "—"}
-              hint="past — trailing realized"
+              hint="annualized, trailing"
             />
             <StatTile
               label="Max Drawdown"
               value={drawdownData ? formatPct(drawdownData.max_drawdown) : "—"}
-              hint="past — worst peak-to-trough"
+              hint="peak-to-trough"
             />
             <StatTile
-              label="EWMA Volatility Forecast"
+              label="EWMA Vol Forecast"
               value={forecastData ? formatPct(forecastData.ewma_current) : "—"}
               hint="forward-looking"
             />
@@ -345,8 +384,7 @@ export function StockDetailPage() {
                   valueFormatter={formatPct}
                 />
                 <p className="text-xs text-slate-500">
-                  GARCH persistence (α+β): {forecastData.garch.persistence.toFixed(3)} — closer to 1 means
-                  volatility shocks decay slowly.
+                  GARCH persistence (α+β): {forecastData.garch.persistence.toFixed(3)}
                 </p>
                 <VolatilitySummary annualizedVolatility={forecastData.ewma_current} />
               </div>
@@ -368,9 +406,6 @@ export function StockDetailPage() {
                   />
                   <StatTile label="Markov State" value={regimeData.markov_switching.current_state} />
                 </div>
-                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Kalman-Smoothed Price Trend
-                </p>
                 <ForecastLineChart series={regimeData.kalman_trend.level} color="#0891b2" valueFormatter={formatUsd} />
               </div>
             ) : (
@@ -382,17 +417,10 @@ export function StockDetailPage() {
             <Card title="ML Direction Signal">
               {mlData ? (
                 <div className="space-y-3">
-                  <p className="text-xs text-amber-700">
-                    Legacy per-request model: refit on this request, accuracy is in-sample, no walk-forward validation.
-                    See ML Signals for the walk-forward research score.
-                  </p>
                   <MLSignalGauge probabilityUp={mlData.probability_up ?? 0} probabilityDown={mlData.probability_down ?? 0} />
                   {mlData.anomaly_detected && (
                     <ErrorBanner message="The most recent period was flagged as a statistical anomaly." />
                   )}
-                  <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                    Feature Importances
-                  </p>
                   <GroupAttributionChart data={mlData.feature_importances ?? {}} />
                 </div>
               ) : (
@@ -403,9 +431,9 @@ export function StockDetailPage() {
         </>
       )}
 
-      <Card title="Backtested Model Accuracy">
+      <Card title="Backtested Accuracy">
         <p className="mb-3 text-sm text-slate-500">
-          The ML direction signal's real, walk-forward-backtested historical hit rate for {symbol}.
+          Walk-forward historical hit rate for the ML direction signal on {symbol}.
         </p>
         {backtestResult && backtestResult.sample_size > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
