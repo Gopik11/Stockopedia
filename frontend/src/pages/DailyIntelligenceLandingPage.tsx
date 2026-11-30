@@ -23,12 +23,16 @@ function MarketStrip({ regime }: { regime?: { state: string; risk_on: boolean; d
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80">
       <div className="flex items-center gap-1 overflow-x-auto px-3 py-2 text-sm">
         {indices.map((idx) => (
-          <div key={idx.symbol} className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5">
+          <Link
+            key={idx.symbol}
+            to="/market"
+            className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-white"
+          >
             <span className="font-medium text-slate-700">{idx.symbol}</span>
             <span className={idx.change >= 0 ? "text-green-600" : "text-red-600"}>
               {idx.change >= 0 ? "+" : ""}{idx.change.toFixed(2)}%
             </span>
-          </div>
+          </Link>
         ))}
         {regime && (
           <div className="ml-auto shrink-0 pl-4 text-xs text-slate-500">
@@ -43,7 +47,17 @@ function MarketStrip({ regime }: { regime?: { state: string; risk_on: boolean; d
 
 function DiscoveryCards() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-3">
+      <Link
+        to="/market"
+        className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 hover:shadow"
+      >
+        <div className="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600">Market</div>
+        <h3 className="font-semibold text-slate-900 group-hover:text-brand-700">Heatmap & Indices</h3>
+        <p className="mt-1 text-sm text-slate-500">
+          Sector performance and notable movers at a glance.
+        </p>
+      </Link>
       <Link
         to="/hidden-gems"
         className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 hover:shadow"
@@ -51,7 +65,7 @@ function DiscoveryCards() {
         <div className="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600">Discovery</div>
         <h3 className="font-semibold text-slate-900 group-hover:text-brand-700">Hidden Gems</h3>
         <p className="mt-1 text-sm text-slate-500">
-          Screened names with quality, value, and momentum characteristics outside major attention.
+          Screened names with quality, value, and momentum characteristics.
         </p>
       </Link>
       <Link
@@ -61,7 +75,7 @@ function DiscoveryCards() {
         <div className="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600">Signals</div>
         <h3 className="font-semibold text-slate-900 group-hover:text-brand-700">Stock Signals</h3>
         <p className="mt-1 text-sm text-slate-500">
-          Multi-factor scores and recent moves across the tracked universe.
+          Multi-factor scores and recent moves across the universe.
         </p>
       </Link>
     </div>
@@ -186,6 +200,9 @@ export function DailyIntelligenceLandingPage() {
 
               <Card title="Explore further">
                 <div className="space-y-1 text-sm">
+                  <Link to="/market" className="block rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-50 hover:text-brand-700">
+                    Market Overview
+                  </Link>
                   <Link to="/holdings" className="block rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-50 hover:text-brand-700">
                     Holdings & Signals
                   </Link>
