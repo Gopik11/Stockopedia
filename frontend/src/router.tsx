@@ -15,6 +15,7 @@ import { PricingPage } from "./pages/PricingPage";
 import { TermsPage } from "./pages/legal/TermsPage";
 import { PrivacyPage } from "./pages/legal/PrivacyPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DailyIntelligenceLandingPage } from "./pages/DailyIntelligenceLandingPage";
 import { HoldingsPage } from "./pages/HoldingsPage";
 import { TaxPage } from "./pages/TaxPage";
 import { StockDetailPage } from "./pages/StockDetailPage";
@@ -98,7 +99,8 @@ export const router = createBrowserRouter([
     ),
     children: [
       { path: "upgrade", element: <UpgradePage /> },
-      { path: "dashboard", element: <DashboardPage /> },
+      { path: "dashboard", element: <DailyIntelligenceLandingPage /> },
+      { path: "classic-dashboard", element: <DashboardPage /> },
       { path: "holdings", element: <HoldingsPage /> },
       { path: "watchlist", element: <WatchlistPage /> },
       { path: "tax", element: <TaxPage /> },
