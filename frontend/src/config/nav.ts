@@ -15,7 +15,7 @@ export interface NavItem {
  * older/experimental pages kept revivable rather than deleted, per the
  * product rule that nothing gets removed, only regated. */
 export const MINI_NAV: NavItem[] = [
-  { to: "/dashboard", label: "Dashboard" },
+  { to: "/dashboard", label: "Daily Intelligence" },
   { to: "/holdings", label: "Holdings" },
   { to: "/watchlist", label: "Watchlist" },
   { to: "/tax", label: "Tax" },
@@ -44,13 +44,14 @@ export const LAB_NAV: NavItem[] = [
   { to: "/predict/signals", label: "ML Signals", requires: "research" },
   { to: "/predict/portfolio-risk", label: "Predictive Portfolio Risk" },
   { to: "/predict/insights", label: "AI Predictive Insights", requires: "research" },
-  { to: "/daily-intelligence", label: "Daily Intelligence", requires: "research" },
+  { to: "/daily-intelligence", label: "Predictive Daily Intelligence", requires: "research" },
   { to: "/signal-intelligence", label: "Signal Intelligence", requires: "research" },
   { to: "/portfolio-optimization", label: "Portfolio Optimization" },
   { to: "/model-portfolio", label: "Model Portfolio Builder" },
   { to: "/benchmark", label: "Benchmark Comparison" },
   { to: "/stock-signals", label: "Stock Signals", requires: "research" },
   { to: "/hidden-gems", label: "Hidden Gems", requires: "research" },
+  { to: "/classic-dashboard", label: "Classic Dashboard" },
   // Only where the deployment enables the LangGraph analysis endpoints.
   { to: "/langgraph-analysis", label: "LangGraph Analysis", requires: "langgraph" },
 ];
