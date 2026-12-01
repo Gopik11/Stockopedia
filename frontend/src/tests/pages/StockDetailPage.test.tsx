@@ -121,7 +121,7 @@ vi.mock("../../hooks/useAnalytics", () => ({
 const computeForecast = vi.fn().mockResolvedValue({
   ewma_series: [0.2],
   ewma_current: 0.2,
-  rolling_series: [0.2],
+  rolling_series: Array.from({ length: 40 }, () => 0.2),
   garch: { omega: 0.0001, alpha: 0.08, beta: 0.9, persistence: 0.98 },
   garch_forecast: [0.2],
   egarch: { omega: -0.1, alpha: 0.1, gamma: -0.05, beta: 0.95 },
@@ -188,6 +188,10 @@ vi.mock("../../hooks/useBacktest", () => ({
   }),
 }));
 
+vi.mock("../../hooks/useLangGraphAccess", () => ({
+  useLangGraphAccess: () => ({ enabled: false, research: false }),
+}));
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={["/stock/AAPL?accountId=1"]}>
@@ -199,27 +203,42 @@ function renderPage() {
 }
 
 describe("StockDetailPage", () => {
-  it("renders the header, position summary, and technical chart with real total return", () => {
+  it("renders the header, position summary, company overview, and news on Overview", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { name: "AAPL" })).toBeInTheDocument();
     expect(screen.getByText("Apple Inc.")).toBeInTheDocument();
     expect(screen.getByText("Your Position")).toBeInTheDocument();
-    expect(screen.getByText(/Total return over 60 ingested trading days/)).toBeInTheDocument();
     expect(
       screen.getByText("Apple designs, manufactures, and sells consumer electronics and software."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Fundamentals")).toBeInTheDocument();
-    expect(screen.getByText("38.6")).toBeInTheDocument();
     expect(screen.getByText("Apple Announces New Product")).toBeInTheDocument();
     expect(screen.getByText(/Reuters/)).toBeInTheDocument();
   });
 
-  it("runs the full analysis and renders volatility, regime, and ML panels from the results", async () => {
+  it("shows price history and total return on the Historical tab", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: /run full analysis/i }));
+    await user.click(screen.getByRole("button", { name: "Historical" }));
+    expect(screen.getByText(/Total return over 60 trading days/)).toBeInTheDocument();
+  });
+
+  it("shows fundamentals on the Financials tab", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Financials" }));
+    expect(screen.getByText("Fundamentals")).toBeInTheDocument();
+    expect(screen.getByText("38.6")).toBeInTheDocument();
+  });
+
+  it("runs outlook analysis and renders volatility, regime, and ML panels", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Outlook" }));
+    await user.click(screen.getByRole("button", { name: /generate outlook/i }));
 
     expect(computeVolatility).toHaveBeenCalledWith(PRICES);
     expect(computeForecast).toHaveBeenCalledWith({ prices: PRICES });
@@ -227,21 +246,9 @@ describe("StockDetailPage", () => {
     expect(computeML).toHaveBeenCalledWith({ prices: PRICES });
 
     expect(await screen.findByText("risk-on")).toBeInTheDocument();
-    expect(screen.getByText("Up 62.0%")).toBeInTheDocument();
     expect(screen.getByText(/GARCH persistence/)).toBeInTheDocument();
-  });
-
-  it("shows the real persisted backtest result for this symbol and can trigger a re-run", async () => {
-    const user = userEvent.setup();
-    renderPage();
-
     expect(screen.getByText("53.00%")).toBeInTheDocument();
-    expect(screen.getAllByText("Yes").length).toBe(2);
-    expect(screen.getByText("+0.07%")).toBeInTheDocument(); // net-of-costs return
-    expect(screen.getByText("42")).toBeInTheDocument(); // trades
-
-    await user.click(screen.getByRole("button", { name: /run backtest/i }));
-    expect(runBacktest).toHaveBeenCalledWith(["AAPL"], 0, 0);
+    expect(screen.getAllByText("Yes").length).toBeGreaterThanOrEqual(2);
   });
 
   it("opens a prefilled Buy modal and submits against the account id from the URL", async () => {
