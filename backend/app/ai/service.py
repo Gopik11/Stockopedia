@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from app.ai.grounded_narrator import narrate
 from app.ai.schemas import DailyBriefingRequest
 from app.portfolio import crud
 
@@ -36,7 +37,8 @@ def build_context(db: Session, account_id: int) -> dict:
     }
 
 
-def generate_summary(context: dict) -> str:
+def generate_summary_template(context: dict) -> str:
+    """Deterministic template summary — always available, fully testable."""
     holdings = context["holdings"]
     total_value = context["total_value"]
 
@@ -57,6 +59,48 @@ def generate_summary(context: dict) -> str:
         f"Largest sector exposure is {top_sector} at {top_sector_weight:.1f}% of portfolio value.",
     ]
     return " ".join(lines)
+
+
+def generate_summary(context: dict) -> str:
+    """Portfolio summary: LLM narrative when available, otherwise the template."""
+    fallback = generate_summary_template(context)
+    holdings = context.get("holdings") or []
+    if not holdings:
+        return fallback
+
+    total_value = context.get("total_value") or 0.0
+    sector_totals = context.get("sector_totals") or {}
+    sorted_holdings = sorted(holdings, key=lambda h: h["market_value"], reverse=True)
+
+    facts = {
+        "position_count": len(holdings),
+        "estimated_total_value": round(total_value, 2),
+        "largest_positions": [
+            {
+                "symbol": h["symbol"],
+                "sector": h["sector"],
+                "weight_pct": round((h["market_value"] / total_value * 100) if total_value else 0.0, 1),
+                "market_value": round(h["market_value"], 2),
+            }
+            for h in sorted_holdings[:5]
+        ],
+        "sector_weights_pct": {
+            sector: round((value / total_value * 100) if total_value else 0.0, 1)
+            for sector, value in sorted(sector_totals.items(), key=lambda kv: kv[1], reverse=True)
+        },
+    }
+
+    return narrate(
+        facts=facts,
+        task=(
+            "Write a concise 3-5 sentence portfolio overview for an individual investor. "
+            "Cover size (number of positions and total value), concentration in the largest "
+            "holding(s), and the dominant sector exposure. End by noting that figures are "
+            "based on cost-basis estimates when live prices are not available."
+        ),
+        fallback=fallback,
+        max_tokens=350,
+    )
 
 
 def summarize_account(db: Session, account_id: int) -> dict:

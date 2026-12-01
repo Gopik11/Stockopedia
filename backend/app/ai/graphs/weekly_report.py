@@ -6,14 +6,16 @@ a grounded, non-advisory narrative:
 - top contributors / detractors by unrealized P&L and today's move,
 - realized P&L for the current tax year (app.tax.insights),
 - market regime and attention list (app.portfolio.signals).
-Every sentence states a computed number; nothing is assumed when data is
-missing.
+Every sentence is built from those numbers; nothing is assumed when data is
+missing. The final narrative may be polished by the grounded LLM narrator
+when an API key is available; otherwise the deterministic template is kept.
 """
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, StateGraph
 
+from app.ai.grounded_narrator import narrate
 from app.db.models.account import Account
 from app.portfolio import crud
 from app.portfolio.holdings import build_portfolio_market_summary
@@ -72,12 +74,12 @@ def fetch_metrics_node(state: WeeklyReportState, config: RunnableConfig) -> dict
     }
 
 
-def synthesize_narrative_node(state: WeeklyReportState) -> dict:
+def _template_narrative(state: WeeklyReportState) -> str:
     m = state.get("portfolio_metrics")
     if not m:
-        return {"narrative": "No report: the account wasn't found.", "current_step": "complete"}
+        return "No report: the account wasn't found."
     if m["positions_count"] == 0:
-        return {"narrative": f"{m['account_name']} has no open positions yet.", "current_step": "complete"}
+        return f"{m['account_name']} has no open positions yet."
 
     sentences = [
         f"{m['account_name']}: {m['positions_count']} position(s) worth {m['current_value']:,.2f} "
@@ -101,7 +103,49 @@ def synthesize_narrative_node(state: WeeklyReportState) -> dict:
     if m["attention"]:
         sentences.append("Worth a look: " + "; ".join(f"{a['symbol']} — {a['title'].lower()} ({a['detail']})" for a in m["attention"]) + ".")
     sentences.append("Descriptive only; no recommendations are made.")
-    return {"narrative": " ".join(sentences), "current_step": "complete"}
+    return " ".join(sentences)
+
+
+def synthesize_narrative_node(state: WeeklyReportState) -> dict:
+    fallback = _template_narrative(state)
+    m = state.get("portfolio_metrics")
+    if not m or m.get("positions_count", 0) == 0:
+        return {"narrative": fallback, "current_step": "complete"}
+
+    facts = {
+        "account_name": m["account_name"],
+        "positions_count": m["positions_count"],
+        "invested_value": m["invested_value"],
+        "current_value": m["current_value"],
+        "unrealized_pnl": m["unrealized_pnl"],
+        "unrealized_pnl_pct": m["unrealized_pnl_pct"],
+        "day_pnl": m["day_pnl"],
+        "as_of": m.get("as_of"),
+        "realized": {
+            "year_label": m["realized_year_label"],
+            "total": m["realized_total"],
+            "short_term": m["realized_short_term"],
+            "long_term": m["realized_long_term"],
+            "short_term_label": m["short_term_label"],
+            "long_term_label": m["long_term_label"],
+        },
+        "top_movers": state.get("top_contributors") or [],
+        "regime_summary": state.get("regime_summary"),
+        "attention": m.get("attention") or [],
+    }
+
+    narrative = narrate(
+        facts=facts,
+        task=(
+            "Write a clear 4-8 sentence weekly-style portfolio narrative. "
+            "Cover current value vs invested, today's move, notable gainers/losers, "
+            "realized P&L for the tax year, and market regime if present. "
+            "Do not recommend any trades or actions."
+        ),
+        fallback=fallback,
+        max_tokens=500,
+    )
+    return {"narrative": narrative, "current_step": "complete"}
 
 
 def build_weekly_report_graph():
