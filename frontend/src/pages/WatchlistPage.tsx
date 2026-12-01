@@ -8,6 +8,7 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useAccounts } from "../hooks/usePortfolio";
 import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 import { addToWatchlist, listWatchlist, removeFromWatchlist, type WatchlistItem } from "../api/watchlist";
+import { isEtf } from "../utils/assetType";
 
 export function WatchlistPage() {
   const { accounts } = useAccounts();
@@ -80,7 +81,7 @@ export function WatchlistPage() {
             value={input}
             onChange={(e) => setInput(e.target.value.toUpperCase())}
             onKeyDown={(e) => e.key === "Enter" && addSymbol()}
-            placeholder="Add symbol (e.g. AAPL)"
+            placeholder="Add symbol (e.g. AAPL, SPY)"
             className="w-48 rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <Button onClick={addSymbol}>Add</Button>
@@ -102,6 +103,11 @@ export function WatchlistPage() {
                 <button type="button" onClick={() => setSelected(item.symbol)} className="font-medium">
                   {item.symbol}
                 </button>
+                {isEtf(item.symbol) && (
+                  <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-indigo-700">
+                    ETF
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => removeSymbol(item)}
