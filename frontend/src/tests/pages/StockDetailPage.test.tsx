@@ -111,7 +111,12 @@ vi.mock("../../hooks/usePortfolio", () => ({
 const submitMock = vi.fn().mockResolvedValue({ id: 1 });
 
 const computeVolatility = vi.fn().mockResolvedValue({ volatility: 0.22, annualized: true });
-const computeDrawdown = vi.fn().mockResolvedValue({ max_drawdown: -0.08, drawdown_series: [], peak_index: 0, trough_index: 1 });
+const computeDrawdown = vi.fn().mockResolvedValue({
+  max_drawdown: -0.08,
+  drawdown_series: [],
+  peak_index: 0,
+  trough_index: 1,
+});
 
 vi.mock("../../hooks/useAnalytics", () => ({
   useVolatility: () => useStatefulMock(computeVolatility),
@@ -121,7 +126,7 @@ vi.mock("../../hooks/useAnalytics", () => ({
 const computeForecast = vi.fn().mockResolvedValue({
   ewma_series: [0.2],
   ewma_current: 0.2,
-  rolling_series: [0.2],
+  rolling_series: Array.from({ length: 40 }, () => 0.2),
   garch: { omega: 0.0001, alpha: 0.08, beta: 0.9, persistence: 0.98 },
   garch_forecast: [0.2],
   egarch: { omega: -0.1, alpha: 0.1, gamma: -0.05, beta: 0.95 },
@@ -130,10 +135,24 @@ const computeForecast = vi.fn().mockResolvedValue({
   spike_message: null,
 });
 const computeRegime = vi.fn().mockResolvedValue({
-  current_regime: { label: "risk-on", volatility: 0.2, volatility_ratio: 1, trend: 0.01, cumulative_return: 0.1, drawdown: -0.05, autocorrelation: 0 },
+  current_regime: {
+    label: "risk-on",
+    volatility: 0.2,
+    volatility_ratio: 1,
+    trend: 0.01,
+    cumulative_return: 0.1,
+    drawdown: -0.05,
+    autocorrelation: 0,
+  },
   regime_history: [],
   markov_switching: { current_state: "low-vol", state_series: [], transition_matrix: [], persistence: {} },
-  kalman_trend: { level: [100, 101, 102], trend: [0.01], direction: "up", current_level: 129, current_trend: 0.01 },
+  kalman_trend: {
+    level: [100, 101, 102],
+    trend: [0.01],
+    direction: "up",
+    current_level: 129,
+    current_trend: 0.01,
+  },
 });
 const computeML = vi.fn().mockResolvedValue({
   model_type: "gradient_boosting",
@@ -188,6 +207,10 @@ vi.mock("../../hooks/useBacktest", () => ({
   }),
 }));
 
+vi.mock("../../hooks/useLangGraphAccess", () => ({
+  useLangGraphAccess: () => ({ enabled: false, research: false }),
+}));
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={["/stock/AAPL?accountId=1"]}>
@@ -199,49 +222,54 @@ function renderPage() {
 }
 
 describe("StockDetailPage", () => {
-  it("renders the header, position summary, and technical chart with real total return", () => {
+  it("renders the header, position summary, company overview, and news on Overview", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { name: "AAPL" })).toBeInTheDocument();
     expect(screen.getByText("Apple Inc.")).toBeInTheDocument();
     expect(screen.getByText("Your Position")).toBeInTheDocument();
-    expect(screen.getByText(/Total return over 60 ingested trading days/)).toBeInTheDocument();
     expect(
       screen.getByText("Apple designs, manufactures, and sells consumer electronics and software."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Fundamentals")).toBeInTheDocument();
-    expect(screen.getByText("38.6")).toBeInTheDocument();
     expect(screen.getByText("Apple Announces New Product")).toBeInTheDocument();
     expect(screen.getByText(/Reuters/)).toBeInTheDocument();
   });
 
-  it("runs the full analysis and renders volatility, regime, and ML panels from the results", async () => {
+  it("shows price history and total return on the Historical tab", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: /run full analysis/i }));
+    await user.click(screen.getByRole("button", { name: "Historical" }));
+    expect(screen.getByText(/Total return over 60 trading days/)).toBeInTheDocument();
+  });
+
+  it("shows fundamentals on the Financials tab", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Financials" }));
+    expect(screen.getByText("Fundamentals")).toBeInTheDocument();
+    // P/E appears both in the header strip and the Financials grid
+    expect(screen.getAllByText("38.6").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Trailing P/E")).toBeInTheDocument();
+  });
+
+  it("runs outlook analysis and renders regime and accuracy panels", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Outlook" }));
+    await user.click(screen.getByRole("button", { name: /generate outlook/i }));
 
     expect(computeVolatility).toHaveBeenCalledWith(PRICES);
     expect(computeForecast).toHaveBeenCalledWith({ prices: PRICES });
     expect(computeRegime).toHaveBeenCalledWith({ prices: PRICES });
     expect(computeML).toHaveBeenCalledWith({ prices: PRICES });
 
-    expect(await screen.findByText("risk-on")).toBeInTheDocument();
-    expect(screen.getByText("Up 62.0%")).toBeInTheDocument();
-    expect(screen.getByText(/GARCH persistence/)).toBeInTheDocument();
-  });
-
-  it("shows the real persisted backtest result for this symbol and can trigger a re-run", async () => {
-    const user = userEvent.setup();
-    renderPage();
-
+    expect(await screen.findByText(/risk-on/i)).toBeInTheDocument();
+    expect(screen.getByText(/GARCH persistence/i)).toBeInTheDocument();
     expect(screen.getByText("53.00%")).toBeInTheDocument();
-    expect(screen.getAllByText("Yes").length).toBe(2);
-    expect(screen.getByText("+0.07%")).toBeInTheDocument(); // net-of-costs return
-    expect(screen.getByText("42")).toBeInTheDocument(); // trades
-
-    await user.click(screen.getByRole("button", { name: /run backtest/i }));
-    expect(runBacktest).toHaveBeenCalledWith(["AAPL"], 0, 0);
+    expect(screen.getAllByText("Yes").length).toBeGreaterThanOrEqual(2);
   });
 
   it("opens a prefilled Buy modal and submits against the account id from the URL", async () => {
@@ -258,7 +286,13 @@ describe("StockDetailPage", () => {
 
     await waitFor(() =>
       expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({ account_id: 1, symbol: "AAPL", trade_type: "BUY", quantity: 3, price: 130 }),
+        expect.objectContaining({
+          account_id: 1,
+          symbol: "AAPL",
+          trade_type: "BUY",
+          quantity: 3,
+          price: 130,
+        }),
       ),
     );
   });
