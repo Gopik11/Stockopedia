@@ -16,6 +16,7 @@ export interface NavItem {
  * product rule that nothing gets removed, only regated. */
 export const MINI_NAV: NavItem[] = [
   { to: "/dashboard", label: "Daily Intelligence" },
+  { to: "/market", label: "Market" },
   { to: "/holdings", label: "Holdings" },
   { to: "/watchlist", label: "Watchlist" },
   { to: "/tax", label: "Tax" },

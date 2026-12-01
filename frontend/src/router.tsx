@@ -28,6 +28,7 @@ import { OptimizationPage } from "./pages/OptimizationPage";
 import { AlertsHealthPage } from "./pages/AlertsHealthPage";
 import { DailyBriefingPage } from "./pages/DailyBriefingPage";
 import { LiveMarketPage } from "./pages/LiveMarketPage";
+import { MarketOverviewPage } from "./pages/MarketOverviewPage";
 import { BrokerSyncPage } from "./pages/BrokerSyncPage";
 import { LiveRiskMonitorPage } from "./pages/LiveRiskMonitorPage";
 import { AiLiveMonitorPage } from "./pages/AiLiveMonitorPage";
@@ -105,6 +106,7 @@ export const router = createBrowserRouter([
       { path: "watchlist", element: <WatchlistPage /> },
       { path: "tax", element: <TaxPage /> },
       { path: "stock/:symbol", element: <StockDetailPage /> },
+      { path: "market", element: <MarketOverviewPage /> },
       { path: "analytics", element: <AnalyticsPage /> },
       { path: "scenarios", element: <ScenarioSimulatorPage /> },
       { path: "ai", element: <AiConsolePage /> },
