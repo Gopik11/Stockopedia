@@ -6,6 +6,16 @@ import type { HiddenGemsFilters } from "../../api/hiddenGems";
 import type { HiddenGem, HiddenGemsFacets, HiddenGemsResponse } from "../../api/types";
 import { HiddenGemsPage } from "../../pages/HiddenGemsPage";
 
+vi.mock("../../api/stockSignals", () => ({
+  stockSignalsApi: {
+    getLatest: vi.fn().mockResolvedValue({
+      ranked: [{ ticker: "SEMI1" }],
+      run_date: "2026-10-02",
+      selected_stocks: [],
+    }),
+  },
+}));
+
 const GEM: HiddenGem = {
   ticker: "SEMI1",
   company_name: "Semi One Inc.",
@@ -64,6 +74,10 @@ vi.mock("../../hooks/useHiddenGems", () => ({
   },
 }));
 
+vi.mock("../../hooks/useLangGraphAccess", () => ({
+  useLangGraphAccess: () => ({ enabled: false, research: false }),
+}));
+
 function renderPage(url = "/hidden-gems") {
   return render(
     <MemoryRouter initialEntries={[url]}>
@@ -83,14 +97,17 @@ describe("HiddenGemsPage", () => {
     renderPage();
 
     expect(screen.getByText("SEMI1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "SEMI1" })).toHaveAttribute("href", "/stock/SEMI1");
     expect(screen.getByText("Strong hidden gem candidate")).toBeInTheDocument();
     expect(screen.getByText(/not investment advice/)).toBeInTheDocument();
     expect(screen.getByText(/scored by an LLM/)).toBeInTheDocument();
+    expect(await screen.findByText("Both Labs")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Why" }));
     expect(screen.getByText(/Revenue 3Y CAGR 34.0%/)).toBeInTheDocument();
     expect(screen.getByText("Beta 1.80 (high volatility)")).toBeInTheDocument();
     expect(screen.getByText(/\+0.20 vs last scan/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open full detail/i })).toHaveAttribute("href", "/stock/SEMI1");
   });
 
   it("turns filter choices into query filters", async () => {

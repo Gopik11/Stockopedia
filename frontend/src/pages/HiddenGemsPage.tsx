@@ -1,6 +1,7 @@
-import { Fragment, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import type { HiddenGemsFilters } from "../api/hiddenGems";
+import { stockSignalsApi } from "../api/stockSignals";
 import type { HiddenGem, HiddenGemScoreKey } from "../api/types";
 import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -65,6 +66,23 @@ export function HiddenGemsPage() {
   const filters = useMemo(() => readFilters(params), [params]);
   const { data, facets, loading, error, runActive } = useHiddenGems(filters);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [signalTickers, setSignalTickers] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    stockSignalsApi
+      .getLatest(500)
+      .then((res) => {
+        if (cancelled) return;
+        setSignalTickers(new Set(res.ranked.map((r) => r.ticker.toUpperCase())));
+      })
+      .catch(() => {
+        if (!cancelled) setSignalTickers(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.scan_date]);
 
   function setFilter(key: string, value: string | undefined) {
     const next = new URLSearchParams(params);
@@ -91,7 +109,8 @@ export function HiddenGemsPage() {
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
         {data?.disclaimer ??
           "Analytical discovery signals only — not investment advice and not a recommendation to buy, sell, or hold."}{" "}
-        {data?.sentiment_source ?? "Headline sentiment is LLM-scored."}
+        {data?.sentiment_source ?? "Headline sentiment is LLM-scored."}{" "}
+        Select any symbol for current price and fundamentals, history, and Outlook analysis.
       </div>
 
       {error && <ErrorBanner message={error.message} />}
@@ -233,91 +252,114 @@ export function HiddenGemsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {data.hidden_gems.map((gem) => (
-                    <Fragment key={gem.ticker}>
-                      <tr>
-                        <td className="px-3 py-2">
-                          <span className="font-medium text-slate-900">{gem.ticker}</span>
-                          <span className="block text-xs text-slate-400">
-                            {gem.company_name} · {gem.exchange}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 text-slate-600">
-                          {gem.sector}
-                          <span className="block text-xs text-slate-400">{gem.industry}</span>
-                        </td>
-                        <td className="px-3 py-2 capitalize text-slate-600">{gem.market_cap_category}</td>
-                        <td className="px-3 py-2">
-                          <span className="font-semibold text-slate-900">{gem.hidden_gem_score.toFixed(1)}</span>
-                          <span
-                            className={`mt-1 block w-fit rounded-full border px-2 py-0.5 text-xs ${LABEL_STYLES[gem.label] ?? LABEL_STYLES["Not a hidden gem"]}`}
-                          >
-                            {gem.label}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2">
-                          <SubScoreBars scores={gem.scores} />
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <button
-                            type="button"
-                            className="text-xs font-medium text-brand-600 hover:underline"
-                            onClick={() => setExpanded(expanded === gem.ticker ? null : gem.ticker)}
-                          >
-                            {expanded === gem.ticker ? "Hide" : "Why"}
-                          </button>
-                        </td>
-                      </tr>
-                      {expanded === gem.ticker && (
+                  {data.hidden_gems.map((gem) => {
+                    const dual = signalTickers.has(gem.ticker.toUpperCase());
+                    return (
+                      <Fragment key={gem.ticker}>
                         <tr>
-                          <td colSpan={6} className="bg-slate-50 px-3 py-3 text-xs text-slate-600">
-                            <div className="grid gap-4 md:grid-cols-2">
-                              <div>
-                                <p className="font-medium text-slate-500">Key drivers</p>
-                                <ul className="list-disc space-y-1 pl-4">
-                                  {gem.key_drivers.map((driver) => (
-                                    <li key={driver}>{driver}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                              <div>
-                                <p className="font-medium text-slate-500">Risk notes</p>
-                                {gem.risk_notes.length === 0 ? (
-                                  <p className="text-slate-400">None flagged by the data.</p>
-                                ) : (
+                          <td className="px-3 py-2">
+                            <Link
+                              to={`/stock/${encodeURIComponent(gem.ticker)}`}
+                              className="font-medium text-brand-700 hover:underline"
+                            >
+                              {gem.ticker}
+                            </Link>
+                            {dual && (
+                              <span className="ml-2 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700">
+                                Both Labs
+                              </span>
+                            )}
+                            <span className="block text-xs text-slate-400">
+                              {gem.company_name} · {gem.exchange}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-slate-600">
+                            {gem.sector}
+                            <span className="block text-xs text-slate-400">{gem.industry}</span>
+                          </td>
+                          <td className="px-3 py-2 capitalize text-slate-600">{gem.market_cap_category}</td>
+                          <td className="px-3 py-2">
+                            <span className="font-semibold text-slate-900">{gem.hidden_gem_score.toFixed(1)}</span>
+                            <span
+                              className={`mt-1 block w-fit rounded-full border px-2 py-0.5 text-xs ${LABEL_STYLES[gem.label] ?? LABEL_STYLES["Not a hidden gem"]}`}
+                            >
+                              {gem.label}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2">
+                            <SubScoreBars scores={gem.scores} />
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              className="text-xs font-medium text-brand-600 hover:underline"
+                              onClick={() => setExpanded(expanded === gem.ticker ? null : gem.ticker)}
+                            >
+                              {expanded === gem.ticker ? "Hide" : "Why"}
+                            </button>
+                          </td>
+                        </tr>
+                        {expanded === gem.ticker && (
+                          <tr>
+                            <td colSpan={6} className="bg-slate-50 px-3 py-3 text-xs text-slate-600">
+                              <div className="grid gap-4 md:grid-cols-2">
+                                <div>
+                                  <p className="font-medium text-slate-500">Key drivers</p>
                                   <ul className="list-disc space-y-1 pl-4">
-                                    {gem.risk_notes.map((note) => (
+                                    {gem.key_drivers.map((driver) => (
+                                      <li key={driver}>{driver}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                                <div>
+                                  <p className="font-medium text-slate-500">Risk notes</p>
+                                  {gem.risk_notes.length === 0 ? (
+                                    <p className="text-slate-400">None flagged by the data.</p>
+                                  ) : (
+                                    <ul className="list-disc space-y-1 pl-4">
+                                      {gem.risk_notes.map((note) => (
+                                        <li key={note}>{note}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              </div>
+                              <p className="mt-2 text-slate-500">
+                                {SCORE_KEYS.map((key) => `${key} ${gem.scores[key].toFixed(1)}`).join(" · ")}
+                                {gem.sentiment_delta !== null &&
+                                  ` · sentiment ${gem.sentiment_delta >= 0 ? "+" : ""}${gem.sentiment_delta.toFixed(2)} vs last scan`}
+                              </p>
+                              {gem.assumptions.length > 0 && (
+                                <>
+                                  <p className="mt-2 font-medium text-slate-500">Assumptions</p>
+                                  <ul className="list-disc space-y-1 pl-4 text-slate-500">
+                                    {gem.assumptions.map((note) => (
                                       <li key={note}>{note}</li>
                                     ))}
                                   </ul>
-                                )}
-                              </div>
-                            </div>
-                            <p className="mt-2 text-slate-500">
-                              {SCORE_KEYS.map((key) => `${key} ${gem.scores[key].toFixed(1)}`).join(" · ")}
-                              {gem.sentiment_delta !== null &&
-                                ` · sentiment ${gem.sentiment_delta >= 0 ? "+" : ""}${gem.sentiment_delta.toFixed(2)} vs last scan`}
-                            </p>
-                            {gem.assumptions.length > 0 && (
-                              <>
-                                <p className="mt-2 font-medium text-slate-500">Assumptions</p>
-                                <ul className="list-disc space-y-1 pl-4 text-slate-500">
-                                  {gem.assumptions.map((note) => (
-                                    <li key={note}>{note}</li>
-                                  ))}
-                                </ul>
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  ))}
+                                </>
+                              )}
+                              <p className="mt-3">
+                                <Link
+                                  to={`/stock/${encodeURIComponent(gem.ticker)}`}
+                                  className="font-medium text-brand-600 hover:underline"
+                                >
+                                  Open full detail (current · history · outlook) →
+                                </Link>
+                              </p>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
-          <p className="mt-3 text-xs text-slate-400">{data.methodology}</p>
+          <p className="mt-3 text-xs text-slate-400">
+            {data.methodology} "Both Labs" means the symbol also appears on the latest Stock Signals ranking.
+          </p>
         </Card>
       )}
     </div>

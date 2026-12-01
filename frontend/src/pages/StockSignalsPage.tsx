@@ -1,4 +1,6 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { hiddenGemsApi } from "../api/hiddenGems";
 import { useAuth } from "../auth/useAuth";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -21,13 +23,46 @@ function DirectionBadge({ label, direction }: { label: string; direction: Signal
   );
 }
 
+function SymbolCell({ ticker, companyName, dual }: { ticker: string; companyName: string; dual: boolean }) {
+  return (
+    <td className="px-3 py-2">
+      <Link to={`/stock/${encodeURIComponent(ticker)}`} className="font-medium text-brand-700 hover:underline">
+        {ticker}
+      </Link>
+      {dual && (
+        <span className="ml-2 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700">
+          Both Labs
+        </span>
+      )}
+      <span className="block text-xs text-slate-400">{companyName}</span>
+    </td>
+  );
+}
+
 export function StockSignalsPage() {
   const { currentUser } = useAuth();
   const { data, loading, starting, runActive, runMessage, error, runNow } = useStockSignals();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [gemTickers, setGemTickers] = useState<Set<string>>(new Set());
   // Starting a run is superadmin-only (enforced by the backend too): it's a
   // platform-wide 15-25 minute job, so tenants rely on the nightly run.
   const canRun = Boolean(currentUser?.is_platform_admin && currentUser.platform_role === "superadmin");
+
+  useEffect(() => {
+    let cancelled = false;
+    hiddenGemsApi
+      .getLatest()
+      .then((res) => {
+        if (cancelled) return;
+        setGemTickers(new Set(res.hidden_gems.map((g) => g.ticker.toUpperCase())));
+      })
+      .catch(() => {
+        if (!cancelled) setGemTickers(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.run_date]);
 
   return (
     <div className="space-y-6">
@@ -51,7 +86,8 @@ export function StockSignalsPage() {
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
         {data?.disclaimer ??
           "Analytical signals only — not investment advice and not a recommendation to buy, sell, or hold."}{" "}
-        {data?.sentiment_source ?? "Headline sentiment is LLM-scored."}
+        {data?.sentiment_source ?? "Headline sentiment is LLM-scored."}{" "}
+        Select any symbol for current price and fundamentals, history, and Outlook analysis.
       </div>
 
       {error && <ErrorBanner message={error.message} />}
@@ -74,25 +110,40 @@ export function StockSignalsPage() {
         <Card title="Today's selection">
           <p className="mb-3 text-xs text-slate-400">{data.selection_rule}</p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {data.selected_stocks.map((stock) => (
-              <div key={stock.ticker} className="rounded-lg border border-slate-200 p-4">
-                <div className="flex items-baseline justify-between">
-                  <span className="font-semibold text-slate-900">{stock.ticker}</span>
-                  <span className="text-sm text-slate-500">{stock.composite_score.toFixed(1)}</span>
+            {data.selected_stocks.map((stock) => {
+              const dual = gemTickers.has(stock.ticker.toUpperCase());
+              return (
+                <div key={stock.ticker} className="rounded-lg border border-slate-200 p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={`/stock/${encodeURIComponent(stock.ticker)}`}
+                        className="font-semibold text-brand-700 hover:underline"
+                      >
+                        {stock.ticker}
+                      </Link>
+                      {dual && (
+                        <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700">
+                          Both Labs
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-sm text-slate-500">{stock.composite_score.toFixed(1)}</span>
+                  </div>
+                  <p className="text-sm text-slate-500">{stock.company_name}</p>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    <DirectionBadge label="Day" direction={stock.direction_next_day} />
+                    <DirectionBadge label="Week" direction={stock.direction_next_week} />
+                    <DirectionBadge label="Month" direction={stock.direction_next_month} />
+                  </div>
+                  <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-600">
+                    {stock.key_reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
                 </div>
-                <p className="text-sm text-slate-500">{stock.company_name}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  <DirectionBadge label="Day" direction={stock.direction_next_day} />
-                  <DirectionBadge label="Week" direction={stock.direction_next_week} />
-                  <DirectionBadge label="Month" direction={stock.direction_next_month} />
-                </div>
-                <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-600">
-                  {stock.key_reasons.map((reason) => (
-                    <li key={reason}>{reason}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}
@@ -117,10 +168,11 @@ export function StockSignalsPage() {
                   <Fragment key={row.ticker}>
                     <tr>
                       <td className="px-3 py-2 text-slate-400">{row.rank}</td>
-                      <td className="px-3 py-2">
-                        <span className="font-medium text-slate-900">{row.ticker}</span>
-                        <span className="block text-xs text-slate-400">{row.company_name}</span>
-                      </td>
+                      <SymbolCell
+                        ticker={row.ticker}
+                        companyName={row.company_name}
+                        dual={gemTickers.has(row.ticker.toUpperCase())}
+                      />
                       <td className="px-3 py-2 text-slate-600">{row.sector}</td>
                       <td className="px-3 py-2 text-slate-900">{row.composite_week.toFixed(1)}</td>
                       <td className="px-3 py-2">
@@ -162,6 +214,14 @@ export function StockSignalsPage() {
                               </ul>
                             </>
                           )}
+                          <p className="mt-3">
+                            <Link
+                              to={`/stock/${encodeURIComponent(row.ticker)}`}
+                              className="font-medium text-brand-600 hover:underline"
+                            >
+                              Open full detail (current · history · outlook) →
+                            </Link>
+                          </p>
                         </td>
                       </tr>
                     )}
@@ -172,7 +232,8 @@ export function StockSignalsPage() {
           </div>
           <p className="mt-3 text-xs text-slate-400">
             F / T / S / N = financial strength, 20-day trend, sector momentum, headline sentiment (each 0-10), weighted
-            30 / 25 / 20 / 25. Composite shown is the week horizon.
+            30 / 25 / 20 / 25. Composite shown is the week horizon. "Both Labs" means the symbol is also a Hidden Gems
+            finalist on the latest scan.
           </p>
         </Card>
       )}

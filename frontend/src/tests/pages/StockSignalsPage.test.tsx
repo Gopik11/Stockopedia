@@ -1,11 +1,23 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { StockSignalsPage } from "../../pages/StockSignalsPage";
 import { useAuth } from "../../auth/useAuth";
 import type { RankedStock, StockSignalsResponse } from "../../api/types";
 
 vi.mock("../../auth/useAuth");
+vi.mock("../../api/hiddenGems", () => ({
+  hiddenGemsApi: {
+    getLatest: vi.fn().mockResolvedValue({
+      hidden_gems: [{ ticker: "NVDA" }],
+      scan_date: "2026-09-28",
+      matched: 1,
+      universe_size: 1,
+      finalists: 1,
+    }),
+  },
+}));
 
 function mockRole(role: string, platformRole: string | null = null) {
   vi.mocked(useAuth).mockReturnValue({
@@ -105,27 +117,38 @@ function response(overrides: Partial<StockSignalsResponse> = {}): StockSignalsRe
   };
 }
 
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <StockSignalsPage />
+    </MemoryRouter>,
+  );
+}
+
 describe("StockSignalsPage", () => {
   it("renders the selection, ranking, disclaimer, and LLM sentiment label", async () => {
     mockRole("owner");
     mockData = response();
     const user = userEvent.setup();
-    render(<StockSignalsPage />);
+    renderPage();
 
     expect(screen.getByText("Today's selection")).toBeInTheDocument();
     expect(screen.getByText(/5 chosen at random from the top 100/)).toBeInTheDocument();
     expect(screen.getByText(/not investment advice/)).toBeInTheDocument();
     expect(screen.getByText(/scored by an LLM/)).toBeInTheDocument();
     expect(screen.getAllByText("NVDA").length).toBeGreaterThan(0);
+    // Dual Lab badge when Hidden Gems also lists the ticker
+    expect(await screen.findAllByText("Both Labs")).not.toHaveLength(0);
 
     await user.click(screen.getByRole("button", { name: "Why" }));
     expect(screen.getByText(/treated as neutral/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open full detail/i })).toHaveAttribute("href", "/stock/NVDA");
   });
 
   it("shows an empty state before the first run", () => {
     mockRole("owner");
     mockData = response({ ranked: [], selected_stocks: [], run_date: null, universe_size: 0 });
-    render(<StockSignalsPage />);
+    renderPage();
 
     expect(screen.getByText(/No scores yet/)).toBeInTheDocument();
   });
@@ -134,18 +157,18 @@ describe("StockSignalsPage", () => {
     mockRole("owner", "superadmin");
     mockData = response();
     const user = userEvent.setup();
-    const { unmount } = render(<StockSignalsPage />);
+    const { unmount } = renderPage();
     await user.click(screen.getByRole("button", { name: "Run now" }));
     expect(runNowMock).toHaveBeenCalled();
     unmount();
 
     mockRole("owner");
-    const { unmount: unmountOwner } = render(<StockSignalsPage />);
+    const { unmount: unmountOwner } = renderPage();
     expect(screen.queryByRole("button", { name: "Run now" })).not.toBeInTheDocument();
     unmountOwner();
 
     mockRole("owner", "billing_ops");
-    render(<StockSignalsPage />);
+    renderPage();
     expect(screen.queryByRole("button", { name: "Run now" })).not.toBeInTheDocument();
   });
 });
