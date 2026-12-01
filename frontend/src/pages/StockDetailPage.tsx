@@ -1,1 +1,1 @@
-PLACEHOLDER - will be replaced
+$(cat /tmp/StockDetailPage.tsx)
