@@ -364,7 +364,7 @@ export function StockDetailPage() {
         </Card>
       )}
 
-      {/* Financials */}
+      {/* Financials — only fields available on FundamentalsResponse */}
       {tab === "financials" && (
         <Card title="Fundamentals">
           {fundamentalsLoading ? (
@@ -372,18 +372,15 @@ export function StockDetailPage() {
           ) : fundamentalsError ? (
             <ErrorBanner message={fundamentalsError.message} />
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <StatTile label="Market Cap" value={formatFundamental(fundamentals?.market_cap ?? null, formatCompactUsd)} />
               <StatTile label="Trailing P/E" value={formatFundamental(fundamentals?.trailing_pe ?? null, (v) => v.toFixed(1))} />
-              <StatTile label="Forward P/E" value={formatFundamental(fundamentals?.forward_pe ?? null, (v) => v.toFixed(1))} />
               <StatTile label="Price/Book" value={formatFundamental(fundamentals?.price_to_book ?? null, (v) => v.toFixed(1))} />
               <StatTile label="Trailing EPS" value={formatFundamental(fundamentals?.trailing_eps ?? null, formatUsd)} />
-              <StatTile label="Forward EPS" value={formatFundamental(fundamentals?.forward_eps ?? null, formatUsd)} />
               <StatTile
                 label="Dividend Yield"
                 value={formatFundamental(fundamentals?.dividend_yield_pct ?? null, (v) => `${v.toFixed(2)}%`)}
               />
-              <StatTile label="Beta" value={formatFundamental(fundamentals?.beta ?? null, (v) => v.toFixed(2))} />
             </div>
           )}
           <p className="mt-3 text-xs text-slate-400">
