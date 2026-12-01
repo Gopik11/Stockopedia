@@ -1,14 +1,11 @@
 from typing import Any
 
+from app.ai.grounded_narrator import narrate
 from app.markets.gating import market_allows
 
 
-def generate_weekly_analysis(report: dict[str, Any]) -> dict[str, Any]:
-    """Rule-based, in the same style as `performance.ai_alpha_analyst.generate_alpha_analysis`
-    and `intelligence.summary.generate_daily_intelligence_summary` — no LLM call, a
-    deterministic text builder over the already-assembled weekly report dict,
-    isolated behind this one function so a real LLM call can replace it later
-    without touching `report_builder.py` or `app/ai/router.py`."""
+def _build_rule_based_analysis(report: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic weekly analysis — source of truth for structured fields."""
     summary = report.get("summary", {})
     contributors = report.get("contributors", {})
     signal_performance = report.get("signal_performance", {})
@@ -124,3 +121,48 @@ def generate_weekly_analysis(report: dict[str, Any]) -> dict[str, Any]:
         "risk_commentary": risk_commentary,
         "top_three_this_week": top_three,
     }
+
+
+def generate_weekly_analysis(report: dict[str, Any]) -> dict[str, Any]:
+    """Weekly analysis with optional grounded LLM narrative.
+
+    Structured fields (key_insights, recommended_actions, regime_outlook,
+    risk_commentary, top_three_this_week) always come from the deterministic
+    builder so tests and downstream consumers stay stable. Only
+    `narrative_summary` may be rewritten by the LLM when a key is configured.
+    """
+    result = _build_rule_based_analysis(report)
+    fallback_narrative = result["narrative_summary"]
+
+    summary = report.get("summary", {})
+    contributors = report.get("contributors", {})
+    signal_performance = report.get("signal_performance", {})
+    risk_and_regime = report.get("risk_and_regime", {})
+
+    facts = {
+        "total_return": summary.get("total_return"),
+        "dominant_regime": summary.get("dominant_regime"),
+        "volatility_change": summary.get("volatility_change"),
+        "top_contributors": contributors.get("top", [])[:3],
+        "bottom_contributors": contributors.get("bottom", [])[:3],
+        "signal_hit_rate": signal_performance.get("hit_rate"),
+        "regime_transitions": risk_and_regime.get("regime_transitions", [])[:3],
+        "stress_events": risk_and_regime.get("stress_events", 0),
+        "correlation_spike_events": risk_and_regime.get("correlation_spike_events", 0),
+        "expected_drawdown_avg": risk_and_regime.get("expected_drawdown_avg"),
+        "key_insights": result["key_insights"],
+        "regime_outlook": result["regime_outlook"],
+        "risk_commentary": result["risk_commentary"],
+    }
+
+    result["narrative_summary"] = narrate(
+        facts=facts,
+        task=(
+            "Write a cohesive 4-7 sentence weekly portfolio narrative for an individual investor. "
+            "Weave together return, regime, notable contributors/detractors, and risk observations. "
+            "Do not add recommendations or suggested actions — those are handled separately."
+        ),
+        fallback=fallback_narrative,
+        max_tokens=450,
+    )
+    return result
