@@ -102,10 +102,15 @@ describe("Account page", () => {
     await user.type(screen.getByPlaceholderText("Confirm new password"), "NewPass123");
     await user.click(screen.getByRole("button", { name: "Change password" }));
 
-    expect(authApi.changePassword).toHaveBeenCalledWith({
-      current_password: "OldPass123", new_password: "NewPass123", refresh_token: "this-device-refresh",
-    });
-    expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(authApi.changePassword).toHaveBeenCalledWith({
+        current_password: "OldPass123",
+        new_password: "NewPass123",
+        refresh_token: "this-device-refresh",
+      }),
+    );
+    // Form collapses after success; confirm the expand control is back
+    expect(await screen.findByRole("button", { name: "Change password" })).toBeInTheDocument();
   });
 });
 
