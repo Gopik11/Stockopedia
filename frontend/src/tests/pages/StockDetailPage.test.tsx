@@ -111,7 +111,12 @@ vi.mock("../../hooks/usePortfolio", () => ({
 const submitMock = vi.fn().mockResolvedValue({ id: 1 });
 
 const computeVolatility = vi.fn().mockResolvedValue({ volatility: 0.22, annualized: true });
-const computeDrawdown = vi.fn().mockResolvedValue({ max_drawdown: -0.08, drawdown_series: [], peak_index: 0, trough_index: 1 });
+const computeDrawdown = vi.fn().mockResolvedValue({
+  max_drawdown: -0.08,
+  drawdown_series: [],
+  peak_index: 0,
+  trough_index: 1,
+});
 
 vi.mock("../../hooks/useAnalytics", () => ({
   useVolatility: () => useStatefulMock(computeVolatility),
@@ -130,10 +135,24 @@ const computeForecast = vi.fn().mockResolvedValue({
   spike_message: null,
 });
 const computeRegime = vi.fn().mockResolvedValue({
-  current_regime: { label: "risk-on", volatility: 0.2, volatility_ratio: 1, trend: 0.01, cumulative_return: 0.1, drawdown: -0.05, autocorrelation: 0 },
+  current_regime: {
+    label: "risk-on",
+    volatility: 0.2,
+    volatility_ratio: 1,
+    trend: 0.01,
+    cumulative_return: 0.1,
+    drawdown: -0.05,
+    autocorrelation: 0,
+  },
   regime_history: [],
   markov_switching: { current_state: "low-vol", state_series: [], transition_matrix: [], persistence: {} },
-  kalman_trend: { level: [100, 101, 102], trend: [0.01], direction: "up", current_level: 129, current_trend: 0.01 },
+  kalman_trend: {
+    level: [100, 101, 102],
+    trend: [0.01],
+    direction: "up",
+    current_level: 129,
+    current_trend: 0.01,
+  },
 });
 const computeML = vi.fn().mockResolvedValue({
   model_type: "gradient_boosting",
@@ -230,10 +249,12 @@ describe("StockDetailPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Financials" }));
     expect(screen.getByText("Fundamentals")).toBeInTheDocument();
-    expect(screen.getByText("38.6")).toBeInTheDocument();
+    // P/E appears both in the header strip and the Financials grid
+    expect(screen.getAllByText("38.6").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Trailing P/E")).toBeInTheDocument();
   });
 
-  it("runs outlook analysis and renders volatility, regime, and ML panels", async () => {
+  it("runs outlook analysis and renders regime and accuracy panels", async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -245,8 +266,8 @@ describe("StockDetailPage", () => {
     expect(computeRegime).toHaveBeenCalledWith({ prices: PRICES });
     expect(computeML).toHaveBeenCalledWith({ prices: PRICES });
 
-    expect(await screen.findByText("risk-on")).toBeInTheDocument();
-    expect(screen.getByText(/GARCH persistence/)).toBeInTheDocument();
+    expect(await screen.findByText(/risk-on/i)).toBeInTheDocument();
+    expect(screen.getByText(/GARCH persistence/i)).toBeInTheDocument();
     expect(screen.getByText("53.00%")).toBeInTheDocument();
     expect(screen.getAllByText("Yes").length).toBeGreaterThanOrEqual(2);
   });
@@ -265,7 +286,13 @@ describe("StockDetailPage", () => {
 
     await waitFor(() =>
       expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({ account_id: 1, symbol: "AAPL", trade_type: "BUY", quantity: 3, price: 130 }),
+        expect.objectContaining({
+          account_id: 1,
+          symbol: "AAPL",
+          trade_type: "BUY",
+          quantity: 3,
+          price: 130,
+        }),
       ),
     );
   });
