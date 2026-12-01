@@ -3,6 +3,7 @@ import type { PositionMarketData, PositionSignals } from "../../api/types";
 import { PriceRangeCell, SignalBadges } from "./SignalBadges";
 import { Table } from "../ui/Table";
 import { formatNumber } from "../../market/format";
+import { isEtf } from "../../utils/assetType";
 
 interface PositionsTableProps {
   positions: PositionMarketData[];
@@ -43,12 +44,19 @@ export function PositionsTable({ positions, onQuickTrade, accountId, signals }: 
           key: "symbol",
           header: "Symbol",
           render: (p) => (
-            <Link
-              to={`/stock/${p.symbol}${accountId ? `?accountId=${accountId}` : ""}`}
-              className="font-medium text-brand-600 underline hover:text-brand-700"
-            >
-              {p.symbol}
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                to={`/stock/${p.symbol}${accountId ? `?accountId=${accountId}` : ""}`}
+                className="font-medium text-brand-600 underline hover:text-brand-700"
+              >
+                {p.symbol}
+              </Link>
+              {isEtf(p.symbol) && (
+                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
+                  ETF
+                </span>
+              )}
+            </div>
           ),
         },
         { key: "name", header: "Name", render: (p) => p.name },
