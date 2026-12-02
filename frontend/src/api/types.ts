@@ -504,3 +504,318 @@ export interface KalmanTrendResult {
   current_level: number;
   current_trend: number;
 }
+
+export interface RegimeResponse {
+  current_regime: RegimeClassification;
+  regime_history: RegimeHistoryPoint[];
+  markov_switching: MarkovSwitchingResult;
+  kalman_trend: KalmanTrendResult;
+}
+
+export interface BetaDriftResult {
+  symbol: string;
+  factor: string;
+  current_beta: number;
+  slope_per_period: number;
+  forecast: number[];
+  drift_score: number;
+  drift_warning: boolean;
+}
+
+export interface PCAResult {
+  symbols: string[];
+  components: string[];
+  loadings: number[][];
+  explained_variance_ratio: number[];
+  scores: number[][];
+}
+
+export interface FactorForecastResponse {
+  beta_drift: BetaDriftResult[];
+  pca: PCAResult;
+}
+
+export interface CorrelationSpikeForecast {
+  symbol_a: string;
+  symbol_b: string;
+  current_correlation: number;
+  slope_per_period: number;
+  forecast: number[];
+  will_spike: boolean;
+  periods_to_spike: number | null;
+}
+
+export interface StressPropagationResult {
+  shock_symbol: string;
+  shock_pct: number;
+  position_impacts: Record<string, number>;
+  portfolio_impact_pct: number;
+}
+
+export interface StressResponse {
+  correlation_forecasts: CorrelationSpikeForecast[];
+  stress_propagation: StressPropagationResult;
+}
+
+export interface SectorRotationResult {
+  shock_sector: string;
+  shock_pct: number;
+  position_impacts: Record<string, number>;
+  sector_impacts: Record<string, number>;
+  portfolio_impact_pct: number;
+}
+
+export type ForecastHorizon = 5 | 21 | 63;
+
+/** A stored, walk-forward-validated research score for one horizon.
+ * Null numbers mean "not scored" (short history, no close on the as-of). */
+export interface HorizonScore {
+  horizon: ForecastHorizon;
+  expected_excess: number | null;
+  p_up: number | null;
+  p_flat: number | null;
+  p_down: number | null;
+  interval_low: number | null;
+  interval_high: number | null;
+  in_score: boolean;
+  reason: string | null;
+}
+
+export interface ForecastModelMetrics {
+  model: string;
+  label: string;
+  is_baseline: boolean;
+  shipped: boolean;
+  mae: number | null;
+  hit_rate: number | null;
+  sign_hit_rate: number | null;
+  long_short_net_mean: number | null;
+  long_only_net_mean: number | null;
+  n_test: number;
+}
+
+export interface HorizonModelInfo {
+  horizon: ForecastHorizon;
+  shipped: string;
+  shipped_label: string;
+  shipped_is_baseline: boolean;
+  measured_edge: boolean;
+  experimental: boolean;
+  edge_margin: number;
+  hit_rate: number | null;
+  sign_hit_rate: number | null;
+  reason: string;
+  test_start: string | null;
+  test_end: string | null;
+  months: number;
+  trained_through: string | null;
+  universe_size: number;
+  flat_band: number;
+  metrics: ForecastModelMetrics[];
+}
+
+export interface ForecastBlock {
+  symbol: string | null;
+  as_of: string | null;
+  model_version: string | null;
+  feature_set: string;
+  features: string[];
+  benchmark: string;
+  horizons: HorizonScore[];
+  models: HorizonModelInfo[];
+  disclaimer: string;
+  notes: string[];
+}
+
+export interface UniverseScore extends HorizonScore {
+  rank: number;
+  symbol: string;
+}
+
+export interface MLSignalResponse {
+  // Legacy per-request fields: only filled when prices were sent.
+  model_type: string | null;
+  probability_up: number | null;
+  probability_down: number | null;
+  train_accuracy: number | null;
+  feature_importances: Record<string, number> | null;
+  short_term_volatility_forecast: number | null;
+  anomaly_detected: boolean | null;
+  num_anomalies_in_history: number | null;
+  anomaly_indices: number[] | null;
+  /** True for the legacy path: refit per request, in-sample accuracy only. */
+  legacy_unvalidated: boolean;
+  forecast: ForecastBlock | null;
+  universe: UniverseScore[] | null;
+}
+
+export interface PortfolioRiskForecastResponse {
+  symbols: string[];
+  forward_volatility: Record<string, number>;
+  expected_correlation: number[][];
+  forward_portfolio_volatility: number;
+  expected_drawdown: number;
+  worst_case_drawdown_95pct: number;
+  forward_factor_exposures: Record<string, Record<string, number>> | null;
+}
+
+export interface PredictiveInsightsResponse {
+  insights: string[];
+  generated_at: string;
+}
+
+export interface PortfolioDataResponse {
+  symbols: string[];
+  prices_by_symbol: Record<string, number[]>;
+  dates_by_symbol: Record<string, string[]>;
+  returns_by_symbol: Record<string, number[]>;
+  factor_returns: Record<string, number[]>;
+  weights: Record<string, number>;
+  skipped_symbols: string[];
+  min_history_length: number;
+  sector_by_symbol: Record<string, string>;
+  forecasts_by_symbol: Record<string, HorizonScore[]>;
+  forecast: ForecastBlock | null;
+  weak_share_by_horizon: Record<string, number | null>;
+}
+
+// --- Daily intelligence ---
+
+export interface SignalFactorDrift {
+  current_beta: number;
+  drift_score: number;
+}
+
+export interface SignalStressImpact {
+  shock_symbol: string;
+  shock_pct: number;
+  position_impacts: Record<string, number>;
+  portfolio_impact_pct: number;
+}
+
+export interface Signal {
+  id: string;
+  user_id: string | null;
+  portfolio_id: number;
+  asset: string;
+  date: string;
+  volatility_forecast: number | null;
+  regime: string | null;
+  trend_direction: number | null;
+  factor_drift: Record<string, SignalFactorDrift> | null;
+  correlation_spike_prob: number | null;
+  stress_impact: SignalStressImpact | null;
+  ml_prob_up: number | null;
+  ml_prob_down: number | null;
+  anomaly_score: number | null;
+  forward_volatility: number | null;
+  expected_drawdown: number | null;
+  actionable_insights: string[] | null;
+  created_at: string;
+}
+
+export interface TodaySignalsResponse {
+  date: string | null;
+  signals: Signal[];
+}
+
+export interface HistorySignalsResponse {
+  signals: Signal[];
+}
+
+export interface RunNowResponse {
+  date: string;
+  signals_generated: number;
+  signals: Signal[];
+}
+
+export interface DailyIntelligenceSummaryResponse {
+  date: string | null;
+  regime_summary: string;
+  volatility_outlook: string;
+  factor_drift_summary: string;
+  ml_signal_summary: string;
+  forward_risk_summary: string;
+  top_recommendations: string[];
+}
+
+// --- Signal accuracy + alpha scoring (Phase 5) ---
+
+export interface SignalPerformance {
+  id: string;
+  signal_id: string;
+  user_id: string;
+  portfolio_id: number;
+  asset: string;
+  date: string;
+  horizon_return_1d: number | null;
+  horizon_return_3d: number | null;
+  horizon_return_7d: number | null;
+  realized_vol: number | null;
+  realized_regime: string | null;
+  hit_rate: number | null;
+  error: number | null;
+  alpha_contribution: number | null;
+  created_at: string;
+}
+
+export interface TodayPerformanceResponse {
+  date: string | null;
+  performance: SignalPerformance[];
+}
+
+export interface HistoryPerformanceResponse {
+  performance: SignalPerformance[];
+}
+
+export interface RunEvaluationResponse {
+  date: string;
+  evaluated_count: number;
+  performance: SignalPerformance[];
+}
+
+export interface MLConfusionMatrix {
+  true_positives: number;
+  false_positives: number;
+  false_negatives: number;
+  true_negatives: number;
+}
+
+export interface VolatilityModelErrors {
+  garch: number | null;
+  ewma: number | null;
+  egarch: number | null;
+}
+
+export interface SignalMetricsPayload {
+  hit_rate_1d: number | null;
+  hit_rate_3d: number | null;
+  hit_rate_7d: number | null;
+  mae: number | null;
+  rmse: number | null;
+  directional_accuracy: number | null;
+  volatility_forecast_error: number | null;
+  regime_prediction_accuracy: number | null;
+  factor_drift_error: number | null;
+  correlation_spike_accuracy: number | null;
+  ml_precision: number | null;
+  ml_recall: number | null;
+  ml_confusion_matrix: MLConfusionMatrix;
+  alpha_contribution: number | null;
+  sharpe_contribution: number | null;
+  alpha_score: number | null;
+  sample_size: number;
+  volatility_model_errors: VolatilityModelErrors;
+}
+
+export interface SignalMetricsEntry {
+  asset: string;
+  date: string;
+  metrics: SignalMetricsPayload;
+}
+
+export interface MetricsHistoryResponse {
+  metrics: SignalMetricsEntry[];
+}
+
+export type AlphaTier = "Tier 1 (High Alpha)" | "Tier 2 (Medium Alpha)" | "Tier 3 (Low Alpha)";
