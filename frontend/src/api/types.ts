@@ -834,3 +834,552 @@ export interface AlphaScoresResponse {
   portfolio_id: number;
   rankings: AlphaScoreEntry[];
 }
+
+export interface BenchmarkComparisonResponse {
+  account_id: number;
+  benchmark_symbol: string;
+  dates: string[];
+  portfolio_cumulative_returns: number[];
+  benchmark_cumulative_returns: number[];
+  total_portfolio_return: number;
+  total_benchmark_return: number;
+  excess_return: number;
+  beta: number | null;
+  correlation: number | null;
+}
+
+export interface AlphaAnalystResponse {
+  date: string | null;
+  strongest_signals: string[];
+  weakest_signals: string[];
+  regime_performance: Record<string, number>;
+  volatility_forecast_bias: string;
+  factor_drift_summary: string;
+  ml_signal_summary: string;
+  top_alpha_contributors: string[];
+  narrative: string;
+}
+
+// --- Weekly investor reports (Phase 6) ---
+
+export interface WeeklyReportSummary {
+  total_return: number | null;
+  previous_week_return: number | null;
+  volatility_forecast_avg: number | null;
+  volatility_change: number | null;
+  dominant_regime: string | null;
+  alpha_score_avg: number | null;
+  alpha_score_change: number | null;
+}
+
+export interface ContributorEntry {
+  asset: string;
+  contribution: number;
+}
+
+export interface WeeklyReportContributors {
+  top: ContributorEntry[];
+  bottom: ContributorEntry[];
+}
+
+export interface WeeklySignalPerformance {
+  hit_rate: number | null;
+  alpha: number | null;
+  ml_precision: number | null;
+  ml_recall: number | null;
+  sample_size: number;
+}
+
+export interface RegimeTransition {
+  date: string;
+  from: string;
+  to: string;
+}
+
+export interface WeeklyRegimeHistoryPoint {
+  date: string;
+  regime: string;
+}
+
+export interface WeeklyRiskAndRegime {
+  regime_history: WeeklyRegimeHistoryPoint[];
+  regime_transitions: RegimeTransition[];
+  stress_events: number;
+  correlation_spike_events: number;
+  expected_drawdown_avg: number | null;
+  expected_drawdown_change: number | null;
+}
+
+export interface WeeklyFactorDrift {
+  average_drift_score: number | null;
+  drift_by_asset: Record<string, number>;
+}
+
+export interface WeeklyHolding {
+  asset: string;
+  weight: number;
+  weekly_return: number | null;
+}
+
+export interface WeeklyAiAnalysis {
+  narrative_summary: string;
+  key_insights: string[];
+  recommended_actions: string[];
+  regime_outlook: string;
+  risk_commentary: string;
+  top_three_this_week: string[];
+}
+
+export interface WeeklyReportJson {
+  portfolio_id: number;
+  week_start: string;
+  week_end: string;
+  holdings: WeeklyHolding[];
+  summary: WeeklyReportSummary;
+  contributors: WeeklyReportContributors;
+  signal_performance: WeeklySignalPerformance;
+  risk_and_regime: WeeklyRiskAndRegime;
+  factor_drift: WeeklyFactorDrift;
+  alpha_rankings: AlphaScoreEntry[];
+  generated_at: string;
+  ai_analysis: WeeklyAiAnalysis;
+}
+
+export interface WeeklyReportRead {
+  id: string;
+  user_id: string;
+  portfolio_id: number;
+  week_start: string;
+  week_end: string;
+  report: WeeklyReportJson;
+  created_at: string;
+  has_pdf: boolean;
+}
+
+export interface LatestReportResponse {
+  report: WeeklyReportRead | null;
+}
+
+export interface HistoryReportResponse {
+  reports: WeeklyReportRead[];
+}
+
+export interface RunReportResponse {
+  generated_count: number;
+  reports: WeeklyReportRead[];
+}
+
+export interface WeeklyAnalystResponse {
+  week_start: string | null;
+  week_end: string | null;
+  narrative_summary: string;
+  key_insights: string[];
+  recommended_actions: string[];
+  regime_outlook: string;
+  risk_commentary: string;
+  top_three_this_week: string[];
+}
+
+// --- Portfolio optimization & allocation (Phase 7) ---
+
+export type OptimizationMethod = "mean_variance" | "risk_parity" | "factor_aware" | "regime_aware" | "ml_enhanced";
+
+// Named distinctly from Phase 2's `OptimizationConstraintsInput` (a different
+// shape entirely — max_weight/sector_caps/region_caps for the stateless
+// `/analytics/optimize` endpoint) to avoid a duplicate-identifier collision.
+export interface PortfolioOptimizationConstraints {
+  max_weight?: number;
+  sector_caps?: Record<string, number>;
+  turnover_limit?: number;
+  risk_target?: number;
+  cash_buffer?: number;
+  target_market_beta?: number;
+}
+
+export interface RebalanceTrade {
+  asset: string;
+  current_weight: number;
+  target_weight: number;
+  delta_weight: number;
+  action: "BUY" | "SELL";
+  trade_value: number;
+}
+
+export interface RebalancePlan {
+  trades: RebalanceTrade[];
+  turnover: number;
+  estimated_cost: number;
+  cost_bps_assumption: number;
+  portfolio_value: number;
+}
+
+export interface OptimizationRiskMetrics {
+  expected_return: number | null;
+  expected_volatility: number | null;
+  sharpe_ratio: number | null;
+  expected_drawdown: number | null;
+  worst_case_drawdown_95pct: number | null;
+  risk_target: number | null;
+  risk_target_met: boolean | null;
+}
+
+export interface OptimizationResultRead {
+  id: string;
+  portfolio_id: number;
+  date: string;
+  method: OptimizationMethod;
+  optimal_weights: Record<string, number>;
+  current_weights: Record<string, number>;
+  factor_exposures: Record<string, number>;
+  alpha_scores: Record<string, number | null>;
+  regime_context: string | null;
+  regime_adjustment: string | null;
+  factor_adjustment: string | null;
+  constraints_applied: Record<string, unknown>;
+  notes: string[];
+  symbols_used: string[];
+  symbols_excluded: string[];
+  risk_metrics: OptimizationRiskMetrics;
+  rebalance: RebalancePlan;
+  created_at: string;
+}
+
+export interface LatestOptimizationResponse {
+  result: OptimizationResultRead | null;
+}
+
+export interface HistoryOptimizationResponse {
+  results: OptimizationResultRead[];
+}
+
+export interface AllocationAnalystResponse {
+  date: string | null;
+  allocation_rationale: string;
+  risk_commentary: string;
+  factor_commentary: string;
+  regime_alignment: string;
+  top_recommended_adjustments: string[];
+}
+
+// --- Live data ingestion & validation (Phase 0) ---
+
+export interface TickerStatus {
+  symbol: string;
+  row_count: number;
+  earliest_date: string | null;
+  latest_date: string | null;
+  missing_days: string[];
+  missing_day_count: number;
+  errors: string[];
+  is_valid: boolean;
+}
+
+export interface IngestOutcome {
+  symbol: string;
+  rows_fetched: number;
+  attempts: number;
+  error: string | null;
+}
+
+export interface LiveDataStatusResponse {
+  tickers: TickerStatus[];
+  results?: IngestOutcome[];
+}
+
+export interface RunIngestionInput {
+  symbols?: string[];
+  range_?: string;
+  // Only symbols with no prices, or more than a session behind.
+  only_missing?: boolean;
+}
+
+// --- Realized P&L and tax-loss harvesting (from FIFO lots) ---
+
+export interface RealizedBySymbol {
+  symbol: string;
+  realized: number;
+  short_term: number;
+  long_term: number;
+  quantity: number;
+  closes: number;
+}
+
+export interface RealizedSummary {
+  year: number;
+  year_label: string;
+  short_term_label: string;
+  long_term_label: string;
+  total: number;
+  short_term: number;
+  long_term: number;
+  proceeds: number;
+  cost_basis: number;
+  by_symbol: RealizedBySymbol[];
+  by_account: { account_id: number; account_name: string; realized: number; short_term: number; long_term: number }[];
+}
+
+export interface HarvestCandidate {
+  account_id: number;
+  account_name: string;
+  symbol: string;
+  name: string;
+  quantity: number;
+  average_cost: number;
+  last_price: number;
+  price_as_of: string | null;
+  cost_basis: number;
+  market_value: number;
+  unrealized_loss: number;
+  unrealized_loss_pct: number;
+  short_term_part: number;
+  long_term_part: number;
+  days_held_min: number;
+  days_held_max: number;
+  avg_daily_volume: number | null;
+  liquidity: "ok" | "low" | "unknown";
+}
+
+export interface HarvestCandidatesResponse {
+  as_of: string;
+  min_loss_pct: number;
+  short_term_label: string;
+  long_term_label: string;
+  rule_notes: string[];
+  candidates: HarvestCandidate[];
+  skipped_no_price: string[];
+}
+
+// --- Real walk-forward signal backtesting ---
+
+export interface BacktestResult {
+  symbol: string;
+  model_type: string;
+  sample_size: number;
+  date_range_start: string | null;
+  date_range_end: string | null;
+  hit_rate: number | null;
+  precision: number | null;
+  recall: number | null;
+  baseline_always_up_hit_rate: number | null;
+  baseline_random_hit_rate: number;
+  beats_always_up_baseline: boolean | null;
+  beats_random_baseline: boolean | null;
+  mean_daily_strategy_return: number | null;
+  mean_daily_buy_and_hold_return: number | null;
+  mean_daily_strategy_return_net_of_costs: number | null;
+  num_trades: number | null;
+  fee_bps: number;
+  slippage_bps: number;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface BacktestResultsResponse {
+  results: BacktestResult[];
+}
+
+export interface RunBacktestInput {
+  symbols: string[];
+  model_type?: "gradient_boosting" | "random_forest";
+  fee_bps?: number;
+  slippage_bps?: number;
+}
+
+// --- Tax (FIFO lots / wash-sale candidates) ---
+// Not tax software. Not investment advice. Candidate flags for a CPA, not a
+// determination under IRC Section 1091 and not a Form 1099-B.
+
+export interface RealizedGain {
+  lot_close_id: number;
+  account_id: number;
+  account_name: string;
+  registration_type: RegistrationType;
+  symbol: string;
+  qty: number;
+  date_acquired: string;
+  date_sold: string;
+  proceeds: number;
+  cost_basis: number;
+  gain_loss: number;
+  st_or_lt: "ST" | "LT";
+  wash_candidate: boolean;
+  wash_matched_qty: number | null;
+  wash_disallowed_estimate: number | null;
+  ira_trap: boolean;
+  engine_version: string | null;
+}
+
+export interface RealizedGainsResponse {
+  org_id: string;
+  year: number | null;
+  realized: RealizedGain[];
+}
+
+export interface WashCandidatesResponse {
+  org_id: string;
+  year: number | null;
+  candidates: RealizedGain[];
+}
+
+export interface RecomputeResponse {
+  pairs_rebuilt: number;
+}
+
+// --- Stock Signals (Enterprise Lab) ---
+// Analytical signals, not investment advice; headline sentiment is LLM-scored.
+
+export type SignalDirection = "Likely Up" | "Neutral / Uncertain" | "Likely Down";
+
+export interface SelectedStock {
+  ticker: string;
+  company_name: string;
+  composite_score: number;
+  direction_next_day: SignalDirection;
+  direction_next_week: SignalDirection;
+  direction_next_month: SignalDirection;
+  key_reasons: string[];
+}
+
+export interface RankedStock {
+  rank: number;
+  ticker: string;
+  company_name: string;
+  sector: string;
+  composite_day: number;
+  composite_week: number;
+  composite_month: number;
+  direction_next_day: SignalDirection;
+  direction_next_week: SignalDirection;
+  direction_next_month: SignalDirection;
+  financial_score: number;
+  trend_score_week: number;
+  sector_score: number;
+  sentiment_score: number;
+  key_reasons: string[];
+  assumptions: string[];
+}
+
+export interface StockSignalsResponse {
+  analysis_timestamp: string | null;
+  subscription_tier: string;
+  selected_stocks: SelectedStock[];
+  run_date: string | null;
+  universe: string;
+  universe_as_of: string | null;
+  universe_size: number;
+  engine_version: string | null;
+  selection_rule: string;
+  sentiment_source: string;
+  disclaimer: string;
+  run_in_progress: boolean;
+  ranked: RankedStock[];
+}
+
+export interface RunStartedResponse {
+  started: boolean;
+  message: string;
+}
+
+export interface RunStatusResponse {
+  run_in_progress: boolean;
+  last_run_date: string | null;
+  last_run_symbols: number;
+  last_computed_at: string | null;
+}
+
+export type HiddenGemScoreKey = "F" | "G" | "V" | "M" | "S" | "N" | "I" | "R";
+export type MarketCapCategory = "small" | "mid" | "large";
+
+export interface HiddenGem {
+  ticker: string;
+  company_name: string;
+  exchange: string;
+  sector: string;
+  industry: string;
+  market_cap_category: MarketCapCategory;
+  hidden_gem_score: number;
+  scores: Record<HiddenGemScoreKey, number>;
+  key_drivers: string[];
+  risk_notes: string[];
+  rank: number;
+  label: string;
+  market_cap: number | null;
+  company_sentiment: number | null;
+  sentiment_delta: number | null;
+  assumptions: string[];
+}
+
+export interface HiddenGemsResponse {
+  scan_timestamp: string | null;
+  scan_frequency: string | null;
+  universe: string;
+  hidden_gems: HiddenGem[];
+  scan_date: string | null;
+  engine_version: string | null;
+  universe_size: number;
+  finalists: number;
+  matched: number;
+  methodology: string;
+  sentiment_source: string;
+  disclaimer: string;
+  run_in_progress: boolean;
+}
+
+export interface FacetCount {
+  name: string;
+  count: number;
+}
+
+export interface HiddenGemsFacets {
+  scan_date: string | null;
+  sectors: FacetCount[];
+  industries: FacetCount[];
+  market_cap_categories: FacetCount[];
+}
+
+export interface HiddenGemsScanStatus {
+  run_in_progress: boolean;
+  stock_signals_running: boolean;
+  last_scan_date: string | null;
+  last_scan_status: string | null;
+  universe_size: number;
+  finalists: number;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+// --- Holdings signals (GET /portfolio/signals) ---
+
+export interface PositionSignals {
+  symbol: string;
+  name: string;
+  weight_pct: number;
+  drawdown_pct: number | null;
+  sessions: number;
+  momentum: { state: string; detail: string } | null;
+  volatility: { band: string; annualized_pct: number; detail: string } | null;
+  trend: { state: string; above: boolean; detail: string } | null;
+  range: {
+    atr: number;
+    atr_pct: number | null;
+    low_1d: number;
+    high_1d: number;
+    low_5d: number;
+    high_5d: number;
+    support_20d: number;
+    resistance_20d: number;
+    estimated: boolean;
+    detail: string;
+  } | null;
+  valuation: { state: string; pe: number; relative_pct: number | null; detail: string } | null;
+  recommendation?: { label: string; score: number | null; confidence: string; reasons: string[]; disclaimer: string } | null;
+}
+
+export interface PortfolioSignalsResponse {
+  as_of: string;
+  market_regime: { benchmark: string; state: string; risk_on: boolean; detail: string } | null;
+  recommendations_enabled: boolean;
+  disclaimer: string;
+  positions: PositionSignals[];
+  attention: { severity: "high" | "warn" | "info"; symbol: string; title: string; detail: string }[];
+}
