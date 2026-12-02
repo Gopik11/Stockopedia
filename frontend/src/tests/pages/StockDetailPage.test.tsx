@@ -248,10 +248,10 @@ describe("StockDetailPage", () => {
     renderPage();
 
     await user.click(screen.getByRole("button", { name: "Financials" }));
-    expect(screen.getByText("Fundamentals")).toBeInTheDocument();
-    // P/E appears both in the header strip and the Financials grid
-    expect(screen.getAllByText("38.6").length).toBeGreaterThanOrEqual(1);
+    // Richer FinancialsPanel uses section cards (Valuation, etc.)
+    expect(screen.getByText("Valuation")).toBeInTheDocument();
     expect(screen.getByText("Trailing P/E")).toBeInTheDocument();
+    expect(screen.getAllByText("38.6").length).toBeGreaterThanOrEqual(1);
   });
 
   it("runs outlook analysis and renders regime and accuracy panels", async () => {

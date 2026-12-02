@@ -24,6 +24,7 @@ import type { TradeType } from "../api/types";
 import { formatCompactMoney, formatMoney as formatCurrency, formatNumber } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
 import { isEtf } from "../utils/assetType";
+import { FinancialsPanel } from "../components/FinancialsPanel";
 
 const PERIODS = [
   { label: "1M", days: 21 },
@@ -368,27 +369,11 @@ export function StockDetailPage() {
       )}
 
       {tab === "financials" && (
-        <Card title="Fundamentals">
-          {fundamentalsLoading ? (
-            <Spinner />
-          ) : fundamentalsError ? (
-            <ErrorBanner message={fundamentalsError.message} />
-          ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <StatTile label="Market Cap" value={formatFundamental(fundamentals?.market_cap ?? null, formatCompactUsd)} />
-              <StatTile label="Trailing P/E" value={formatFundamental(fundamentals?.trailing_pe ?? null, (v) => v.toFixed(1))} />
-              <StatTile label="Price/Book" value={formatFundamental(fundamentals?.price_to_book ?? null, (v) => v.toFixed(1))} />
-              <StatTile label="Trailing EPS" value={formatFundamental(fundamentals?.trailing_eps ?? null, formatUsd)} />
-              <StatTile
-                label="Dividend Yield"
-                value={formatFundamental(fundamentals?.dividend_yield_pct ?? null, (v) => `${v.toFixed(2)}%`)}
-              />
-            </div>
-          )}
-          <p className="mt-3 text-xs text-slate-400">
-            Figures from market data sources. A dash means the field is not reported.
-          </p>
-        </Card>
+        <FinancialsPanel
+          fundamentals={fundamentals}
+          loading={fundamentalsLoading}
+          error={fundamentalsError}
+        />
       )}
 
       {tab === "outlook" && (
@@ -472,50 +457,41 @@ export function StockDetailPage() {
               </Card>
 
               {research && (
-                <Card title="Directional Signal">
+                <Card title="ML Directional Signal">
                   {mlData ? (
-                    <div className="space-y-3">
-                      <MLSignalGauge probabilityUp={mlData.probability_up ?? 0} probabilityDown={mlData.probability_down ?? 0} />
-                      {mlData.anomaly_detected && (
-                        <ErrorBanner message="The most recent period was flagged as a statistical anomaly." />
-                      )}
-                      <GroupAttributionChart data={mlData.feature_importances ?? {}} />
-                    </div>
+                    <MLSignalGauge  
+                      probabilityUp={mlData.probability_up ?? 0}
+                      probabilityDown={mlData.probability_down ?? 0}
+                    />
                   ) : (
-                    <p className="text-sm text-slate-400">Run the analysis to see the directional signal.</p>
+                    <p className="text-sm text-slate-400">Run analysis to see ML signal.</p>
                   )}
                 </Card>
               )}
 
-              {backtestResult && backtestResult.sample_size > 0 && (
-                <Card title="Historical Signal Accuracy">
+              {backtestResult && (
+                <Card title="Backtest Snapshot">
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                     <StatTile label="Hit Rate" value={formatPct(backtestResult.hit_rate ?? 0)} />
                     <StatTile
                       label="Beats Random"
                       value={backtestResult.beats_random_baseline ? "Yes" : "No"}
-                      valueClassName={backtestResult.beats_random_baseline ? "text-green-600" : "text-red-600"}
                     />
                     <StatTile
                       label="Beats Always-Up"
                       value={backtestResult.beats_always_up_baseline ? "Yes" : "No"}
-                      valueClassName={backtestResult.beats_always_up_baseline ? "text-green-600" : "text-red-600"}
                     />
-                    <StatTile label="Days Tested" value={String(backtestResult.sample_size)} />
+                    <StatTile label="Trades" value={String(backtestResult.num_trades ?? "—")} />
                   </div>
                 </Card>
               )}
             </>
           )}
-
-          <p className="text-center text-xs text-slate-400">
-            Descriptive statistical conditions only. Not investment advice.
-          </p>
         </>
       )}
 
       {quickTrade && (
-        <Modal title={`${quickTrade === "BUY" ? "Buy" : "Sell"} ${symbol}`} onClose={() => setQuickTrade(null)}>
+        <Modal title={`${quickTrade} ${symbol}`} onClose={() => setQuickTrade(null)}>
           {accountId ? (
             <TradeForm
               key={`${symbol}-${quickTrade}`}
