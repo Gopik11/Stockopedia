@@ -819,3 +819,18 @@ export interface MetricsHistoryResponse {
 }
 
 export type AlphaTier = "Tier 1 (High Alpha)" | "Tier 2 (Medium Alpha)" | "Tier 3 (Low Alpha)";
+
+export interface AlphaScoreEntry {
+  asset: string;
+  alpha_1d: number | null;
+  alpha_3d: number | null;
+  alpha_7d: number | null;
+  alpha_trend: number | null;
+  tier: AlphaTier;
+  sample_size: number;
+}
+
+export interface AlphaScoresResponse {
+  portfolio_id: number;
+  rankings: AlphaScoreEntry[];
+}
