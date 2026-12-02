@@ -459,7 +459,10 @@ export function StockDetailPage() {
               {research && (
                 <Card title="ML Directional Signal">
                   {mlData ? (
-                    <MLSignalGauge data={mlData} />
+                    <MLSignalGauge  
+                      probabilityUp={mlData.probability_up ?? 0}
+                      probabilityDown={mlData.probability_down ?? 0}
+                    />
                   ) : (
                     <p className="text-sm text-slate-400">Run analysis to see ML signal.</p>
                   )}
