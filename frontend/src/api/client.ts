@@ -90,7 +90,12 @@ interface RequestOptions {
 }
 
 function buildUrl(path: string, query?: RequestOptions["query"]): string {
-  const url = new URL(path, API_BASE_URL);
+  // VITE_API_BASE_URL may include a path prefix (e.g. https://us.nextiquity.com/api).
+  // new URL("/billing/plans", base) drops that prefix because a leading "/" is an
+  // absolute path on the host. Concatenate instead so path-prefixed bases work.
+  const base = API_BASE_URL.replace(/\/$/, "");
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = new URL(`${base}${normalizedPath}`);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) url.searchParams.set(key, String(value));
