@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "../auth/useAuth";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
@@ -56,40 +56,38 @@ export function HoldingsPage() {
   const langGraph = useLangGraphAccess();
   const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const {
-    summary,
-    loading: summaryLoading,
-    error: summaryError,
-    refetch,
-  } = usePositionsSummary(accountId ?? undefined);
-  const { submit } = useCreateTrade();
-  const { submit: createAccount } = useCreateAccount();
-  const { upload } = useCsvIngest();
-  const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(accountId ?? undefined);
-  const { signals, refetch: refetchSignals } = usePortfolioSignals(accountId ?? undefined);
-  const { runningIngestion, error: ingestionError, runIngestion, results: ingestResults } = useLiveData();
-  const { summary: realized, refetch: refetchRealized } = useRealizedSummary(undefined, accountId ?? undefined);
-  const failedFetches = (ingestResults ?? []).filter((r) => r.error);
-  const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
-  const [analysisSymbol, setAnalysisSymbol] = useState<string | null>(null);
-
-  const missingPriceDataCount = summary.positions.filter((p) => !p.has_price_data).length;
 
   const accountLimit = entitlements?.account_limit ?? null;
   const singleAccountPlan = accountLimit === 1;
   const atAccountLimit = accountLimit !== null && accounts.length >= accountLimit;
 
-  // Mini (and any 1-account plan): always focus the sole book; no "All accounts" ambiguity.
-  useEffect(() => {
-    if (accountsLoading) return;
-    if (singleAccountPlan && accounts.length >= 1) {
-      setAccountId(accounts[0].id);
-      return;
-    }
-    if (accountId === null && accounts.length === 1) {
-      setAccountId(accounts[0].id);
-    }
-  }, [accounts, accountsLoading, singleAccountPlan, accountId]);
+  // Mini: always the first book. Otherwise user selection (or sole account when only one exists).
+  const effectiveAccountId =
+    singleAccountPlan && accounts.length >= 1
+      ? accounts[0].id
+      : accountId ?? (accounts.length === 1 ? accounts[0].id : null);
+
+  const {
+    summary,
+    loading: summaryLoading,
+    error: summaryError,
+    refetch,
+  } = usePositionsSummary(effectiveAccountId ?? undefined);
+  const { submit } = useCreateTrade();
+  const { submit: createAccount } = useCreateAccount();
+  const { upload } = useCsvIngest();
+  const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(effectiveAccountId ?? undefined);
+  const { signals, refetch: refetchSignals } = usePortfolioSignals(effectiveAccountId ?? undefined);
+  const { runningIngestion, error: ingestionError, runIngestion, results: ingestResults } = useLiveData();
+  const { summary: realized, refetch: refetchRealized } = useRealizedSummary(
+    undefined,
+    effectiveAccountId ?? undefined,
+  );
+  const failedFetches = (ingestResults ?? []).filter((r) => r.error);
+  const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
+  const [analysisSymbol, setAnalysisSymbol] = useState<string | null>(null);
+
+  const missingPriceDataCount = summary.positions.filter((p) => !p.has_price_data).length;
 
   async function handleFetchPriceHistory() {
     const missing = summary.positions.filter((p) => !p.has_price_data).map((p) => p.symbol);
@@ -126,7 +124,7 @@ export function HoldingsPage() {
             </p>
           ) : null
         ) : (
-          <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+          <AccountSelector accounts={accounts} selectedId={effectiveAccountId} onChange={setAccountId} />
         )}
       </div>
 
@@ -237,7 +235,7 @@ export function HoldingsPage() {
           <PositionsTable
             positions={summary.positions}
             onQuickTrade={(symbol, tradeType) => setQuickTrade({ symbol, tradeType })}
-            accountId={accountId}
+            accountId={effectiveAccountId}
             signals={signals?.positions ?? null}
           />
         )}
@@ -262,13 +260,15 @@ export function HoldingsPage() {
         )}
       </Card>
 
-      {langGraph.research && analysisSymbol && <HoldingsAnalysisCard symbol={analysisSymbol} accountId={accountId} />}
+      {langGraph.research && analysisSymbol && (
+        <HoldingsAnalysisCard symbol={analysisSymbol} accountId={effectiveAccountId} />
+      )}
 
-      {market.features.research && <ResearchScoresCard accountId={accountId} />}
+      {market.features.research && <ResearchScoresCard accountId={effectiveAccountId} />}
 
       <Card title="Record a Trade">
-        {accountId ? (
-          <TradeForm accountId={accountId} onSubmit={handleTradeSubmit} />
+        {effectiveAccountId ? (
+          <TradeForm accountId={effectiveAccountId} onSubmit={handleTradeSubmit} />
         ) : (
           <p className="text-sm text-slate-400">Create or select a portfolio book to record a trade.</p>
         )}
@@ -293,11 +293,14 @@ export function HoldingsPage() {
       </Card>
 
       {quickTrade && (
-        <Modal title={`${quickTrade.tradeType === "BUY" ? "Buy" : "Sell"} ${quickTrade.symbol}`} onClose={() => setQuickTrade(null)}>
-          {accountId ? (
+        <Modal
+          title={`${quickTrade.tradeType === "BUY" ? "Buy" : "Sell"} ${quickTrade.symbol}`}
+          onClose={() => setQuickTrade(null)}
+        >
+          {effectiveAccountId ? (
             <TradeForm
               key={`${quickTrade.symbol}-${quickTrade.tradeType}`}
-              accountId={accountId}
+              accountId={effectiveAccountId}
               initialSymbol={quickTrade.symbol}
               initialTradeType={quickTrade.tradeType}
               onSubmit={handleTradeSubmit}
