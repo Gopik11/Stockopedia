@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.core.config import settings
 from app.markets.registry import get_market
+from app.markets.snapshot import build_snapshot
 
 router = APIRouter(tags=["market"])
 
@@ -20,3 +21,12 @@ def get_market_profile() -> dict:
             "recommendations": settings.ENABLE_RECOMMENDATIONS,
         },
     }
+
+
+@router.get("/market/snapshot")
+def get_market_snapshot() -> dict:
+    """Latest EOD snapshot (indices, sector themes, liquid movers) for the
+    Market Overview heatmap. Uses the deployment's EOD provider. Public so
+    the overview can render before sign-in; results are cached briefly by
+    the provider's own rate limiting."""
+    return build_snapshot()
