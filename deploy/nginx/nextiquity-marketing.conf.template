@@ -1,0 +1,21 @@
+# Apex marketing site for Nextiquity (static files under /var/www/nextiquity).
+# server_name covers apex + www. Certbot adds TLS after install.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__ www.__DOMAIN__;
+
+    root /var/www/nextiquity;
+    index index.html;
+
+    location /assets/ {
+        expires 7d;
+        add_header Cache-Control "public";
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
