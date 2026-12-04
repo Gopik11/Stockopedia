@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useAuth } from "../auth/useAuth";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
@@ -56,19 +56,39 @@ export function HoldingsPage() {
   const langGraph = useLangGraphAccess();
   const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
+
+  const accountLimit = entitlements?.account_limit ?? null;
+  const singleAccountPlan = accountLimit === 1;
+  const atAccountLimit = accountLimit !== null && accounts.length >= accountLimit;
+
+  const primaryAccount = useMemo(() => {
+    if (accounts.length === 0) return null;
+    return accounts.slice().sort((a, b) => a.id - b.id)[0];
+  }, [accounts]);
+
+  // Mini always works on the primary book; Enterprise keeps free selection.
+  const effectiveAccountId = singleAccountPlan
+    ? (primaryAccount?.id ?? null)
+    : accountId;
+
+  const displayAccounts = singleAccountPlan && primaryAccount ? [primaryAccount] : accounts;
+
   const {
     summary,
     loading: summaryLoading,
     error: summaryError,
     refetch,
-  } = usePositionsSummary(accountId ?? undefined);
+  } = usePositionsSummary(effectiveAccountId ?? undefined);
   const { submit } = useCreateTrade();
   const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
-  const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(accountId ?? undefined);
-  const { signals, refetch: refetchSignals } = usePortfolioSignals(accountId ?? undefined);
+  const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(effectiveAccountId ?? undefined);
+  const { signals, refetch: refetchSignals } = usePortfolioSignals(effectiveAccountId ?? undefined);
   const { runningIngestion, error: ingestionError, runIngestion, results: ingestResults } = useLiveData();
-  const { summary: realized, refetch: refetchRealized } = useRealizedSummary(undefined, accountId ?? undefined);
+  const { summary: realized, refetch: refetchRealized } = useRealizedSummary(
+    undefined,
+    effectiveAccountId ?? undefined,
+  );
   const failedFetches = (ingestResults ?? []).filter((r) => r.error);
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
   const [analysisSymbol, setAnalysisSymbol] = useState<string | null>(null);
@@ -81,9 +101,6 @@ export function HoldingsPage() {
     refetch();
     refetchSignals();
   }
-
-  const accountLimit = entitlements?.account_limit ?? null;
-  const atAccountLimit = accountLimit !== null && accounts.length >= accountLimit;
 
   async function handleCreateAccount(name: string, registrationType: RegistrationType, lotMethod: LotMethod) {
     const account = await createAccount({ name, registration_type: registrationType, lot_method: lotMethod });
@@ -107,7 +124,12 @@ export function HoldingsPage() {
         {accountsLoading ? (
           <Spinner />
         ) : (
-          <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+          <AccountSelector
+            accounts={accounts}
+            selectedId={effectiveAccountId}
+            onChange={setAccountId}
+            singleAccount={singleAccountPlan}
+          />
         )}
       </div>
 
@@ -115,30 +137,60 @@ export function HoldingsPage() {
       {summaryError && <ErrorBanner message={summaryError.message} />}
 
       <Card title="Accounts">
-        <p className="mb-1 text-sm text-slate-500">
-          {accounts.length} of {accountLimit ?? "unlimited"} account{accountLimit === 1 ? "" : "s"} used.
-        </p>
-        <p className="mb-3 text-xs text-slate-400">
-          The number in parentheses is the <code className="text-xs">account_id</code> to use for CSV import.
-          {accountLimit === 1
-            ? " Mini includes one portfolio book per workspace."
-            : ""}
-        </p>
-        <ul className="mb-4 space-y-1 text-sm text-slate-700">
-          {accounts.map((account) => (
-            <li key={account.id}>
-              {account.name} <span className="text-slate-400">(#{account.id})</span>
-            </li>
-          ))}
-        </ul>
-        {atAccountLimit ? (
-          <p className="text-sm text-slate-400">
-            {accountLimit === 1
-              ? "Your plan includes one portfolio book — contact us if you need more (e.g. Enterprise)."
-              : "Account limit reached for your plan — contact us to raise it."}
-          </p>
+        {singleAccountPlan ? (
+          <>
+            <p className="mb-3 text-sm text-slate-600">
+              Mini includes one portfolio book. Use this book for trades and CSV import
+              {primaryAccount ? (
+                <>
+                  {" "}
+                  (<code className="text-xs">account_id={primaryAccount.id}</code>).
+                </>
+              ) : (
+                "."
+              )}
+            </p>
+            {primaryAccount && (
+              <p className="mb-3 text-sm text-slate-800">
+                {primaryAccount.name} <span className="text-slate-400">(#{primaryAccount.id})</span>
+              </p>
+            )}
+            {accounts.length > 1 && (
+              <p className="mb-3 text-xs text-amber-800">
+                Extra books from an earlier plan are hidden here. Support can remove unused ones from the
+                database if needed.
+              </p>
+            )}
+            {!primaryAccount && !accountsLoading && (
+              <CreateAccountForm onCreate={handleCreateAccount} />
+            )}
+            {primaryAccount && (
+              <p className="text-sm text-slate-400">
+                Your plan includes one portfolio book — contact us if you need more (e.g. Enterprise).
+              </p>
+            )}
+          </>
         ) : (
-          <CreateAccountForm onCreate={handleCreateAccount} />
+          <>
+            <p className="mb-1 text-sm text-slate-500">
+              {accounts.length} of {accountLimit ?? "unlimited"} account{accountLimit === 1 ? "" : "s"} used.
+            </p>
+            <p className="mb-3 text-xs text-slate-400">
+              The number in parentheses is the <code className="text-xs">account_id</code> to use for CSV import.
+            </p>
+            <ul className="mb-4 space-y-1 text-sm text-slate-700">
+              {accounts.map((account) => (
+                <li key={account.id}>
+                  {account.name} <span className="text-slate-400">(#{account.id})</span>
+                </li>
+              ))}
+            </ul>
+            {atAccountLimit ? (
+              <p className="text-sm text-slate-400">Account limit reached for your plan — contact us to raise it.</p>
+            ) : (
+              <CreateAccountForm onCreate={handleCreateAccount} />
+            )}
+          </>
         )}
       </Card>
 
@@ -207,7 +259,7 @@ export function HoldingsPage() {
           <PositionsTable
             positions={summary.positions}
             onQuickTrade={(symbol, tradeType) => setQuickTrade({ symbol, tradeType })}
-            accountId={accountId}
+            accountId={effectiveAccountId}
             signals={signals?.positions ?? null}
           />
         )}
@@ -232,25 +284,27 @@ export function HoldingsPage() {
         )}
       </Card>
 
-      {langGraph.research && analysisSymbol && <HoldingsAnalysisCard symbol={analysisSymbol} accountId={accountId} />}
+      {langGraph.research && analysisSymbol && (
+        <HoldingsAnalysisCard symbol={analysisSymbol} accountId={effectiveAccountId} />
+      )}
 
-      {market.features.research && <ResearchScoresCard accountId={accountId} />}
+      {market.features.research && <ResearchScoresCard accountId={effectiveAccountId} />}
 
       <Card title="Record a Trade">
-        {accountId ? (
-          <TradeForm accountId={accountId} onSubmit={handleTradeSubmit} />
+        {effectiveAccountId ? (
+          <TradeForm accountId={effectiveAccountId} onSubmit={handleTradeSubmit} />
         ) : (
-          <p className="text-sm text-slate-400">Select an account above to record a trade.</p>
+          <p className="text-sm text-slate-400">Create a portfolio book to record a trade.</p>
         )}
       </Card>
 
       <Card title="Transactions">
-        {tradesLoading ? <Spinner /> : <TransactionsTable trades={trades} accounts={accounts} />}
+        {tradesLoading ? <Spinner /> : <TransactionsTable trades={trades} accounts={displayAccounts} />}
       </Card>
 
       <Card title="Bulk Import">
         <CsvUploadForm
-          accounts={accounts}
+          accounts={displayAccounts}
           onUpload={async (file) => {
             const result = await upload(file);
             refetch();
@@ -263,17 +317,20 @@ export function HoldingsPage() {
       </Card>
 
       {quickTrade && (
-        <Modal title={`${quickTrade.tradeType === "BUY" ? "Buy" : "Sell"} ${quickTrade.symbol}`} onClose={() => setQuickTrade(null)}>
-          {accountId ? (
+        <Modal
+          title={`${quickTrade.tradeType === "BUY" ? "Buy" : "Sell"} ${quickTrade.symbol}`}
+          onClose={() => setQuickTrade(null)}
+        >
+          {effectiveAccountId ? (
             <TradeForm
               key={`${quickTrade.symbol}-${quickTrade.tradeType}`}
-              accountId={accountId}
+              accountId={effectiveAccountId}
               initialSymbol={quickTrade.symbol}
               initialTradeType={quickTrade.tradeType}
               onSubmit={handleTradeSubmit}
             />
           ) : (
-            <p className="text-sm text-slate-400">Select an account above first, then try again.</p>
+            <p className="text-sm text-slate-400">Create a portfolio book first, then try again.</p>
           )}
         </Modal>
       )}
