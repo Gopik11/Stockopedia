@@ -161,8 +161,8 @@ describe("HoldingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    // Mini account_limit=1: sole book is auto-selected (no account combobox).
-    await waitFor(() => expect(screen.getByText(/Main/)).toBeInTheDocument());
+    // Select the account so accountId is set for the modal's TradeForm.
+    await user.selectOptions(screen.getByRole("combobox"), "1");
 
     await user.click(screen.getByRole("button", { name: "Sell" }));
 
