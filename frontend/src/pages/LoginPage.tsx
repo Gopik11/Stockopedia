@@ -1,9 +1,33 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { writeStoredAuth, type StoredAuth } from "../api/client";
 import { useAuth } from "../auth/useAuth";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { useMarket } from "../market/MarketProvider";
+
+function tryConsumeApexHandoff(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("nq_handoff") !== "1") return false;
+  const raw = window.location.hash.replace(/^#/, "");
+  if (!raw) return false;
+  try {
+    const json = decodeURIComponent(escape(atob(raw)));
+    const data = JSON.parse(json) as Partial<StoredAuth>;
+    if (!data.access_token || !data.refresh_token) return false;
+    writeStoredAuth({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      user: data.user ?? null,
+      org: data.org ?? null,
+      entitlements: data.entitlements ?? null,
+    });
+    window.history.replaceState(null, "", "/dashboard");
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function LoginPage() {
   const market = useMarket();
@@ -14,8 +38,16 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [handoffDone, setHandoffDone] = useState(false);
 
-  if (isAuthenticated()) {
+  useEffect(() => {
+    if (tryConsumeApexHandoff()) {
+      setHandoffDone(true);
+      navigate("/dashboard", { replace: true });
+    }
+  }, [navigate]);
+
+  if (handoffDone || isAuthenticated()) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -62,7 +94,7 @@ export function LoginPage() {
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
         <p className="text-center text-sm text-slate-500">
-          Don&apos;t have an account?{" "}
+          Don't have an account?{" "}
           <Link to="/register" className="text-brand-600 underline">
             Register
           </Link>

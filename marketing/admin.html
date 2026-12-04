@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Platform admin — Nextiquity</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body class="admin-body">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="/">Nextiquity</a>
+      <nav class="nav">
+        <a href="/">Marketing site</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <div class="admin-card">
+      <h1>Platform admin</h1>
+      <p class="admin-lede">
+        Tenants live in the regional StockNova stacks. Sign in to the market you operate.
+        Use a superadmin account for that region.
+      </p>
+
+      <form id="admin-form" class="admin-form" novalidate>
+        <label class="field">
+          <span>Region</span>
+          <select id="region" name="region" required>
+            <option value="us">United States — us.nextiquity.com</option>
+            <option value="in">India — in.nextiquity.com</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input id="email" name="email" type="email" autocomplete="username" required placeholder="you@company.com" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+        </label>
+        <p id="admin-error" class="admin-error" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block" id="admin-submit">Sign in to region</button>
+      </form>
+
+      <div class="admin-alt">
+        <p>Or open the regional console without signing in here:</p>
+        <div class="admin-links">
+          <a class="btn btn-ghost" href="https://us.nextiquity.com/login">US login</a>
+          <a class="btn btn-ghost" href="https://in.nextiquity.com/login">India login</a>
+        </div>
+      </div>
+
+      <p class="admin-footnote">
+        Successful login stores the session on the selected regional origin and opens that app.
+        Platform superadmin is configured per deployment (<code>STOCKNOVA_SUPERADMIN_EMAIL</code>).
+      </p>
+    </div>
+  </main>
+
+  <script src="/assets/admin.js"></script>
+</body>
+</html>
