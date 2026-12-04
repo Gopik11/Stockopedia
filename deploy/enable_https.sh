@@ -86,7 +86,8 @@ cmd_enable() {
   cp -p "$ENV_FILE" "$ENV_FILE.bak-$STAMP"
   env_set VITE_API_BASE_URL "https://$domain/api"
   env_set VITE_WS_BASE_URL "wss://$domain/api"
-  env_set CORS_ORIGINS "https://$domain"
+  # Own domain + apex marketing/admin origins (cross-origin login handoff).
+  env_set CORS_ORIGINS "https://$domain,https://nextiquity.com,https://www.nextiquity.com"
   env_set API_ROOT_PATH "/api"
   compose up -d --build backend frontend
 
@@ -109,7 +110,8 @@ cmd_lock_ports() {
   local cors
   cors="$(env_get CORS_ORIGINS)"
   [[ "$cors" == https://* ]] || die "HTTPS isn't enabled yet (CORS_ORIGINS=$cors); run '$0 enable' first"
-  local domain="${cors#https://}"
+  local domain="${cors%%,*}"
+  domain="${domain#https://}"
   curl -fsS -m 10 "https://$domain/api/health" | grep -q '"status":"ok"' || die "https://$domain/api/health isn't healthy; not locking ports"
 
   step "bind backend/frontend to 127.0.0.1 (backup: .env.bak-$STAMP)"
