@@ -161,8 +161,8 @@ describe("HoldingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    // Select the account so accountId is set for the modal's TradeForm.
-    await user.selectOptions(screen.getByRole("combobox"), "1");
+    // Mini account_limit=1 binds the primary book without a combobox.
+    expect(screen.getByText(/Main/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sell" }));
 
@@ -196,7 +196,6 @@ describe("HoldingsPage", () => {
 
     await user.click(screen.getByRole("button", { name: /fetch price history/i }));
 
-    // Only the held symbols missing prices, server-side retried.
     await waitFor(() => expect(runIngestionMock).toHaveBeenCalledWith(expect.objectContaining({ only_missing: true })));
     expect(refetchSummaryMock).toHaveBeenCalled();
   });
