@@ -120,6 +120,9 @@ export function HoldingsPage() {
         </p>
         <p className="mb-3 text-xs text-slate-400">
           The number in parentheses is the <code className="text-xs">account_id</code> to use for CSV import.
+          {accountLimit === 1
+            ? " Mini includes one portfolio book per workspace."
+            : ""}
         </p>
         <ul className="mb-4 space-y-1 text-sm text-slate-700">
           {accounts.map((account) => (
@@ -129,7 +132,11 @@ export function HoldingsPage() {
           ))}
         </ul>
         {atAccountLimit ? (
-          <p className="text-sm text-slate-400">Account limit reached for your plan — contact us to raise it.</p>
+          <p className="text-sm text-slate-400">
+            {accountLimit === 1
+              ? "Your plan includes one portfolio book — contact us if you need more (e.g. Enterprise)."
+              : "Account limit reached for your plan — contact us to raise it."}
+          </p>
         ) : (
           <CreateAccountForm onCreate={handleCreateAccount} />
         )}
