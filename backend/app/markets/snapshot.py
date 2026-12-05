@@ -37,12 +37,13 @@ _INDIA_MOVERS = [
     "LT", "KOTAKBANK", "HINDUNILVR", "AXISBANK", "BAJFINANCE", "MARUTI", "TATAMOTORS",
 ]
 
+# Yahoo Finance chart API uses caret symbols for major indices.
 _US_INDICES = [
-    ("SPX", "S&P 500"),
-    ("NDX", "Nasdaq 100"),
-    ("DJI", "Dow Jones"),
-    ("RUT", "Russell 2000"),
-    ("VIX", "VIX"),
+    ("^GSPC", "S&P 500"),
+    ("^NDX", "Nasdaq 100"),
+    ("^DJI", "Dow Jones"),
+    ("^RUT", "Russell 2000"),
+    ("^VIX", "VIX"),
 ]
 _US_SECTORS = [
     ("XLK", "Technology"),
