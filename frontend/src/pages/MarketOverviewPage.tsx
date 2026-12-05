@@ -18,9 +18,15 @@ type Snapshot = {
   source?: string;
 };
 
-const FALLBACK_INDICES: IndexTile[] = [
-  { symbol: "NIFTY", name: "NIFTY 50", change: 0.35, level: 24215.4 },
-  { symbol: "SENSEX", name: "Sensex", change: 0.28, level: 79842.1 },
+const FALLBACK_US: IndexTile[] = [
+  { symbol: "SPX", name: "S&P 500", change: null, level: null },
+  { symbol: "NDX", name: "Nasdaq 100", change: null, level: null },
+  { symbol: "DJI", name: "Dow Jones", change: null, level: null },
+];
+
+const FALLBACK_IN: IndexTile[] = [
+  { symbol: "NIFTY", name: "NIFTY 50", change: null, level: null },
+  { symbol: "SENSEX", name: "Sensex", change: null, level: null },
 ];
 
 export function MarketOverviewPage() {
@@ -47,7 +53,8 @@ export function MarketOverviewPage() {
     };
   }, []);
 
-  const indices = snapshot?.indices?.length ? snapshot.indices : FALLBACK_INDICES;
+  const fallback = market.code === "IN" ? FALLBACK_IN : FALLBACK_US;
+  const indices = snapshot?.indices?.length ? snapshot.indices : fallback;
   const sectors = snapshot?.sectors ?? [];
   const movers = snapshot?.movers ?? [];
   const live = Boolean(snapshot && !error);
