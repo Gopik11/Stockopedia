@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Platform admin — Nextiquity</title>
+  <title>Superadmin — Nextiquity</title>
   <meta name="robots" content="noindex,nofollow" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,27 +15,21 @@
     <div class="wrap header-inner">
       <a class="logo" href="/">Nextiquity</a>
       <nav class="nav">
+        <span id="signed-in-as" class="signed-in" hidden></span>
+        <button type="button" id="sign-out" class="btn btn-ghost" hidden>Sign out</button>
         <a href="/">Marketing site</a>
       </nav>
     </div>
   </header>
 
-  <main class="admin-main">
-    <div class="admin-card">
-      <h1>Platform admin</h1>
+  <main class="admin-main admin-console">
+    <!-- Login -->
+    <div id="login-panel" class="admin-card">
+      <h1>Superadmin</h1>
       <p class="admin-lede">
-        Tenants live in the regional StockNova stacks. Sign in to the market you operate.
-        Use a superadmin account for that region.
+        One login for both markets. Uses the same superadmin credentials on the US and India stacks.
       </p>
-
       <form id="admin-form" class="admin-form" novalidate>
-        <label class="field">
-          <span>Region</span>
-          <select id="region" name="region" required>
-            <option value="us">United States — us.nextiquity.com</option>
-            <option value="in">India — in.nextiquity.com</option>
-          </select>
-        </label>
         <label class="field">
           <span>Email</span>
           <input id="email" name="email" type="email" autocomplete="username" required placeholder="you@company.com" />
@@ -45,21 +39,58 @@
           <input id="password" name="password" type="password" autocomplete="current-password" required />
         </label>
         <p id="admin-error" class="admin-error" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block" id="admin-submit">Sign in to region</button>
+        <button type="submit" class="btn btn-primary btn-block" id="admin-submit">Sign in</button>
       </form>
-
-      <div class="admin-alt">
-        <p>Or open the regional console without signing in here:</p>
-        <div class="admin-links">
-          <a class="btn btn-ghost" href="https://us.nextiquity.com/login">US login</a>
-          <a class="btn btn-ghost" href="https://in.nextiquity.com/login">India login</a>
-        </div>
-      </div>
-
       <p class="admin-footnote">
-        Successful login stores the session on the selected regional origin and opens that app.
-        Platform superadmin is configured per deployment (<code>STOCKNOVA_SUPERADMIN_EMAIL</code>).
+        Requires a platform superadmin on each stack (<code>STOCKNOVA_SUPERADMIN_EMAIL</code>).
+        Password resets and tenant actions call the regional APIs directly.
       </p>
+    </div>
+
+    <!-- Console -->
+    <div id="console" class="console" hidden>
+      <section class="console-section">
+        <h2>Overview</h2>
+        <div id="overview" class="stat-grid"></div>
+      </section>
+
+      <section class="console-section">
+        <h2>Tenants</h2>
+        <div class="console-toolbar">
+          <input id="tenant-search" type="search" placeholder="Search orgs…" />
+          <button type="button" id="refresh-tenants" class="btn btn-ghost">Refresh</button>
+        </div>
+        <div id="tenants" class="table-wrap"></div>
+      </section>
+
+      <section class="console-section">
+        <h2>Reset tenant admin password</h2>
+        <p class="admin-lede">Issues a one-time set-password link on the selected region. Share the link with the tenant admin.</p>
+        <form id="reset-form" class="admin-form reset-form">
+          <label class="field">
+            <span>Region</span>
+            <select id="reset-region" required>
+              <option value="us">United States</option>
+              <option value="in">India</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>User email</span>
+            <input id="reset-email" type="email" required placeholder="tenant-admin@company.com" />
+          </label>
+          <button type="submit" class="btn btn-primary">Generate reset link</button>
+        </form>
+        <p id="reset-result" class="reset-result" hidden></p>
+        <p id="reset-error" class="admin-error" hidden></p>
+      </section>
+
+      <section class="console-section">
+        <h2>Open regional console</h2>
+        <div class="admin-links">
+          <a class="btn btn-ghost" id="open-us" href="https://us.nextiquity.com/login" target="_blank" rel="noopener">US app</a>
+          <a class="btn btn-ghost" id="open-in" href="https://in.nextiquity.com/login" target="_blank" rel="noopener">India app</a>
+        </div>
+      </section>
     </div>
   </main>
 
