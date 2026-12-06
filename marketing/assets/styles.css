@@ -16,6 +16,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Author rules beat the UA [hidden] rule. Force it so .btn does not show when hidden. */
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
