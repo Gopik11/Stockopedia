@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Superadmin — Nextiquity</title>
+  <title>Platform console — Nextiquity</title>
   <meta name="robots" content="noindex,nofollow" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/styles.css?v=3" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
 </head>
 <body class="admin-body">
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="logo" href="/">Nextiquity</a>
       <nav class="nav">
+        <div id="market-chips" class="market-chips" hidden></div>
         <span id="signed-in-as" class="signed-in" hidden></span>
+        <button type="button" id="refresh-all" class="btn btn-ghost" hidden>Refresh</button>
         <button type="button" id="sign-out" class="btn btn-ghost" hidden>Sign out</button>
         <a href="/">Marketing site</a>
       </nav>
@@ -24,9 +26,11 @@
 
   <main class="admin-main admin-console">
     <div id="login-panel" class="admin-card">
+      <p class="eyebrow">Platform</p>
       <h1>Superadmin</h1>
       <p class="admin-lede">
-        Global console. One login reaches both markets. Monitor tenants, revenue, and operations without choosing a region first.
+        Global console for an AI-driven market platform. One login reaches both markets.
+        Monitor tenants, revenue, intelligence, and operations without choosing a region first.
       </p>
       <form id="admin-form" class="admin-form" novalidate>
         <label class="field">
@@ -42,34 +46,45 @@
       </form>
       <p class="admin-footnote">
         Uses the same superadmin on each stack (<code>STOCKNOVA_SUPERADMIN_EMAIL</code>).
-        Actions call the regional platform APIs and aggregate results here.
+        Combined totals include only markets that signed in.
       </p>
     </div>
 
     <div id="console" class="console" hidden>
-      <section class="console-section">
-        <h2>Global overview</h2>
-        <div id="global-stats" class="stat-grid stat-grid-4"></div>
-        <div id="overview" class="stat-grid"></div>
-      </section>
+      <p id="market-banner" class="market-banner" hidden></p>
 
-      <section class="console-section">
-        <h2>Platform revenue</h2>
+      <section class="kpi-strip" id="kpi-strip" aria-label="Platform totals"></section>
+
+      <nav class="console-tabs" role="tablist">
+        <button type="button" class="tab is-active" data-tab="overview" role="tab">Overview</button>
+        <button type="button" class="tab" data-tab="tenants" role="tab">Tenants</button>
+        <button type="button" class="tab" data-tab="access" role="tab">Access</button>
+        <button type="button" class="tab" data-tab="audit" role="tab">Audit</button>
+        <button type="button" class="tab" data-tab="intelligence" role="tab">Intelligence</button>
+      </nav>
+
+      <section id="panel-overview" class="tab-panel" role="tabpanel">
+        <div id="overview" class="stat-grid"></div>
         <div id="revenue" class="revenue-panel"></div>
       </section>
 
-      <section class="console-section">
-        <h2>Tenants</h2>
+      <section id="panel-tenants" class="tab-panel" role="tabpanel" hidden>
         <div class="console-toolbar">
-          <input id="tenant-search" type="search" placeholder="Search orgs…" />
+          <input id="tenant-search" type="search" placeholder="Search orgs or slugs…" />
+          <select id="tenant-market">
+            <option value="">All markets</option>
+            <option value="us">United States</option>
+            <option value="in">India</option>
+          </select>
           <button type="button" id="refresh-tenants" class="btn btn-ghost">Refresh</button>
         </div>
         <div id="tenants" class="table-wrap"></div>
+        <div id="tenant-detail" class="tenant-detail" hidden></div>
       </section>
 
-      <section class="console-section">
-        <h2>Reset tenant admin password</h2>
-        <p class="admin-lede">Issues a one-time set-password link on the selected market. Share it with the tenant admin.</p>
+      <section id="panel-access" class="tab-panel" role="tabpanel" hidden>
+        <h2>Reset tenant password</h2>
+        <p class="admin-lede">Issues a one-time set-password link on the selected market.</p>
         <form id="reset-form" class="admin-form reset-form">
           <label class="field">
             <span>Market</span>
@@ -86,23 +101,73 @@
         </form>
         <p id="reset-result" class="reset-result" hidden></p>
         <p id="reset-error" class="admin-error" hidden></p>
+
+        <h2 style="margin-top:2rem">Staff</h2>
+        <p class="admin-lede">Grant console access. A new email gets a setup link, never a typed password.</p>
+        <form id="staff-form" class="admin-form reset-form">
+          <label class="field">
+            <span>Market</span>
+            <select id="staff-region" required>
+              <option value="us">United States</option>
+              <option value="in">India</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input id="staff-email" type="email" required placeholder="ops@company.com" />
+          </label>
+          <label class="field">
+            <span>Role</span>
+            <select id="staff-role">
+              <option value="billing_ops">Billing ops</option>
+              <option value="superadmin">Superadmin</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary">Grant access</button>
+        </form>
+        <p id="staff-result" class="reset-result" hidden></p>
+        <p id="staff-error" class="admin-error" hidden></p>
       </section>
 
-      <section class="console-section">
-        <h2>Platform settings</h2>
-        <div id="settings" class="settings-panel"></div>
+      <section id="panel-audit" class="tab-panel" role="tabpanel" hidden>
+        <div class="console-toolbar">
+          <select id="audit-market">
+            <option value="us">United States</option>
+            <option value="in">India</option>
+          </select>
+          <button type="button" id="refresh-audit" class="btn btn-ghost">Load audit</button>
+        </div>
+        <div id="audit" class="table-wrap"></div>
       </section>
 
-      <section class="console-section">
-        <h2>Open regional app</h2>
-        <div class="admin-links">
-          <a class="btn btn-ghost" href="https://us.nextiquity.com/login" target="_blank" rel="noopener">US app</a>
-          <a class="btn btn-ghost" href="https://in.nextiquity.com/login" target="_blank" rel="noopener">India app</a>
+      <section id="panel-intelligence" class="tab-panel" role="tabpanel" hidden>
+        <h2>Market health</h2>
+        <div id="health" class="stat-grid"></div>
+
+        <h2>AI & data configuration</h2>
+        <p class="admin-lede">
+          Secrets stay on the server. This panel shows live health and the modules an operator configures
+          in each stack’s <code>.env</code>. Notes below are local to this browser.
+        </p>
+        <div id="config-catalog" class="config-grid"></div>
+
+        <form id="notes-form" class="admin-form notes-form">
+          <label class="field">
+            <span>Operator notes</span>
+            <textarea id="operator-notes" rows="4" placeholder="Vendor keys, rotation dates, model choices…"></textarea>
+          </label>
+          <button type="submit" class="btn btn-ghost">Save notes</button>
+          <span id="notes-saved" class="muted" hidden>Saved on this browser.</span>
+        </form>
+
+        <div class="admin-links" style="margin-top:1.5rem">
+          <a class="btn btn-ghost" href="https://us.nextiquity.com/login" target="_blank" rel="noopener">Open US app</a>
+          <a class="btn btn-ghost" href="https://in.nextiquity.com/login" target="_blank" rel="noopener">Open India app</a>
         </div>
       </section>
     </div>
   </main>
 
-  <script src="/assets/admin.js?v=3"></script>
+  <script src="/assets/admin.js?v=4"></script>
 </body>
 </html>
