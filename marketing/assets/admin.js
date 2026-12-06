@@ -78,8 +78,8 @@
   }
   function money(cents, region) {
     const n = Number(cents || 0) / 100;
-    if (region === "in") return `₹${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-    return `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+    if (region === "in") return "INR " + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+    return "USD " + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
   }
   function val(id) {
     const el = $(id);
@@ -90,12 +90,17 @@
     el.hidden = hidden;
   }
   function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
-      "&": "&", "<": "<", ">": ">", '"': """, "'": "&#39;",
-    }[c]));
+    const map = {
+      "&": ["&", "amp", ";"].join(""),
+      "<": ["&", "lt", ";"].join(""),
+      ">": ["&", "gt", ";"].join(""),
+      '"': ["&", "quot", ";"].join(""),
+      "'": ["&", "#39", ";"].join(""),
+    };
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => map[c] || c);
   }
   function badge(text, kind) {
-    return `<span class="badge badge-${kind || "neutral"}">${esc(text || "—")}</span>`;
+    return '<span class="badge badge-' + (kind || "neutral") + '">' + esc(text || "-") + "</span>";
   }
   function statusKind(status) {
     const s = String(status || "").toLowerCase();
@@ -106,7 +111,7 @@
   }
 
   async function loginRegion(region, email, password) {
-    const response = await fetch(`${region.api}/auth/login`, {
+    const response = await fetch(region.api + "/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ email, password }),
@@ -114,33 +119,31 @@
     let payload = null;
     try { payload = await response.json(); } catch { payload = null; }
     if (!response.ok) {
-      const detail = (payload && (payload.detail || payload.message)) || `Sign-in failed (${response.status})`;
+      const detail = (payload && (payload.detail || payload.message)) || ("Sign-in failed (" + response.status + ")");
       throw new Error(typeof detail === "string" ? detail : "Sign-in failed");
     }
     if (!payload || !payload.access_token) throw new Error("Login response missing token");
     return { access: payload.access_token, refresh: payload.refresh_token, email };
   }
 
-  async function api(regionKey, path, options = {}) {
+  async function api(regionKey, path, options) {
+    options = options || {};
     const session = sessions[regionKey];
     if (!session) throw new Error("Not signed in");
-    const response = await fetch(`${REGIONS[regionKey].api}${path}`, {
-      ...options,
-      headers: {
+    const response = await fetch(REGIONS[regionKey].api + path, Object.assign({}, options, {
+      headers: Object.assign({
         Accept: "application/json",
-        Authorization: `Bearer ${session.access}`,
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...(options.headers || {}),
-      },
-    });
+        Authorization: "Bearer " + session.access,
+      }, options.body ? { "Content-Type": "application/json" } : {}, options.headers || {}),
+    }));
     if (response.status === 401) {
       delete sessions[regionKey];
       saveSessions();
       throw new Error("Session expired");
     }
     if (!response.ok) {
-      let detail = `Request failed (${response.status})`;
-      try { const body = await response.json(); detail = body.detail || body.message || detail; } catch {}
+      let detail = "Request failed (" + response.status + ")";
+      try { const body = await response.json(); detail = body.detail || body.message || detail; } catch (e) {}
       throw new Error(typeof detail === "string" ? detail : "Request failed");
     }
     if (response.status === 204) return null;
@@ -148,8 +151,8 @@
   }
 
   async function health(regionKey) {
-    const response = await fetch(`${REGIONS[regionKey].api}/health`, { headers: { Accept: "application/json" } });
-    if (!response.ok) throw new Error(`Health ${response.status}`);
+    const response = await fetch(REGIONS[regionKey].api + "/health", { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error("Health " + response.status);
     return response.json();
   }
 
@@ -158,14 +161,14 @@
     const live = signedInRegions();
     marketChips.hidden = !live.length;
     marketChips.innerHTML = Object.keys(REGIONS).map((key) => {
-      const on = live.includes(key);
-      return `<span class="chip ${on ? "chip-live" : "chip-off"}">${REGIONS[key].short} · ${on ? "live" : "offline"}</span>`;
+      const on = live.indexOf(key) !== -1;
+      return '<span class="chip ' + (on ? "chip-live" : "chip-off") + '">' + REGIONS[key].short + " · " + (on ? "live" : "offline") + "</span>";
     }).join("");
     if (marketBanner) {
-      const missing = Object.keys(REGIONS).filter((k) => !live.includes(k));
+      const missing = Object.keys(REGIONS).filter((k) => live.indexOf(k) === -1);
       if (live.length && missing.length) {
         marketBanner.hidden = false;
-        marketBanner.textContent = `${missing.map((k) => REGIONS[k].label).join(" and ")} did not sign in. Totals below are not global — set the same superadmin on that stack.`;
+        marketBanner.textContent = missing.map((k) => REGIONS[k].label).join(" and ") + " did not sign in. Totals below are not global — set the same superadmin on that stack.";
       } else {
         marketBanner.hidden = true;
       }
@@ -229,44 +232,41 @@
       return acc;
     }, { orgs: 0, users: 0, new7: 0, new30: 0, mrr: 0, seats: 0 });
     const liveLabel = signedInRegions().length === Object.keys(REGIONS).length ? "All markets" : "Signed-in markets";
-    const split = cards.map((c) => c.report ? `${REGIONS[c.key].short} ${money(c.report.estimated_mrr_cents, c.key)}` : `${REGIONS[c.key].short} —`).join(" · ");
+    const split = cards.map((c) => c.report ? (REGIONS[c.key].short + " " + money(c.report.estimated_mrr_cents, c.key)) : (REGIONS[c.key].short + " —")).join(" · ");
 
     if (kpiStrip) {
-      kpiStrip.innerHTML = `
-        <article class="kpi"><span>Estimated MRR</span><strong>${money(totals.mrr)}</strong><small>${liveLabel} · ${split}</small></article>
-        <article class="kpi"><span>Seats</span><strong>${totals.seats}</strong><small>${totals.users} users</small></article>
-        <article class="kpi"><span>Organizations</span><strong>${totals.orgs}</strong><small>${totals.new30} new in 30d</small></article>
-        <article class="kpi"><span>New 7 days</span><strong>${totals.new7}</strong><small>${signedInRegions().map((k) => REGIONS[k].short).join(" + ")}</small></article>`;
+      kpiStrip.innerHTML =
+        '<article class="kpi"><span>Estimated MRR</span><strong>' + money(totals.mrr) + "</strong><small>" + liveLabel + " · " + split + "</small></article>" +
+        '<article class="kpi"><span>Seats</span><strong>' + totals.seats + "</strong><small>" + totals.users + " users</small></article>" +
+        '<article class="kpi"><span>Organizations</span><strong>' + totals.orgs + "</strong><small>" + totals.new30 + " new in 30d</small></article>" +
+        '<article class="kpi"><span>New 7 days</span><strong>' + totals.new7 + "</strong><small>" + signedInRegions().map((k) => REGIONS[k].short).join(" + ") + "</small></article>";
     }
     if (overviewEl) {
       overviewEl.innerHTML = cards.map((c) => {
-        if (c.error) return `<article class="stat-card"><h3>${REGIONS[c.key].label}</h3><p class="muted">${esc(c.error)}</p></article>`;
+        if (c.error) return '<article class="stat-card"><h3>' + REGIONS[c.key].label + "</h3><p class='muted'>" + esc(c.error) + "</p></article>";
         const r = c.report;
-        return `<article class="stat-card"><h3>${REGIONS[c.key].label}</h3><dl>
-          <div><dt>Orgs</dt><dd>${r.total_orgs}</dd></div>
-          <div><dt>Users</dt><dd>${r.total_users}</dd></div>
-          <div><dt>New 7d / 30d</dt><dd>${r.new_orgs_last_7_days} / ${r.new_orgs_last_30_days}</dd></div>
-          <div><dt>Est. MRR</dt><dd>${money(r.estimated_mrr_cents, c.key)}</dd></div>
-          <div><dt>Admins</dt><dd>${r.platform_admin_count}</dd></div>
-          <div><dt>Disabled</dt><dd>${r.disabled_user_count}</dd></div>
-        </dl></article>`;
+        return '<article class="stat-card"><h3>' + REGIONS[c.key].label + "</h3><dl>" +
+          "<div><dt>Orgs</dt><dd>" + r.total_orgs + "</dd></div>" +
+          "<div><dt>Users</dt><dd>" + r.total_users + "</dd></div>" +
+          "<div><dt>New 7d / 30d</dt><dd>" + r.new_orgs_last_7_days + " / " + r.new_orgs_last_30_days + "</dd></div>" +
+          "<div><dt>Est. MRR</dt><dd>" + money(r.estimated_mrr_cents, c.key) + "</dd></div>" +
+          "<div><dt>Admins</dt><dd>" + r.platform_admin_count + "</dd></div>" +
+          "<div><dt>Disabled</dt><dd>" + r.disabled_user_count + "</dd></div>" +
+          "</dl></article>";
       }).join("");
     }
     if (revenueEl) {
-      revenueEl.innerHTML = `
-        <table class="data-table">
-          <thead><tr><th>Market</th><th>Est. MRR</th><th>Orgs by plan</th><th>Subscription status</th></tr></thead>
-          <tbody>
-            ${cards.map((c) => {
-              if (c.error) return `<tr><td>${REGIONS[c.key].label}</td><td colspan="3" class="muted">${esc(c.error)}</td></tr>`;
-              const r = c.report;
-              const plans = Object.entries(r.orgs_by_plan || {}).map(([k, v]) => `${esc(k)}: ${v}`).join(", ") || "—";
-              const subs = Object.entries(r.orgs_by_subscription_status || {}).map(([k, v]) => `${esc(k)}: ${v}`).join(", ") || "—";
-              return `<tr><td>${REGIONS[c.key].label}</td><td>${money(r.estimated_mrr_cents, c.key)}</td><td>${plans}</td><td>${subs}</td></tr>`;
-            }).join("")}
-          </tbody>
-        </table>
-        <p class="muted" style="margin-top:0.75rem">Estimated from active plan prices on each stack. Trialing orgs are not billed yet. Not an invoice.</p>`;
+      revenueEl.innerHTML =
+        '<table class="data-table"><thead><tr><th>Market</th><th>Est. MRR</th><th>Orgs by plan</th><th>Subscription status</th></tr></thead><tbody>' +
+        cards.map((c) => {
+          if (c.error) return "<tr><td>" + REGIONS[c.key].label + "</td><td colspan=\"3\" class=\"muted\">" + esc(c.error) + "</td></tr>";
+          const r = c.report;
+          const plans = Object.keys(r.orgs_by_plan || {}).map((k) => esc(k) + ": " + r.orgs_by_plan[k]).join(", ") || "—";
+          const subs = Object.keys(r.orgs_by_subscription_status || {}).map((k) => esc(k) + ": " + r.orgs_by_subscription_status[k]).join(", ") || "—";
+          return "<tr><td>" + REGIONS[c.key].label + "</td><td>" + money(r.estimated_mrr_cents, c.key) + "</td><td>" + plans + "</td><td>" + subs + "</td></tr>";
+        }).join("") +
+        "</tbody></table>" +
+        "<p class=\"muted\" style=\"margin-top:0.75rem\">Estimated from active plan prices on each stack. Trialing orgs are not billed yet. Not an invoice.</p>";
     }
   }
 
@@ -280,33 +280,30 @@
     for (const key of signedInRegions()) {
       if (filter && filter !== key) continue;
       try {
-        const orgs = await api(key, `/platform/orgs${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+        const orgs = await api(key, "/platform/orgs" + (q ? "?q=" + encodeURIComponent(q) : ""));
         for (const org of orgs || []) tenantRows.push({ region: key, org });
       } catch (err) {
         tenantRows.push({ region: key, error: err.message });
       }
     }
     if (!tenantRows.length) { tenantsEl.innerHTML = "<p class='muted'>No tenants found.</p>"; return; }
-    tenantsEl.innerHTML = `
-      <table class="data-table">
-        <thead><tr><th>Market</th><th>Name</th><th>Plan</th><th>Status</th><th>Created</th><th></th></tr></thead>
-        <tbody>
-          ${tenantRows.map((r, i) => {
-            if (r.error) return `<tr><td>${REGIONS[r.region].label}</td><td colspan="5" class="muted">${esc(r.error)}</td></tr>`;
-            const o = r.org;
-            const created = o.created_at ? new Date(o.created_at).toLocaleDateString() : "—";
-            const name = (o.name || "").replace(/ workspace$/i, "");
-            return `<tr>
-              <td>${badge(REGIONS[r.region].short, r.region === "us" ? "us" : "in")}</td>
-              <td>${esc(name)} <span class="muted">${esc(o.slug || "")}</span></td>
-              <td>${badge(o.plan_code || "—", "neutral")}</td>
-              <td>${badge(o.subscription_status || o.status || "—", statusKind(o.subscription_status || o.status))}</td>
-              <td>${created}</td>
-              <td><button type="button" class="btn btn-ghost btn-tiny" data-tenant="${i}">View</button></td>
-            </tr>`;
-          }).join("")}
-        </tbody>
-      </table>`;
+    tenantsEl.innerHTML =
+      '<table class="data-table"><thead><tr><th>Market</th><th>Name</th><th>Plan</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>' +
+      tenantRows.map((r, i) => {
+        if (r.error) return "<tr><td>" + REGIONS[r.region].label + "</td><td colspan=\"5\" class=\"muted\">" + esc(r.error) + "</td></tr>";
+        const o = r.org;
+        const created = o.created_at ? new Date(o.created_at).toLocaleDateString() : "—";
+        const name = (o.name || "").replace(/ workspace$/i, "");
+        return "<tr>" +
+          "<td>" + badge(REGIONS[r.region].short, r.region === "us" ? "us" : "in") + "</td>" +
+          "<td>" + esc(name) + " <span class=\"muted\">" + esc(o.slug || "") + "</span></td>" +
+          "<td>" + badge(o.plan_code || "—", "neutral") + "</td>" +
+          "<td>" + badge(o.subscription_status || o.status || "—", statusKind(o.subscription_status || o.status)) + "</td>" +
+          "<td>" + created + "</td>" +
+          "<td><button type=\"button\" class=\"btn btn-ghost btn-tiny\" data-tenant=\"" + i + "\">View</button></td>" +
+          "</tr>";
+      }).join("") +
+      "</tbody></table>";
   }
 
   async function showTenant(index) {
@@ -315,36 +312,30 @@
     tenantDetail.hidden = false;
     tenantDetail.innerHTML = "<p class='muted'>Loading…</p>";
     try {
-      const detail = await api(row.region, `/platform/orgs/${row.org.id}`);
+      const detail = await api(row.region, "/platform/orgs/" + row.org.id);
       const ent = detail.entitlements || {};
-      tenantDetail.innerHTML = `
-        <div class="detail-head">
-          <div>
-            <h3>${esc(detail.name)}</h3>
-            <p class="muted">${REGIONS[row.region].label} · ${esc(detail.slug)}</p>
-          </div>
-          <button type="button" class="btn btn-ghost btn-tiny" id="close-detail">Close</button>
-        </div>
-        <dl class="detail-grid">
-          <div><dt>Plan</dt><dd>${badge(detail.plan_code, "neutral")}</dd></div>
-          <div><dt>Status</dt><dd>${badge(detail.subscription_status, statusKind(detail.subscription_status))}</dd></div>
-          <div><dt>Seats</dt><dd>${ent.seats_used ?? "—"} / ${ent.seat_limit ?? "—"}</dd></div>
-          <div><dt>Accounts</dt><dd>${ent.accounts_used ?? "—"} / ${ent.account_limit ?? "—"}</dd></div>
-          <div><dt>Edition</dt><dd>${esc(ent.edition || "—")}</dd></div>
-          <div><dt>Access</dt><dd>${ent.access ? badge("open", "good") : badge("blocked", "bad")}</dd></div>
-        </dl>
-        <form class="admin-form inline-form" id="patch-form">
-          <label class="field"><span>Plan</span><input id="patch-plan" value="${esc(detail.plan_code || "")}" /></label>
-          <label class="field"><span>Status</span><input id="patch-status" value="${esc(detail.subscription_status || "")}" /></label>
-          <button type="submit" class="btn btn-primary">Update subscription</button>
-        </form>
-        <p id="patch-msg" class="muted"></p>`;
+      tenantDetail.innerHTML =
+        '<div class="detail-head"><div><h3>' + esc(detail.name) + "</h3><p class=\"muted\">" + REGIONS[row.region].label + " · " + esc(detail.slug) + "</p></div>" +
+        '<button type="button" class="btn btn-ghost btn-tiny" id="close-detail">Close</button></div>' +
+        '<dl class="detail-grid">' +
+        "<div><dt>Plan</dt><dd>" + badge(detail.plan_code, "neutral") + "</dd></div>" +
+        "<div><dt>Status</dt><dd>" + badge(detail.subscription_status, statusKind(detail.subscription_status)) + "</dd></div>" +
+        "<div><dt>Seats</dt><dd>" + (ent.seats_used != null ? ent.seats_used : "—") + " / " + (ent.seat_limit != null ? ent.seat_limit : "—") + "</dd></div>" +
+        "<div><dt>Accounts</dt><dd>" + (ent.accounts_used != null ? ent.accounts_used : "—") + " / " + (ent.account_limit != null ? ent.account_limit : "—") + "</dd></div>" +
+        "<div><dt>Edition</dt><dd>" + esc(ent.edition || "—") + "</dd></div>" +
+        "<div><dt>Access</dt><dd>" + (ent.access ? badge("open", "good") : badge("blocked", "bad")) + "</dd></div>" +
+        "</dl>" +
+        '<form class="admin-form inline-form" id="patch-form">' +
+        '<label class="field"><span>Plan</span><input id="patch-plan" value="' + esc(detail.plan_code || "") + '" /></label>' +
+        '<label class="field"><span>Status</span><input id="patch-status" value="' + esc(detail.subscription_status || "") + '" /></label>' +
+        '<button type="submit" class="btn btn-primary">Update subscription</button></form>' +
+        '<p id="patch-msg" class="muted"></p>';
       $("close-detail").addEventListener("click", () => { tenantDetail.hidden = true; });
       $("patch-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         const msg = $("patch-msg");
         try {
-          await api(row.region, `/platform/orgs/${row.org.id}/subscription`, {
+          await api(row.region, "/platform/orgs/" + row.org.id + "/subscription", {
             method: "PATCH",
             body: JSON.stringify({
               plan_code: val("patch-plan") || null,
@@ -359,7 +350,7 @@
         }
       });
     } catch (err) {
-      tenantDetail.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+      tenantDetail.innerHTML = "<p class=\"muted\">" + esc(err.message) + "</p>";
     }
   }
 
@@ -367,26 +358,23 @@
     if (!auditEl) return;
     const key = (auditMarket && auditMarket.value) || "us";
     if (!sessions[key]) {
-      auditEl.innerHTML = `<p class='muted'>Not signed in to ${REGIONS[key].label}.</p>`;
+      auditEl.innerHTML = "<p class='muted'>Not signed in to " + REGIONS[key].label + ".</p>";
       return;
     }
     auditEl.innerHTML = "<p class='muted'>Loading…</p>";
     try {
       const rows = await api(key, "/platform/audit");
       if (!rows || !rows.length) { auditEl.innerHTML = "<p class='muted'>No audit entries.</p>"; return; }
-      auditEl.innerHTML = `
-        <table class="data-table">
-          <thead><tr><th>When</th><th>Action</th><th>Target</th></tr></thead>
-          <tbody>
-            ${rows.slice(0, 100).map((e) => `<tr>
-              <td>${e.created_at ? new Date(e.created_at).toLocaleString() : "—"}</td>
-              <td>${esc(e.action)}</td>
-              <td>${esc(e.target || "—")}</td>
-            </tr>`).join("")}
-          </tbody>
-        </table>`;
+      auditEl.innerHTML =
+        '<table class="data-table"><thead><tr><th>When</th><th>Action</th><th>Target</th></tr></thead><tbody>' +
+        rows.slice(0, 100).map((e) => "<tr>" +
+          "<td>" + (e.created_at ? new Date(e.created_at).toLocaleString() : "—") + "</td>" +
+          "<td>" + esc(e.action) + "</td>" +
+          "<td>" + esc(e.target || "—") + "</td>" +
+          "</tr>").join("") +
+        "</tbody></table>";
     } catch (err) {
-      auditEl.innerHTML = `<p class='muted'>${esc(err.message)}</p>`;
+      auditEl.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>";
     }
   }
 
@@ -403,23 +391,20 @@
       }
     }
     healthEl.innerHTML = blocks.map((b) => {
-      if (b.error) return `<article class="stat-card"><h3>${REGIONS[b.key].label}</h3><p class="muted">${esc(b.error)}</p></article>`;
+      if (b.error) return '<article class="stat-card"><h3>' + REGIONS[b.key].label + "</h3><p class='muted'>" + esc(b.error) + "</p></article>";
       const h = b.health;
-      return `<article class="stat-card"><h3>${REGIONS[b.key].label}</h3><dl>
-        <div><dt>API</dt><dd>${badge(h.status || "ok", h.status === "ok" ? "good" : "warn")}</dd></div>
-        <div><dt>Database</dt><dd>${badge(h.database, h.database === "ok" ? "good" : "bad")}</dd></div>
-        <div><dt>Redis</dt><dd>${badge(h.redis, h.redis === "ok" ? "good" : "bad")}</dd></div>
-        <div><dt>Console</dt><dd>${badge(b.signedIn ? "signed in" : "offline", b.signedIn ? "good" : "warn")}</dd></div>
-      </dl></article>`;
+      return '<article class="stat-card"><h3>' + REGIONS[b.key].label + "</h3><dl>" +
+        "<div><dt>API</dt><dd>" + badge(h.status || "ok", h.status === "ok" ? "good" : "warn") + "</dd></div>" +
+        "<div><dt>Database</dt><dd>" + badge(h.database, h.database === "ok" ? "good" : "bad") + "</dd></div>" +
+        "<div><dt>Redis</dt><dd>" + badge(h.redis, h.redis === "ok" ? "good" : "bad") + "</dd></div>" +
+        "<div><dt>Console</dt><dd>" + badge(b.signedIn ? "signed in" : "offline", b.signedIn ? "good" : "warn") + "</dd></div>" +
+        "</dl></article>";
     }).join("");
 
-    configCatalog.innerHTML = MODULES.map((m) => `
-      <article class="config-card">
-        <h3>${esc(m.name)}</h3>
-        <code>${esc(m.env)}</code>
-        <p>${esc(m.note)}</p>
-        <p class="muted">Set on each VPS <code>.env</code>, then restart that backend. Not editable from the browser.</p>
-      </article>`).join("");
+    configCatalog.innerHTML = MODULES.map((m) =>
+      '<article class="config-card"><h3>' + esc(m.name) + "</h3><code>" + esc(m.env) + "</code><p>" + esc(m.note) + "</p>" +
+      "<p class=\"muted\">Set on each VPS .env, then restart that backend. Not editable from the browser.</p></article>"
+    ).join("");
   }
 
   function switchTab(name) {
@@ -427,7 +412,7 @@
       btn.classList.toggle("is-active", btn.dataset.tab === name);
     });
     document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.hidden = panel.id !== `panel-${name}`;
+      panel.hidden = panel.id !== "panel-" + name;
     });
     if (name === "audit") loadAudit();
     if (name === "intelligence") loadHealth();
@@ -451,7 +436,7 @@
       const errors = [];
       for (const key of Object.keys(REGIONS)) {
         try { sessions[key] = await loginRegion(REGIONS[key], email, password); }
-        catch (err) { errors.push(`${REGIONS[key].label}: ${err.message}`); }
+        catch (err) { errors.push(REGIONS[key].label + ": " + err.message); }
       }
       saveSessions();
       if (!signedInRegions().length) {
@@ -462,7 +447,7 @@
         }
         return;
       }
-      if (errors.length) showError(`Partial sign-in. ${errors.join(" · ")}`);
+      if (errors.length) showError("Partial sign-in. " + errors.join(" · "));
       showConsole();
     });
   }
@@ -470,7 +455,7 @@
   if (signOutBtn) {
     signOutBtn.addEventListener("click", () => {
       sessions = {};
-      try { sessionStorage.removeItem(STORAGE_KEY); } catch {}
+      try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
       showConsole();
     });
   }
@@ -497,18 +482,18 @@
       const regionKey = val("reset-region") || "us";
       const email = val("reset-email");
       if (!sessions[regionKey]) {
-        if (resetError) { resetError.hidden = false; resetError.textContent = `Not signed in to ${REGIONS[regionKey].label}.`; }
+        if (resetError) { resetError.hidden = false; resetError.textContent = "Not signed in to " + REGIONS[regionKey].label + "."; }
         return;
       }
       try {
-        const users = await api(regionKey, `/platform/users?q=${encodeURIComponent(email)}`);
+        const users = await api(regionKey, "/platform/users?q=" + encodeURIComponent(email));
         const user = (users || []).find((u) => u.email.toLowerCase() === email.toLowerCase());
         if (!user) throw new Error("No user with that email on this market.");
-        const link = await api(regionKey, `/platform/users/${user.id}/password-link`, { method: "POST" });
-        const url = `${REGIONS[regionKey].origin}/set-password#token=${encodeURIComponent(link.token)}`;
+        const link = await api(regionKey, "/platform/users/" + user.id + "/password-link", { method: "POST" });
+        const url = REGIONS[regionKey].origin + "/set-password#token=" + encodeURIComponent(link.token);
         if (resetResult) {
           resetResult.hidden = false;
-          resetResult.innerHTML = `One-time link (expires ${new Date(link.expires_at).toLocaleString()}):<br><a href="${url}" target="_blank" rel="noopener">${url}</a>`;
+          resetResult.innerHTML = "One-time link (expires " + new Date(link.expires_at).toLocaleString() + "):<br><a href=\"" + url + "\" target=\"_blank\" rel=\"noopener\">" + url + "</a>";
         }
       } catch (err) {
         if (resetError) { resetError.hidden = false; resetError.textContent = err.message || "Could not issue link"; }
@@ -525,7 +510,7 @@
       const email = val("staff-email");
       const role = val("staff-role") || "billing_ops";
       if (!sessions[regionKey]) {
-        if (staffError) { staffError.hidden = false; staffError.textContent = `Not signed in to ${REGIONS[regionKey].label}.`; }
+        if (staffError) { staffError.hidden = false; staffError.textContent = "Not signed in to " + REGIONS[regionKey].label + "."; }
         return;
       }
       try {
@@ -533,10 +518,10 @@
           method: "POST",
           body: JSON.stringify({ email, platform_role: role }),
         });
-        let html = `${esc(res.user.email)} is now ${esc(res.user.platform_role)}.`;
+        let html = esc(res.user.email) + " is now " + esc(res.user.platform_role) + ".";
         if (res.setup_link && res.setup_link.token) {
-          const url = `${REGIONS[regionKey].origin}/set-password#token=${encodeURIComponent(res.setup_link.token)}`;
-          html += `<br>Setup link: <a href="${url}" target="_blank" rel="noopener">${url}</a>`;
+          const url = REGIONS[regionKey].origin + "/set-password#token=" + encodeURIComponent(res.setup_link.token);
+          html += "<br>Setup link: <a href=\"" + url + "\" target=\"_blank\" rel=\"noopener\">" + url + "</a>";
         }
         if (staffResult) { staffResult.hidden = false; staffResult.innerHTML = html; }
       } catch (err) {
@@ -546,12 +531,12 @@
   }
 
   if (notesField) {
-    try { notesField.value = localStorage.getItem(NOTES_KEY) || ""; } catch {}
+    try { notesField.value = localStorage.getItem(NOTES_KEY) || ""; } catch (e) {}
   }
   if (notesForm) {
     notesForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      try { localStorage.setItem(NOTES_KEY, notesField ? notesField.value : ""); } catch {}
+      try { localStorage.setItem(NOTES_KEY, notesField ? notesField.value : ""); } catch (e) {}
       if (notesSaved) notesSaved.hidden = false;
     });
   }
