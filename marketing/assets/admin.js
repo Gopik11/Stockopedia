@@ -57,11 +57,14 @@
   let tenantRows = [];
 
   function loadSessions() {
-    try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "{}"); }
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY) || "{}"); }
     catch { return {}; }
   }
   function saveSessions() {
-    try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+    } catch {}
   }
   function showError(msg) {
     if (!errorEl) return;
@@ -300,7 +303,7 @@
           "<td>" + badge(o.plan_code || "—", "neutral") + "</td>" +
           "<td>" + badge(o.subscription_status || o.status || "—", statusKind(o.subscription_status || o.status)) + "</td>" +
           "<td>" + created + "</td>" +
-          "<td><button type=\"button\" class=\"btn btn-ghost btn-tiny\" data-tenant=\"" + i + "\">View</button></td>" +
+          "<td><a class=\"btn btn-ghost btn-tiny\" href=\"admin-tenant.html?region=" + r.region + "&org=" + encodeURIComponent(o.id) + "\" target=\"_blank\" rel=\"noopener\">Manage</a></td>" +
           "</tr>";
       }).join("") +
       "</tbody></table>";
@@ -455,7 +458,7 @@
   if (signOutBtn) {
     signOutBtn.addEventListener("click", () => {
       sessions = {};
-      try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      try { localStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
       showConsole();
     });
   }
@@ -465,10 +468,7 @@
     if (e.key === "Enter") { e.preventDefault(); loadTenants(); }
   });
   if (tenantMarket) tenantMarket.addEventListener("change", loadTenants);
-  if (tenantsEl) tenantsEl.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-tenant]");
-    if (btn) showTenant(Number(btn.dataset.tenant));
-  });
+  // Manage opens admin-tenant.html in a new tab.
   if (refreshAudit) refreshAudit.addEventListener("click", loadAudit);
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
