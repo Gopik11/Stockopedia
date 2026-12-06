@@ -23,11 +23,10 @@
   </header>
 
   <main class="admin-main admin-console">
-    <!-- Login -->
     <div id="login-panel" class="admin-card">
       <h1>Superadmin</h1>
       <p class="admin-lede">
-        One login for both markets. Uses the same superadmin credentials on the US and India stacks.
+        Global console. One login reaches both markets. Monitor tenants, revenue, and operations without choosing a region first.
       </p>
       <form id="admin-form" class="admin-form" novalidate>
         <label class="field">
@@ -42,16 +41,21 @@
         <button type="submit" class="btn btn-primary btn-block" id="admin-submit">Sign in</button>
       </form>
       <p class="admin-footnote">
-        Requires a platform superadmin on each stack (<code>STOCKNOVA_SUPERADMIN_EMAIL</code>).
-        Password resets and tenant actions call the regional APIs directly.
+        Uses the same superadmin on each stack (<code>STOCKNOVA_SUPERADMIN_EMAIL</code>).
+        Actions call the regional platform APIs and aggregate results here.
       </p>
     </div>
 
-    <!-- Console -->
     <div id="console" class="console" hidden>
       <section class="console-section">
-        <h2>Overview</h2>
+        <h2>Global overview</h2>
+        <div id="global-stats" class="stat-grid stat-grid-4"></div>
         <div id="overview" class="stat-grid"></div>
+      </section>
+
+      <section class="console-section">
+        <h2>Platform revenue</h2>
+        <div id="revenue" class="revenue-panel"></div>
       </section>
 
       <section class="console-section">
@@ -65,10 +69,10 @@
 
       <section class="console-section">
         <h2>Reset tenant admin password</h2>
-        <p class="admin-lede">Issues a one-time set-password link on the selected region. Share the link with the tenant admin.</p>
+        <p class="admin-lede">Issues a one-time set-password link on the selected market. Share it with the tenant admin.</p>
         <form id="reset-form" class="admin-form reset-form">
           <label class="field">
-            <span>Region</span>
+            <span>Market</span>
             <select id="reset-region" required>
               <option value="us">United States</option>
               <option value="in">India</option>
@@ -85,10 +89,15 @@
       </section>
 
       <section class="console-section">
-        <h2>Open regional console</h2>
+        <h2>Platform settings</h2>
+        <div id="settings" class="settings-panel"></div>
+      </section>
+
+      <section class="console-section">
+        <h2>Open regional app</h2>
         <div class="admin-links">
-          <a class="btn btn-ghost" id="open-us" href="https://us.nextiquity.com/login" target="_blank" rel="noopener">US app</a>
-          <a class="btn btn-ghost" id="open-in" href="https://in.nextiquity.com/login" target="_blank" rel="noopener">India app</a>
+          <a class="btn btn-ghost" href="https://us.nextiquity.com/login" target="_blank" rel="noopener">US app</a>
+          <a class="btn btn-ghost" href="https://in.nextiquity.com/login" target="_blank" rel="noopener">India app</a>
         </div>
       </section>
     </div>
