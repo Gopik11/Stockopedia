@@ -224,6 +224,7 @@ a { color: inherit; text-decoration: none; }
 .stat-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem;
 }
+.stat-grid-4 { grid-template-columns: 1fr; margin-bottom: 1rem; }
 @media (max-width: 640px) { .stat-grid { grid-template-columns: 1fr; } }
 .stat-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem;
@@ -250,3 +251,16 @@ a { color: inherit; text-decoration: none; }
   border-radius: 10px; padding: 0.7rem 0.85rem;
 }
 .reset-result a { color: var(--brand-2); text-decoration: underline; }
+.revenue-panel, .settings-panel { display: grid; gap: 0.75rem; }
+.revenue-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem;
+}
+@media (max-width: 640px) { .revenue-grid { grid-template-columns: 1fr; } }
+.revenue-grid div {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem 1rem;
+}
+.revenue-grid span { display: block; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.revenue-grid strong { display: block; margin-top: 0.25rem; font-size: 1.35rem; }
+.plan-list { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: 0.9rem; }
+.settings-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 640px) { .settings-panel { grid-template-columns: 1fr; } }
