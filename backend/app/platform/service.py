@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import entitlements as entitlements_module
 from app.auth.service import slugify_org_name
 from app.auth import password_tokens
-from app.auth.security import unusable_password_hash
+from app.auth.security import hash_password, unusable_password_hash
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationAppError
 from app.db.models.refresh_token import RefreshToken
 from app.db.models.audit_log import AuditLog
@@ -290,3 +291,21 @@ def enable_user(db: Session, actor: User, user_id: uuid.UUID) -> User:
     db.refresh(user)
     write_audit(db, actor, None, "user.enabled", target=user.email)
     return user
+
+
+def issue_temporary_password(db: Session, actor: User, user_id: uuid.UUID) -> tuple[User, str]:
+    """Set a one-time temporary password. Returned once, never stored in clear.
+    Existing sessions are revoked. The tenant should change it after signing in."""
+    user = _get_user(db, user_id)
+    if user.id == actor.id:
+        raise ConflictError("You can't reset your own password this way")
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+    raw = "".join(secrets.choice(alphabet) for _ in range(16)) + "9a"
+    now = datetime.now(timezone.utc)
+    user.password_hash = hash_password(raw)
+    user.disabled_at = None
+    _revoke_sessions(db, user.id, now)
+    db.commit()
+    db.refresh(user)
+    write_audit(db, actor, None, "password.temporary_issued", target=user.email)
+    return user, raw
