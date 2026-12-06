@@ -117,9 +117,11 @@
     if (usage) {
       const seats = ent.seat_limit ? Math.round((ent.seats_used || 0) / ent.seat_limit * 100) : 0;
       const accounts = ent.account_limit ? Math.round((ent.accounts_used || 0) / ent.account_limit * 100) : 0;
+      const seatBar = '<div class="meter"><span style="width:' + Math.min(seats, 100) + '%"></span></div>';
+      const accountBar = '<div class="meter"><span style="width:' + Math.min(accounts, 100) + '%"></span></div>';
       usage.innerHTML =
-        '<article class="stat-card"><h3>Seats</h3><p>' + (ent.seats_used != null ? ent.seats_used : "-") + " of " + (ent.seat_limit != null ? ent.seat_limit : "-") + "</p><div class="meter"><span style="width:" + Math.min(seats, 100) + "%"></span></div></article>" +
-        '<article class="stat-card"><h3>Portfolio accounts</h3><p>' + (ent.accounts_used != null ? ent.accounts_used : "-") + " of " + (ent.account_limit != null ? ent.account_limit : "-") + "</p><div class="meter"><span style="width:" + Math.min(accounts, 100) + "%"></span></div></article>";
+        '<article class="stat-card"><h3>Seats</h3><p>' + (ent.seats_used != null ? ent.seats_used : "-") + " of " + (ent.seat_limit != null ? ent.seat_limit : "-") + "</p>" + seatBar + "</article>" +
+        '<article class="stat-card"><h3>Portfolio accounts</h3><p>' + (ent.accounts_used != null ? ent.accounts_used : "-") + " of " + (ent.account_limit != null ? ent.account_limit : "-") + "</p>" + accountBar + "</article>";
     }
     if ($("sub-plan")) $("sub-plan").value = detail.plan_code || "";
     if ($("sub-status")) $("sub-status").value = detail.subscription_status || "active";
