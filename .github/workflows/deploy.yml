@@ -98,6 +98,17 @@ jobs:
           git merge --ff-only "$TARGET"
           docker compose -p stocknova up -d --build
           docker image prune -f
+      - name: Publish apex marketing site
+        if: ${{ github.event.inputs.logs_only != 'true' }}
+        run: |
+          # Static nextiquity.com site lives outside the app containers.
+          # Sync after the git pull so /admin.html and assets stay current.
+          if [ -d /var/www/nextiquity ] && [ -d ~/stocknova/marketing ]; then
+            rsync -a --delete ~/stocknova/marketing/ /var/www/nextiquity/
+            echo "Published marketing site to /var/www/nextiquity"
+          else
+            echo "Marketing web root or source missing; skipped (run deploy/enable_marketing.sh once)."
+          fi
       - name: Show backend logs (diagnostic)
         if: always()
         shell: bash
