@@ -123,10 +123,25 @@
         '<article class="stat-card"><h3>Seats</h3><p>' + (ent.seats_used != null ? ent.seats_used : "-") + " of " + (ent.seat_limit != null ? ent.seat_limit : "-") + "</p>" + seatBar + "</article>" +
         '<article class="stat-card"><h3>Portfolio accounts</h3><p>' + (ent.accounts_used != null ? ent.accounts_used : "-") + " of " + (ent.account_limit != null ? ent.account_limit : "-") + "</p>" + accountBar + "</article>";
     }
+    if ($("login-hint")) $("login-hint").textContent = "Tenant login: " + region.origin + "/login";
     if ($("sub-plan")) $("sub-plan").value = detail.plan_code || "";
     if ($("sub-status")) $("sub-status").value = detail.subscription_status || "active";
     if ($("sub-seats")) $("sub-seats").value = ent.seat_limit || "";
     if ($("sub-accounts")) $("sub-accounts").value = ent.account_limit || "";
+  }
+
+
+  function showAccess(html) {
+    if (accessResult) { accessResult.hidden = false; accessResult.innerHTML = html; }
+    if (accessError) accessError.hidden = true;
+  }
+  function showAccessError(msg) {
+    if (accessError) { accessError.hidden = false; accessError.textContent = msg; }
+    if (accessResult) accessResult.hidden = true;
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch { return false; }
   }
 
   async function load() {
@@ -204,12 +219,11 @@
         if (!user) throw new Error("No user with that email on this market.");
         const link = await api("/platform/users/" + user.id + "/password-link", { method: "POST" });
         const url = region.origin + "/set-password#token=" + encodeURIComponent(link.token);
-        if (accessResult) {
-          accessResult.hidden = false;
-          accessResult.innerHTML = "One-time link (expires " + new Date(link.expires_at).toLocaleString() + "):<br><a href=\"" + url + "\" target=\"_blank\" rel=\"noopener\">" + url + "</a>";
-        }
+        showAccess("One-time link (expires " + new Date(link.expires_at).toLocaleString() + "). The tenant sets their own password. Superadmin does not see it.<br><a href=\"" + url + "\" target=\"_blank\" rel=\"noopener\">" + url + "</a><br><button type=\"button\" class=\"btn btn-ghost btn-tiny\" id=\"copy-link\">Copy link</button>");
+        const btn = $("copy-link");
+        if (btn) btn.addEventListener("click", async () => { btn.textContent = (await copyText(url)) ? "Copied" : "Copy failed"; });
       } catch (err) {
-        if (accessError) { accessError.hidden = false; accessError.textContent = err.message; }
+        showAccessError(err.message);
       }
     });
   }
@@ -229,6 +243,25 @@
     } catch (err) {
       if (accessError) { accessError.hidden = false; accessError.textContent = err.message; }
     }
+  }
+
+
+  if ($("temp-password")) {
+    $("temp-password").addEventListener("click", async () => {
+      const email = val("access-email");
+      if (!email) { showAccessError("Enter an email."); return; }
+      try {
+        const user = await findUser(email);
+        if (!user) throw new Error("No user with that email on this market.");
+        const res = await api("/platform/users/" + user.id + "/temporary-password", { method: "POST" });
+        const password = res.temporary_password;
+        showAccess("Temporary password for " + esc(res.email) + " (shown once, not stored). Ask the tenant to change it after signing in.<br><code id=\"temp-pw\">" + esc(password) + "</code><br><button type=\"button\" class=\"btn btn-ghost btn-tiny\" id=\"copy-pw\">Copy password</button>");
+        const btn = $("copy-pw");
+        if (btn) btn.addEventListener("click", async () => { btn.textContent = (await copyText(password)) ? "Copied" : "Copy failed"; });
+      } catch (err) {
+        showAccessError(err.message);
+      }
+    });
   }
 
   if ($("disable-user")) $("disable-user").addEventListener("click", () => setDisabled(true));

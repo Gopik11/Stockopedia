@@ -8,14 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/styles.css?v=6" />
+  <link rel="stylesheet" href="/assets/styles.css?v=7" />
 </head>
 <body class="admin-body">
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="logo" href="/admin.html">Nextiquity</a>
       <nav class="nav">
-        <a href="/admin.html">Console</a>
+        <a class="btn btn-ghost" href="/admin.html">Back to home</a>
         <span id="tenant-market" class="chip"></span>
         <button type="button" id="reload-tenant" class="btn btn-ghost">Refresh</button>
       </nav>
@@ -28,7 +28,12 @@
       <p class="eyebrow" id="tenant-eyebrow">Tenant</p>
       <h1 id="tenant-name">Loading…</h1>
       <p class="admin-lede" id="tenant-meta"></p>
+      <a class="btn btn-ghost" href="/admin.html">Back to home</a>
     </section>
+
+    <p class="isolation-note">
+      This console manages the tenant, not their books. Superadmin cannot open holdings, transactions, P&L, or tax records. That data stays with the tenant.
+    </p>
 
     <section class="kpi-strip" id="tenant-kpis"></section>
 
@@ -65,18 +70,26 @@
     </section>
 
     <section id="panel-access" class="tab-panel" hidden>
-      <h2>Password and access</h2>
-      <p class="admin-lede">Look up a user on this market and issue a one-time set-password link, or disable the account.</p>
+      <h2>Access</h2>
+      <p class="admin-lede">Superadmin never opens the tenant’s books. Password help is issued once and handed to the tenant. The tenant sets or changes their own password after signing in.</p>
+
       <form id="access-form" class="admin-form tenant-form">
         <label class="field"><span>User email</span><input id="access-email" type="email" required placeholder="tenant-admin@company.com" /></label>
         <div class="inline-actions">
-          <button type="submit" class="btn btn-primary">Generate reset link</button>
+          <button type="submit" class="btn btn-primary">Create one-time link</button>
+          <button type="button" id="temp-password" class="btn btn-ghost">Create temporary password</button>
           <button type="button" id="disable-user" class="btn btn-ghost">Disable user</button>
           <button type="button" id="enable-user" class="btn btn-ghost">Enable user</button>
         </div>
       </form>
       <p id="access-result" class="reset-result" hidden></p>
       <p id="access-error" class="admin-error" hidden></p>
+
+      <article class="stat-card" style="margin-top:1.25rem">
+        <h3>Tenant resets their own password</h3>
+        <p>After signing in, the tenant changes their password from their account. If they cannot sign in, send the one-time link above. They open it, choose a password, and the link dies. Superadmin does not see that password.</p>
+        <p class="muted" id="login-hint"></p>
+      </article>
     </section>
 
     <section id="panel-usage" class="tab-panel" hidden>
@@ -94,6 +107,6 @@
     </section>
   </main>
 
-  <script src="/assets/admin-tenant.js?v=6"></script>
+  <script src="/assets/admin-tenant.js?v=7"></script>
 </body>
 </html>

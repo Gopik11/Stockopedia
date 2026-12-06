@@ -19,6 +19,7 @@ from app.platform.schemas import (
     AuditLogEntry,
     OpsReport,
     PasswordLinkResponse,
+    TemporaryPasswordResponse,
     SetPlatformRoleRequest,
     OrgDetail,
     OrgSummary,
@@ -169,3 +170,12 @@ def enable_user(
     user_id: uuid.UUID, actor: User = Depends(require_superadmin), db: Session = Depends(get_db)
 ) -> UserSummary:
     return UserSummary.model_validate(service.enable_user(db, actor, user_id))
+
+
+@router.post("/users/{user_id}/temporary-password", response_model=TemporaryPasswordResponse)
+def issue_temporary_password(
+    user_id: uuid.UUID, actor: User = Depends(require_superadmin), db: Session = Depends(get_db)
+) -> TemporaryPasswordResponse:
+    """A temporary password shown once. The tenant changes it after signing in."""
+    user, password = service.issue_temporary_password(db, actor, user_id)
+    return TemporaryPasswordResponse(email=user.email, temporary_password=password)

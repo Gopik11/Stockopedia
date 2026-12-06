@@ -112,3 +112,10 @@ class AddStaffResponse(BaseModel):
     user: UserSummary
     # Set when the account has no password yet (new, or never activated).
     setup_link: PasswordLinkResponse | None = None
+
+class TemporaryPasswordResponse(BaseModel):
+    """Shown once. Not stored. Superadmin copies it and shares it out of band.
+    The tenant should change it after signing in."""
+    email: str
+    temporary_password: str
+    must_change: bool = True
