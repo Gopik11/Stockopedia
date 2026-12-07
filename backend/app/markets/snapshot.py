@@ -32,9 +32,12 @@ _INDIA_SECTORS = [
     ("NIFTYENERGY", "Energy"),
     ("NIFTYREALTY", "Realty"),
 ]
+# Canonical India listings (exchange-qualified). Bare tickers break stock
+# detail + fundamentals because Yahoo and the price store use NSE:/BSE:.
 _INDIA_MOVERS = [
-    "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "BHARTIARTL", "ITC",
-    "LT", "KOTAKBANK", "HINDUNILVR", "AXISBANK", "BAJFINANCE", "MARUTI", "TATAMOTORS",
+    "NSE:RELIANCE", "NSE:TCS", "NSE:HDFCBANK", "NSE:INFY", "NSE:ICICIBANK", "NSE:SBIN",
+    "NSE:BHARTIARTL", "NSE:ITC", "NSE:LT", "NSE:KOTAKBANK", "NSE:HINDUNILVR",
+    "NSE:AXISBANK", "NSE:BAJFINANCE", "NSE:MARUTI", "NSE:TATAMOTORS",
 ]
 
 # Yahoo Finance chart API uses caret symbols for major indices.
