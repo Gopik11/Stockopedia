@@ -68,19 +68,13 @@ export function CorrelationStressPage() {
   const { data, loading, error, compute } = useStressForecast();
 
   const { accounts } = useAccounts();
+  // null = "use first account when available" (portfolio-first default).
   const [accountId, setAccountId] = useState<number | null>(null);
-  // Prefer real holdings when the user has accounts — demo paste is lab-only.
   const [mode, setMode] = useState<"holdings" | "paste">("holdings");
-  const { portfolioData, loading: portfolioLoading } = usePortfolioData(accountId);
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  const { portfolioData, loading: portfolioLoading } = usePortfolioData(resolvedAccountId);
 
   const canRunFromHoldings = mode === "holdings" && (portfolioData?.symbols.length ?? 0) > 0;
-
-  useEffect(() => {
-    if (accounts.length > 0 && accountId === null) {
-      setAccountId(accounts[0].id);
-      setMode("holdings");
-    }
-  }, [accounts, accountId]);
 
   useEffect(() => {
     if (mode === "holdings" && portfolioData && portfolioData.symbols.length > 0) {
@@ -114,7 +108,7 @@ export function CorrelationStressPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-900">Correlation & Stress</h1>
-        <AccountSelector accounts={accounts} selectedId={accountId} onChange={handleAccountChange} />
+        <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={handleAccountChange} />
       </div>
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
         Prefer <strong>Holdings</strong> to stress your real book. Paste mode is a lab tool with illustrative series —
@@ -145,7 +139,7 @@ export function CorrelationStressPage() {
 
         {mode === "holdings" ? (
           <div className="mb-3">
-            {accountId === null ? (
+            {resolvedAccountId === null ? (
               <p className="text-sm text-slate-400">Select an account above to stress-test its real held positions.</p>
             ) : portfolioLoading ? (
               <p className="text-sm text-slate-400">Loading real price history…</p>
@@ -234,7 +228,8 @@ export function CorrelationStressPage() {
         value={data ? `${(data.stress_propagation.portfolio_impact_pct * 100).toFixed(2)}%` : "—"}
         hint={
           data
-            ? `If ${data.stress_propagation.shock_symbol} moves ${(data.stress_propagation.shock_pct * 100).toFixed(0)}%`
+            ? `If ${data.stress_propagation.shock_symbol} moves ${(data.stress_propagation.shock_pct * 100).toFixed(0)}%
+            `
             : undefined
         }
       />
