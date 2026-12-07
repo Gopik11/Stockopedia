@@ -62,8 +62,7 @@ describe("CorrelationStressPage", () => {
       </MemoryRouter>,
     );
 
-    await user.selectOptions(screen.getByRole("combobox"), "1");
-
+    // Page defaults to Holdings and auto-selects the first account — no manual combobox pick required.
     expect(await screen.findByText(/Using real returns and cost-basis weights for 2 held symbols/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /run stress simulation/i }));
