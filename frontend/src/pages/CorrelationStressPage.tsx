@@ -7,14 +7,20 @@ import { Table } from "../components/ui/Table";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { useStressForecast } from "../hooks/usePredictive";
 import { useAccounts } from "../hooks/usePortfolio";
+import { useMarket } from "../market/MarketProvider";
 import { usePortfolioData } from "../hooks/usePortfolioData";
 
 function parseReturnsBySymbol(input: string): Record<string, number[]> {
   const returns: Record<string, number[]> = {};
   for (const line of input.split("\n")) {
-    const [symbol, values] = line.split(":");
-    if (!symbol || !values) continue;
-    returns[symbol.trim()] = values
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    // Support bare "AAPL: 0.01, ..." and exchange-qualified "NSE:TCS: 0.01, ..."
+    const sep = trimmed.indexOf(": ");
+    if (sep <= 0) continue;
+    const symbol = trimmed.slice(0, sep).trim();
+    const values = trimmed.slice(sep + 2);
+    returns[symbol] = values
       .split(",")
       .map((v) => Number(v.trim()))
       .filter((v) => !Number.isNaN(v));
@@ -25,30 +31,56 @@ function parseReturnsBySymbol(input: string): Record<string, number[]> {
 function parseWeights(input: string): Record<string, number> {
   const weights: Record<string, number> = {};
   for (const line of input.split("\n")) {
-    const [symbol, value] = line.split(":");
-    if (!symbol || value === undefined) continue;
-    const parsed = Number(value.trim());
-    if (!Number.isNaN(parsed)) weights[symbol.trim()] = parsed;
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const sep = trimmed.indexOf(": ");
+    if (sep <= 0) continue;
+    const symbol = trimmed.slice(0, sep).trim();
+    const parsed = Number(trimmed.slice(sep + 2).trim());
+    if (!Number.isNaN(parsed)) weights[symbol] = parsed;
   }
   return weights;
 }
 
+const PASTE_SAMPLES: Record<string, { returns: string; weights: string; shock: string }> = {
+  US: {
+    returns:
+      "AAPL: 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02, 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02, 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02\nMSFT: 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015, 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015, 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015",
+    weights: "AAPL: 0.5\nMSFT: 0.5",
+    shock: "AAPL",
+  },
+  IN: {
+    returns:
+      "NSE:RELIANCE: 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02, 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02, 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02\nNSE:TCS: 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015, 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015, 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015",
+    weights: "NSE:RELIANCE: 0.5\nNSE:TCS: 0.5",
+    shock: "NSE:RELIANCE",
+  },
+};
+
 export function CorrelationStressPage() {
-  const [returnsInput, setReturnsInput] = useState(
-    "AAPL: 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02, 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02, 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02\nMSFT: 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015, 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015, 0.02, 0.01, -0.02, 0.04, 0.01, 0.02, -0.015",
-  );
-  const [weightsInput, setWeightsInput] = useState("AAPL: 0.5\nMSFT: 0.5");
-  const [shockSymbol, setShockSymbol] = useState("AAPL");
-  const [shockPct, setShockPct] = useState(-0.10);
+  const market = useMarket();
+  const sample = PASTE_SAMPLES[market.code] ?? PASTE_SAMPLES.US;
+  const [returnsInput, setReturnsInput] = useState(sample.returns);
+  const [weightsInput, setWeightsInput] = useState(sample.weights);
+  const [shockSymbol, setShockSymbol] = useState(sample.shock);
+  const [shockPct, setShockPct] = useState(-0.1);
 
   const { data, loading, error, compute } = useStressForecast();
 
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const [mode, setMode] = useState<"holdings" | "paste">("paste");
+  // Prefer real holdings when the user has accounts — demo paste is lab-only.
+  const [mode, setMode] = useState<"holdings" | "paste">("holdings");
   const { portfolioData, loading: portfolioLoading } = usePortfolioData(accountId);
 
   const canRunFromHoldings = mode === "holdings" && (portfolioData?.symbols.length ?? 0) > 0;
+
+  useEffect(() => {
+    if (accounts.length > 0 && accountId === null) {
+      setAccountId(accounts[0].id);
+      setMode("holdings");
+    }
+  }, [accounts, accountId]);
 
   useEffect(() => {
     if (mode === "holdings" && portfolioData && portfolioData.symbols.length > 0) {
@@ -81,8 +113,12 @@ export function CorrelationStressPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-slate-900">Correlation &amp; Stress</h1>
+        <h1 className="text-2xl font-semibold text-slate-900">Correlation & Stress</h1>
         <AccountSelector accounts={accounts} selectedId={accountId} onChange={handleAccountChange} />
+      </div>
+      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
+        Prefer <strong>Holdings</strong> to stress your real book. Paste mode is a lab tool with illustrative series —
+        not a live broker stream and not investment advice.
       </div>
 
       <Card title="Inputs">
@@ -196,7 +232,11 @@ export function CorrelationStressPage() {
       <StatTile
         label="Portfolio Impact"
         value={data ? `${(data.stress_propagation.portfolio_impact_pct * 100).toFixed(2)}%` : "—"}
-        hint={data ? `If ${data.stress_propagation.shock_symbol} moves ${(data.stress_propagation.shock_pct * 100).toFixed(0)}%` : undefined}
+        hint={
+          data
+            ? `If ${data.stress_propagation.shock_symbol} moves ${(data.stress_propagation.shock_pct * 100).toFixed(0)}%`
+            : undefined
+        }
       />
 
       <Card title="Position Impacts">
