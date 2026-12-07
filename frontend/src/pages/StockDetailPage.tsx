@@ -82,7 +82,17 @@ function pnlClass(value: number): string {
 }
 
 export function StockDetailPage() {
-  const { symbol = "" } = useParams<{ symbol: string }>();
+  const { symbol: rawSymbol = "" } = useParams<{ symbol: string }>();
+  const market = useMarket();
+  // India instruments are exchange-qualified (NSE:TCS). Bare TCS from old links
+  // is treated as the primary NSE listing so price history and fundamentals join.
+  const symbol = (() => {
+    const s = decodeURIComponent(rawSymbol).trim().toUpperCase();
+    if (market.code === "IN" && s && !s.includes(":") && !s.startsWith("^")) {
+      return `NSE:${s}`;
+    }
+    return s;
+  })();
   const etf = isEtf(symbol);
   const [searchParams] = useSearchParams();
   const accountId = searchParams.get("accountId") ? Number(searchParams.get("accountId")) : null;
@@ -92,7 +102,7 @@ export function StockDetailPage() {
   const { priceHistory, loading: priceLoading, error: priceError } = usePriceHistory(symbol);
   const prices = useMemo(() => priceHistory.points.map((p) => p.close_price), [priceHistory]);
 
-  const research = Boolean(useMarket().features.research);
+  const research = Boolean(market.features.research);
   const { data: companySynopsis, loading: synopsisLoading, error: synopsisError } = useCompanySynopsis(
     research ? symbol : undefined,
   );
