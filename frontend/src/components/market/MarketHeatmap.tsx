@@ -56,13 +56,15 @@ export function MarketHeatmap({
         {sorted.map((item) => (
           <Link
             key={item.symbol}
-            to={`/stock/${item.symbol}`}
+            to={`/stock/${encodeURIComponent(item.symbol)}`}
             className={`flex aspect-square flex-col items-center justify-center rounded-lg p-1.5 text-center transition hover:opacity-90 hover:ring-2 hover:ring-brand-400 ${
               cellColor(item.changePct)
             }`}
             title={`${item.symbol}${item.name ? ` · ${item.name}` : ""}: ${item.changePct >= 0 ? "+" : ""}${item.changePct.toFixed(2)}%`}
           >
-            <span className="text-xs font-semibold leading-tight">{item.symbol}</span>
+            <span className="text-xs font-semibold leading-tight">
+              {item.symbol.includes(":") ? item.symbol.split(":")[1] : item.symbol}
+            </span>
             <span className="text-[10px] font-medium leading-tight">
               {item.changePct >= 0 ? "+" : ""}
               {item.changePct.toFixed(1)}%
