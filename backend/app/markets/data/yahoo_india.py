@@ -18,7 +18,20 @@ from app.markets.data.base import EodRow
 from app.markets.listings import split_listing
 
 YAHOO_SUFFIX = {"NSE": ".NS", "BSE": ".BO"}
-INDEX_SYMBOLS = {"NIFTY50": "^NSEI", "SENSEX": "^BSESN"}
+INDEX_SYMBOLS = {
+    "NIFTY50": "^NSEI",
+    "SENSEX": "^BSESN",
+    "NIFTYBANK": "^NSEBANK",
+    "NIFTYMIDCAP": "^NSEMDCP50",
+    "INDIAVIX": "^INDIAVIX",
+    "NIFTYIT": "^CNXIT",
+    "NIFTYFMCG": "^CNXFMCG",
+    "NIFTYPHARMA": "^CNXPHARMA",
+    "NIFTYAUTO": "^CNXAUTO",
+    "NIFTYMETAL": "^CNXMETAL",
+    "NIFTYENERGY": "^CNXENERGY",
+    "NIFTYREALTY": "^CNXREALTY",
+}
 
 
 def to_yahoo_symbol(symbol: str) -> str:

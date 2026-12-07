@@ -11,6 +11,18 @@ import yfinance as yf
 
 from app.core.exceptions import ExternalServiceError
 from app.market_data.cache import cache_get, cache_set
+from app.markets.registry import get_market
+
+
+def _vendor_symbol(symbol: str) -> str:
+    """Yahoo chart/info symbol for this deployment (NSE:TCS -> TCS.NS on India)."""
+    symbol = symbol.upper().strip()
+    if get_market().code == "IN":
+        from app.markets.data.yahoo_india import to_yahoo_symbol
+
+        return to_yahoo_symbol(symbol)
+    return symbol
+
 
 FUNDAMENTALS_CACHE_TTL_SECONDS = 21600
 RECENT_DIVIDENDS_LIMIT = 8
@@ -71,8 +83,9 @@ def get_fundamentals(symbol: str) -> dict:
     if cached is not None:
         return cached
 
+    vendor = _vendor_symbol(symbol)
     try:
-        ticker = yf.Ticker(symbol)
+        ticker = yf.Ticker(vendor)
         info = ticker.get_info()
         try:
             dividends = ticker.dividends
