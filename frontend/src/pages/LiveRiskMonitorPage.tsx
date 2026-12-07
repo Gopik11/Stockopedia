@@ -38,10 +38,11 @@ export function LiveRiskMonitorPage() {
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
-        This stream tracks a fixed reference basket ({basket.join(", ")}) simulated in real time
-        {market.code === "IN" ? " on NSE hours (9:15–15:30 IST)" : ""} — it is{" "}
-        <strong>not scoped to your account's real holdings</strong>. StockNova doesn't yet have a live intraday feed
-        for arbitrary held symbols; see Holdings for your real, end-of-day-priced positions.
+        This stream tracks a <strong>fixed reference basket</strong> ({basket.join(", ")}) simulated in real time
+        {market.code === "IN" ? " on NSE hours (9:15–15:30 IST)" : ""} —{" "}
+        <strong>not your account holdings</strong>. There is no live intraday feed for arbitrary held symbols yet.
+        Use <a className="font-semibold underline" href="/holdings">Holdings</a> for end-of-day positions and{" "}
+        <a className="font-semibold underline" href="/correlation-stress">Correlation & Stress</a> to shock your real book.
       </div>
 
       <Card title="Drift Indicators">
