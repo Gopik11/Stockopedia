@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { AlertsList } from "../components/alerts/AlertsList";
 import { RiskDriftIndicators } from "../components/market/RiskDriftIndicators";
 import { Card } from "../components/ui/Card";
@@ -41,8 +42,9 @@ export function LiveRiskMonitorPage() {
         This stream tracks a <strong>fixed reference basket</strong> ({basket.join(", ")}) simulated in real time
         {market.code === "IN" ? " on NSE hours (9:15–15:30 IST)" : ""} —{" "}
         <strong>not your account holdings</strong>. There is no live intraday feed for arbitrary held symbols yet.
-        Use <a className="font-semibold underline" href="/holdings">Holdings</a> for end-of-day positions and{" "}
-        <a className="font-semibold underline" href="/correlation-stress">Correlation & Stress</a> to shock your real book.
+        Use <Link className="font-semibold underline" to="/holdings">Holdings</Link> for end-of-day positions and{" "}
+        <Link className="font-semibold underline" to="/predict/stress">Correlation & Stress</Link> to shock your real
+        book.
       </div>
 
       <Card title="Drift Indicators">
