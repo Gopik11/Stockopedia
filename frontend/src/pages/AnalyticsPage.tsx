@@ -46,6 +46,10 @@ export function AnalyticsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-slate-900">Analytics</h1>
+      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
+        Lab calculator for pasted price or return series. It is <strong>not</strong> wired to your holdings —
+        use Holdings and Benchmark Comparison for book-level results. Descriptive only — not investment advice.
+      </div>
 
       <Card title="Price Series">
         <textarea
@@ -56,7 +60,7 @@ export function AnalyticsPage() {
         />
         <div className="mt-3 flex items-center gap-3">
           <Button onClick={handleCompute} disabled={volatility.loading || drawdown.loading}>
-            Compute Volatility &amp; Drawdown
+            Compute Volatility & Drawdown
           </Button>
         </div>
         {volatility.error && <ErrorBanner message={volatility.error.message} />}
