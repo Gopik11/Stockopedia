@@ -19,6 +19,17 @@ import yfinance as yf
 
 from app.core.exceptions import ExternalServiceError
 from app.market_data.cache import cache_get, cache_set
+from app.markets.registry import get_market
+
+
+def _vendor_symbol(symbol: str) -> str:
+    symbol = symbol.upper().strip()
+    if get_market().code == "IN":
+        from app.markets.data.yahoo_india import to_yahoo_symbol
+
+        return to_yahoo_symbol(symbol)
+    return symbol
+
 
 NEWS_CACHE_TTL_SECONDS = 1800  # 30m
 
@@ -30,8 +41,9 @@ def get_news(symbol: str, limit: int = 10) -> list[dict]:
     if cached is not None:
         return cached[:limit]
 
+    vendor = _vendor_symbol(symbol)
     try:
-        raw_items = yf.Ticker(symbol).news
+        raw_items = yf.Ticker(vendor).news
     except Exception as exc:  # yfinance raises a mix of requests/JSON/internal errors, not one type
         raise ExternalServiceError(f"Failed to fetch news for {symbol}: {exc}") from exc
 
