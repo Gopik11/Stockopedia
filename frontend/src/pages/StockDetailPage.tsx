@@ -36,16 +36,35 @@ const PERIODS = [
 
 type Tab = "overview" | "historical" | "financials" | "outlook";
 
-function formatMoney(value: number): string {
-  return formatNumber(value, { maximumFractionDigits: 2 });
+/** Amount in the deployment market currency (USD or INR) — never hardcode $. */
+function formatPrice(value: number): string {
+  return formatCurrency(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function formatUsd(value: number): string {
-  return formatCurrency(value, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
-}
-
-function formatCompactUsd(value: number): string {
+function formatCompact(value: number): string {
   return formatCompactMoney(value);
+}
+
+/** User-facing message for provider failures — never show raw API/vendor text. */
+function friendlyProviderError(message: string, fallback: string): string {
+  const m = (message || "").toLowerCase();
+  if (
+    m.includes("401")
+    || m.includes("403")
+    || m.includes("api key")
+    || m.includes("anthropic")
+    || m.includes("yahoo")
+    || m.includes("currently down")
+    || m.includes("rate limit")
+    || m.includes("timeout")
+    || m.includes("502")
+    || m.includes("503")
+  ) {
+    return fallback;
+  }
+  // Cap length so stack/HTML fragments never surface
+  if (message && message.length > 160) return fallback;
+  return message || fallback;
 }
 
 function formatFundamental(value: number | null, formatter: (v: number) => string): string {
@@ -173,7 +192,7 @@ export function StockDetailPage() {
             </div>
             {latestPrice !== undefined && (
               <div className="mt-2 flex items-baseline gap-3">
-                <span className="text-2xl font-semibold text-slate-900">${latestPrice.toFixed(2)}</span>
+                <span className="text-2xl font-semibold text-slate-900">{formatPrice(latestPrice)}</span>
                 {dayChangePct !== null && (
                   <span className={`text-lg font-medium ${pnlClass(dayChangePct)}`}>
                     {formatPct(dayChangePct, true)}
@@ -205,7 +224,7 @@ export function StockDetailPage() {
             <div>
               <span className="text-slate-500">Mkt Cap</span>{" "}
               <span className="font-medium text-slate-800">
-                {formatFundamental(fundamentals.market_cap ?? null, formatCompactUsd)}
+                {formatFundamental(fundamentals.market_cap ?? null, formatCompact)}
               </span>
             </div>
             <div>
@@ -230,7 +249,7 @@ export function StockDetailPage() {
               <div>
                 <span className="text-slate-500">52w</span>{" "}
                 <span className="font-medium text-slate-800">
-                  ${low52.toFixed(0)}–${high52.toFixed(0)}
+                  {formatPrice(low52)}–{formatPrice(high52)}
                 </span>
               </div>
             )}
@@ -268,7 +287,7 @@ export function StockDetailPage() {
               {synopsisLoading ? (
                 <Spinner />
               ) : synopsisError ? (
-                <ErrorBanner message={synopsisError.message} />
+                <ErrorBanner message={friendlyProviderError(synopsisError.message, "Company overview is temporarily unavailable.")} />
               ) : companySynopsis ? (
                 <p className="text-sm leading-relaxed text-slate-700">{companySynopsis.synopsis}</p>
               ) : (
@@ -281,7 +300,7 @@ export function StockDetailPage() {
             {newsLoading ? (
               <Spinner />
             ) : newsError ? (
-              <ErrorBanner message={newsError.message} />
+              <ErrorBanner message={friendlyProviderError(newsError.message, "News is temporarily unavailable.")} />
             ) : news.length === 0 ? (
               <p className="text-sm text-slate-400">No recent headlines for {symbol} right now.</p>
             ) : (
@@ -310,14 +329,14 @@ export function StockDetailPage() {
             <Card title="Your Position">
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
                 <StatTile label="Quantity" value={formatNumber(position.quantity)} />
-                <StatTile label="Avg Price" value={position.avg_cost.toFixed(2)} />
-                <StatTile label="Invested Value" value={formatMoney(position.invested_value)} />
-                <StatTile label="Current Value" value={formatMoney(position.current_value)} />
+                <StatTile label="Avg Price" value={formatPrice(position.avg_cost)} />
+                <StatTile label="Invested Value" value={formatPrice(position.invested_value)} />
+                <StatTile label="Current Value" value={formatPrice(position.current_value)} />
                 <StatTile
                   label="Unrealised P&L"
                   value={
                     position.unrealized_pnl !== null
-                      ? `${formatMoney(position.unrealized_pnl)} (${formatPct(position.unrealized_pnl_pct ?? 0, true)})`
+                      ? `${formatPrice(position.unrealized_pnl)} (${formatPct(position.unrealized_pnl_pct ?? 0, true)})`
                       : "—"
                   }
                   valueClassName={position.unrealized_pnl !== null ? pnlClass(position.unrealized_pnl) : undefined}
@@ -350,7 +369,7 @@ export function StockDetailPage() {
             <p className="text-sm text-slate-400">No ingested price history yet for {symbol}.</p>
           ) : (
             <>
-              <ForecastLineChart series={chartPrices} labels={chartDates} valueFormatter={formatUsd} />
+              <ForecastLineChart series={chartPrices} labels={chartDates} valueFormatter={formatPrice} />
               {totalReturn !== null && (
                 <p className="mt-2 text-sm text-slate-600">
                   Total return over {prices.length} trading day{prices.length === 1 ? "" : "s"}:{" "}
@@ -359,8 +378,8 @@ export function StockDetailPage() {
               )}
               {high52 !== null && low52 !== null && (
                 <div className="mt-3 flex gap-6 text-sm text-slate-600">
-                  <span>52-week high: <strong>${high52.toFixed(2)}</strong></span>
-                  <span>52-week low: <strong>${low52.toFixed(2)}</strong></span>
+                  <span>52-week high: <strong>{formatPrice(high52)}</strong></span>
+                  <span>52-week low: <strong>{formatPrice(low52)}</strong></span>
                 </div>
               )}
             </>
@@ -439,17 +458,15 @@ export function StockDetailPage() {
               <Card title="Regime & Trend">
                 {regimeData ? (
                   <div className="space-y-3">
-                    <RegimeBadge label={regimeData.current_regime.label} />
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                      <StatTile label="Volatility" value={formatPct(regimeData.current_regime.volatility)} />
-                      <StatTile label="Drawdown" value={formatPct(regimeData.current_regime.drawdown)} />
+                    <RegimeBadge regime={regimeData.regime_label} />
+                    <div className="grid grid-cols-2 gap-4">
                       <StatTile
                         label="Trend (Kalman)"
                         value={`${regimeData.kalman_trend.direction} (${regimeData.kalman_trend.current_trend.toFixed(3)})`}
                       />
                       <StatTile label="Markov State" value={regimeData.markov_switching.current_state} />
                     </div>
-                    <ForecastLineChart series={regimeData.kalman_trend.level} color="#0891b2" valueFormatter={formatUsd} />
+                    <ForecastLineChart series={regimeData.kalman_trend.level} color="#0891b2" valueFormatter={formatPrice} />
                   </div>
                 ) : (
                   <p className="text-sm text-slate-400">Run the analysis to see the current regime.</p>
@@ -459,7 +476,7 @@ export function StockDetailPage() {
               {research && (
                 <Card title="ML Directional Signal">
                   {mlData ? (
-                    <MLSignalGauge  
+                    <MLSignalGauge
                       probabilityUp={mlData.probability_up ?? 0}
                       probabilityDown={mlData.probability_down ?? 0}
                     />
