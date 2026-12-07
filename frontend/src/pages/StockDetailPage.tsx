@@ -62,7 +62,6 @@ function friendlyProviderError(message: string, fallback: string): string {
   ) {
     return fallback;
   }
-  // Cap length so stack/HTML fragments never surface
   if (message && message.length > 160) return fallback;
   return message || fallback;
 }
@@ -458,8 +457,10 @@ export function StockDetailPage() {
               <Card title="Regime & Trend">
                 {regimeData ? (
                   <div className="space-y-3">
-                    <RegimeBadge regime={regimeData.regime_label} />
-                    <div className="grid grid-cols-2 gap-4">
+                    <RegimeBadge label={regimeData.current_regime.label} />
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                      <StatTile label="Volatility" value={formatPct(regimeData.current_regime.volatility)} />
+                      <StatTile label="Drawdown" value={formatPct(regimeData.current_regime.drawdown)} />
                       <StatTile
                         label="Trend (Kalman)"
                         value={`${regimeData.kalman_trend.direction} (${regimeData.kalman_trend.current_trend.toFixed(3)})`}
