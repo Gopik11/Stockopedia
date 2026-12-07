@@ -12,6 +12,9 @@ name: Deploy to VPS
 # Assumes the one-time manual setup already happened on the server: a real
 # .env in ~/stocknova (untouched by git pull, since .env is gitignored) — see
 # the backend README's deployment section for that setup.
+#
+# If ~/stocknova-in/.env exists, the same verified commit is also built into
+# the stocknova-in (India) compose project so in.nextiquity.com stays current.
 
 on:
   workflow_run:
@@ -98,6 +101,21 @@ jobs:
           git merge --ff-only "$TARGET"
           docker compose -p stocknova up -d --build
           docker image prune -f
+      - name: Redeploy India stack when configured
+        if: ${{ github.event.inputs.logs_only != 'true' }}
+        run: |
+          set -euo pipefail
+          # Same code tree as US (~/stocknova after the merge above). Secrets
+          # and ports stay in ~/stocknova-in/.env so India never reuses US
+          # credentials or publish ports.
+          if [ ! -f /root/stocknova-in/.env ]; then
+            echo "No /root/stocknova-in/.env — skipping India redeploy."
+            exit 0
+          fi
+          cd ~/stocknova
+          docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
+            -f docker-compose.yml -f deploy/india-staging/compose.caps.yml up -d --build
+          echo "India stack (stocknova-in) rebuilt from current ~/stocknova."
       - name: Publish apex marketing site
         if: ${{ github.event.inputs.logs_only != 'true' }}
         run: |
