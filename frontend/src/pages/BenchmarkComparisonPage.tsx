@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -11,7 +11,10 @@ import type { BenchmarkComparisonResponse } from "../api/types";
 import { useMarket } from "../market/MarketProvider";
 
 // Extra quick picks per market; the market benchmark always comes first.
-const EXTRA_BENCHMARKS: Record<string, string[]> = { US: ["QQQ"] };
+const EXTRA_BENCHMARKS: Record<string, string[]> = {
+  US: ["QQQ", "IWM", "SPY"],
+  IN: ["NIFTYBEES", "BANKBEES"],
+};
 
 function formatPct(value: number): string {
   return `${(value * 100).toFixed(2)}%`;
@@ -28,8 +31,8 @@ function describeResult(result: BenchmarkComparisonResponse): string {
   const excessPct = formatPct(Math.abs(result.excess_return));
   const lines = [
     outperformed
-      ? `Your portfolio has outperformed ${result.benchmark_symbol} by ${excessPct} over this period.`
-      : `Your portfolio has underperformed ${result.benchmark_symbol} by ${excessPct} over this period.`,
+      ? `Your portfolio has outperformed ${result.benchmark_symbol} by ${excessPct} over this period (excess return).`
+      : `Your portfolio has underperformed ${result.benchmark_symbol} by ${excessPct} over this period (excess return).`,
   ];
 
   if (result.beta !== null) {
@@ -65,14 +68,21 @@ function describeResult(result: BenchmarkComparisonResponse): string {
 export function BenchmarkComparisonPage() {
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) {
+      setAccountId(accounts[0].id);
+    }
+  }, [accounts, accountId]);
+
   const market = useMarket();
   const quickBenchmarks = [market.benchmark.symbol, ...(EXTRA_BENCHMARKS[market.code] ?? [])];
   const [benchmarkSymbol, setBenchmarkSymbol] = useState(market.benchmark.symbol);
   const { data, loading, error, compare } = useBenchmarkComparison();
 
   async function handleCompare() {
-    if (!accountId) return;
-    await compare(accountId, benchmarkSymbol);
+    if (!resolvedAccountId) return;
+    await compare(resolvedAccountId, benchmarkSymbol);
   }
 
   return (
@@ -80,15 +90,16 @@ export function BenchmarkComparisonPage() {
       <h1 className="text-2xl font-semibold text-slate-900">Benchmark Comparison</h1>
       <p className="text-sm text-slate-500">
         Compares your account's real, cost-basis-weighted return against a real market index over the same
-        real, ingested price history — not the equal-weighted proxy used internally elsewhere in this app for
-        factor-model purposes.
+        ingested price history. <strong>Total return</strong> is absolute; <strong>excess return</strong> is
+        portfolio minus benchmark over the aligned window — not the equal-weighted proxy used elsewhere for
+        factor models.
       </p>
 
       <Card title="Compare">
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Account</label>
-            <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+            <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={setAccountId} />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -117,7 +128,7 @@ export function BenchmarkComparisonPage() {
               ))}
             </div>
           </div>
-          <Button onClick={handleCompare} disabled={!accountId || loading}>
+          <Button onClick={handleCompare} disabled={!resolvedAccountId || loading}>
             {loading ? "Comparing…" : "Compare"}
           </Button>
         </div>
@@ -140,19 +151,20 @@ export function BenchmarkComparisonPage() {
           <Card title="Summary">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <StatTile
-                label="Total Return"
+                label="Portfolio return (absolute)"
                 value={formatPct(data.total_portfolio_return)}
                 valueClassName={pnlClass(data.total_portfolio_return)}
               />
               <StatTile
-                label={`${data.benchmark_symbol} Return`}
+                label={`${data.benchmark_symbol} return (absolute)`}
                 value={formatPct(data.total_benchmark_return)}
                 valueClassName={pnlClass(data.total_benchmark_return)}
               />
               <StatTile
-                label="Excess Return"
+                label="Excess return (relative)"
                 value={formatPct(data.excess_return)}
                 valueClassName={pnlClass(data.excess_return)}
+                hint="portfolio − benchmark over the same dates"
               />
               <StatTile label="Beta" value={data.beta !== null ? data.beta.toFixed(2) : "—"} />
             </div>
