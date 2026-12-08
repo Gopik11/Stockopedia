@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
@@ -43,12 +43,16 @@ function parseWeights(input: string): Record<string, number> {
 export function FactorModelPage() {
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const { positions } = usePositions(accountId ?? undefined);
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) setAccountId(accounts[0].id);
+  }, [accounts, accountId]);
 
-  const [returnsInput, setReturnsInput] = useState(
-    "AAPL: 0.01, 0.02, -0.01, 0.03, 0.00, 0.015, -0.02, 0.01\nMSFT: 0.005, 0.015, -0.02, 0.02, 0.01, 0.01, -0.015, 0.02",
-  );
-  const [weightsInput, setWeightsInput] = useState("AAPL: 60\nMSFT: 40");
+  const { positions } = usePositions(resolvedAccountId ?? undefined);
+
+  // No hardcoded AAPL/MSFT samples — paste series, or load weights from the book.
+  const [returnsInput, setReturnsInput] = useState("");
+  const [weightsInput, setWeightsInput] = useState("");
 
   const { data, loading, error, compute } = useFactorExposure();
 
@@ -59,6 +63,15 @@ export function FactorModelPage() {
     setWeightsInput(formatWeights(weights));
   }
 
+  useEffect(() => {
+    if (positions.length > 0 && !weightsInput.trim()) {
+      const weights = Object.fromEntries(
+        positions.map((position) => [position.instrument.symbol, position.quantity * position.avg_cost]),
+      );
+      setWeightsInput(formatWeights(weights));
+    }
+  }, [positions, weightsInput]);
+
   async function handleCompute() {
     await compute({
       instrument_returns: parseReturnsBySymbol(returnsInput),
@@ -68,30 +81,23 @@ export function FactorModelPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-900">Factor Model</h1>
-        <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+        <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={setAccountId} />
       </div>
 
-      <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-        <p className="mb-1 font-medium">What this page does</p>
-        <p className="mb-2">
-          A factor model explains your portfolio's returns in terms of exposure to a handful of broad,
-          well-known market forces — <strong>Market, Size, Value, Momentum, and Quality</strong> — instead
-          of just which stocks you happen to own. It answers questions like "is my risk mostly just the
-          overall market, or am I really making a bet on small-cap / momentum stocks?"
+      <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status">
+        <p>
+          <strong>Lab tool.</strong> Position weights can load from your selected account. Factor{" "}
+          <em>return series</em> must still be pasted — this deployment has no live MSCI/Fama–French feed,
+          so any synthetic series is for math testing only, not a real factor read on your book.
         </p>
         <p>
-          <strong>Why it isn't fully tied to your real portfolio yet:</strong> this app doesn't have a live
-          subscription to a real factor-data provider (like MSCI Barra or a Fama-French dataset), so the
-          factor return series below is a synthetic, deterministic stand-in — useful for testing the math,
-          not a real read on your actual factor exposure. Your position <em>weights</em> are real, though —
-          click "Load Weights from Positions" below to pull them from your selected account. For a version
-          that computes real betas against real ingested price history instead, see{" "}
+          Prefer betas against real ingested prices? Use{" "}
           <Link to="/predict/factors" className="underline">
             Factor Forecast
           </Link>{" "}
-          under Predictive Intelligence in the sidebar.
+          under Predictive Intelligence.
         </p>
       </div>
 
@@ -102,6 +108,7 @@ export function FactorModelPage() {
         <textarea
           className="mb-3 w-full rounded-lg border border-slate-300 p-3 font-mono text-xs"
           rows={4}
+          placeholder={"RELIANCE: 0.01, -0.02, ...\nTCS: 0.005, 0.01, ..."}
           value={returnsInput}
           onChange={(e) => setReturnsInput(e.target.value)}
         />
@@ -111,11 +118,12 @@ export function FactorModelPage() {
         <textarea
           className="w-full rounded-lg border border-slate-300 p-3 font-mono text-xs"
           rows={3}
+          placeholder="Loaded from positions when an account is selected"
           value={weightsInput}
           onChange={(e) => setWeightsInput(e.target.value)}
         />
         <div className="mt-3 flex items-center gap-3">
-          <Button onClick={handleCompute} disabled={loading}>
+          <Button onClick={handleCompute} disabled={loading || !returnsInput.trim() || !weightsInput.trim()}>
             {loading ? "Computing…" : "Compute Factor Exposure"}
           </Button>
           <Button variant="secondary" onClick={loadWeightsFromPositions} disabled={positions.length === 0}>
