@@ -74,6 +74,7 @@ describe("India copy on shared pages", () => {
       end_prices: { "NSE:TCS": 3550, "NSE:HDFCBANK": 1560 },
       start_weights: { "NSE:TCS": 60, "NSE:HDFCBANK": 40 },
       sectors: { "NSE:TCS": "Information Technology", "NSE:HDFCBANK": "Financial Services" },
+      benchmark_return: 0,
     });
   });
 
