@@ -13,12 +13,19 @@ def get_market_profile() -> dict:
     currency, locale, timezone, benchmark, brand, disclaimer and which
     features this deployment can offer at all. `capabilities` are the
     deployment's own opt-in switches (not market facts), so the UI only shows
-    what this server will actually serve."""
+    what this server will actually serve.
+
+    Capabilities are AND-gated with the market profile: a mis-set
+    ENABLE_RECOMMENDATIONS=true on India must not advertise Buy/Hold/Sell or
+    research-style graphs when `features.research` is off (SEBI)."""
+    market = get_market()
+    research_allowed = bool(market.features.get("research", False))
     return {
-        **get_market().public_dict(),
+        **market.public_dict(),
         "capabilities": {
-            "langgraph": settings.ENABLE_LANGGRAPH_GRAPHS,
-            "recommendations": settings.ENABLE_RECOMMENDATIONS,
+            # Graphs that imply analysis/advice stay off with research.
+            "langgraph": bool(settings.ENABLE_LANGGRAPH_GRAPHS) and research_allowed,
+            "recommendations": bool(settings.ENABLE_RECOMMENDATIONS) and research_allowed,
         },
     }
 

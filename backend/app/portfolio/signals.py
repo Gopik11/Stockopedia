@@ -19,7 +19,7 @@ one-line explanation quoting the numbers it used:
 
 Recommendations (Buy / Hold / Sell) are a transparent sum of those signals and
 are only produced when the deployment enables them
-(settings.ENABLE_RECOMMENDATIONS); they always carry their reasons and a
+(settings.ENABLE_RECOMMENDATIONS and the market allows research); they always carry their reasons and a
 disclaimer.
 """
 
@@ -278,7 +278,8 @@ def portfolio_signals(db: Session, summary, today: date | None = None) -> dict:
     """Signals for each position in a PortfolioMarketSummary, plus the
     attention list. `summary.positions` carry weights via current_value."""
     today = today or date.today()
-    enable_recs = settings.ENABLE_RECOMMENDATIONS
+    # Market research flag is the hard SEBI/compliance gate; env alone is not enough.
+    enable_recs = bool(settings.ENABLE_RECOMMENDATIONS) and bool(get_market().features.get("research", False))
     regime = market_regime(db)
     positions = summary.positions
     total_value = sum(p.current_value for p in positions) or 0.0
