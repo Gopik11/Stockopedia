@@ -55,7 +55,11 @@ describe("India copy on shared pages", () => {
   });
 
   it("names the NSE basket and Indian hours on the Risk Monitor", () => {
-    render(<LiveRiskMonitorPage />);
+    render(
+      <MemoryRouter>
+        <LiveRiskMonitorPage />
+      </MemoryRouter>,
+    );
     expect(screen.getByText(/NSE:RELIANCE, NSE:TCS, NSE:HDFCBANK, NSE:INFY/)).toBeInTheDocument();
     expect(screen.getByText(/9:15–15:30 IST/)).toBeInTheDocument();
     expect(screen.queryByText(/AAPL/)).toBeNull();
