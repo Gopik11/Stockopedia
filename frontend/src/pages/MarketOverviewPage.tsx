@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MarketHeatmap, type HeatmapItem } from "../components/market/MarketHeatmap";
 import { Card } from "../components/ui/Card";
+import { Button } from "../components/ui/Button";
 import { StatTile } from "../components/ui/StatTile";
 import { Spinner } from "../components/ui/Spinner";
 import { useMarket } from "../market/MarketProvider";
 import { apiRequest } from "../api/client";
 
-type IndexTile = { symbol: string; name: string; change: number | null; level: number | null };
+type IndexTile = { symbol: string; name: string; change: number | null; level: number | null; as_of?: string | null };
 
 type Snapshot = {
   market: string;
@@ -16,6 +17,7 @@ type Snapshot = {
   movers: HeatmapItem[];
   as_of?: string;
   source?: string;
+  delay?: string;
 };
 
 const FALLBACK_US: IndexTile[] = [
@@ -35,49 +37,80 @@ export function MarketOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
+    // Public snapshot — avoid hanging forever if auth refresh stalls.
+    const timer = window.setTimeout(() => {
+      if (!cancelled) {
+        setLoading(false);
+        setError((prev) => prev ?? "Snapshot timed out — try again");
+      }
+    }, 20000);
+
     apiRequest<Snapshot>("/market/snapshot", { skipAuthRefresh: true })
       .then((data) => {
-        if (!cancelled) setSnapshot(data);
+        if (!cancelled) {
+          setSnapshot(data);
+          setError(null);
+        }
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message || "Could not load live snapshot");
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load live snapshot");
       })
       .finally(() => {
+        window.clearTimeout(timer);
         if (!cancelled) setLoading(false);
       });
+
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, []);
+
+  useEffect(() => load(), [load]);
 
   const fallback = market.code === "IN" ? FALLBACK_IN : FALLBACK_US;
   const indices = snapshot?.indices?.length ? snapshot.indices : fallback;
   const sectors = snapshot?.sectors ?? [];
   const movers = snapshot?.movers ?? [];
   const live = Boolean(snapshot && !error);
+  const asOf = snapshot?.as_of;
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Market Overview</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {market.name} indices, sector heatmap, and notable movers.
+            {market.name} indices, sector heatmap, and notable movers — inputs for research and portfolio
+            context, not a trade order ticket.
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
             {live
-              ? ` Live EOD from ${snapshot?.source ?? "market data"}.`
-              : " Illustrative context until a live feed responds."}{" "}
-            Not a recommendation to trade.
+              ? `Source: ${snapshot?.source ?? "market data"} · As of: ${asOf ?? "latest EOD"}${snapshot?.delay ? ` · ${snapshot.delay}` : ""}`
+              : loading
+                ? "Loading latest EOD snapshot…"
+                : "Live feed unavailable — showing limited fallback tiles."}
           </p>
         </div>
-        <Link to="/dashboard" className="text-sm text-brand-600 hover:underline">
-          ← Daily Intelligence
-        </Link>
+        <div className="flex items-center gap-3">
+          <Button variant="secondary" onClick={() => load()} disabled={loading}>
+            {loading ? "Refreshing…" : "Refresh"}
+          </Button>
+          <Link to="/dashboard" className="text-sm text-brand-600 hover:underline">
+            ← Daily Intelligence
+          </Link>
+        </div>
       </div>
 
-      {loading && <Spinner />}
+      {loading && !snapshot && (
+        <div className="flex items-center gap-2 text-sm text-slate-500">
+          <Spinner /> Loading market snapshot…
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {indices.map((idx) => (
@@ -90,7 +123,13 @@ export function MarketOverviewPage() {
                 ? `${idx.change >= 0 ? "+" : ""}${idx.change.toFixed(2)}%`
                 : "—"
             }
-            valueClassName={idx.change != null && idx.change >= 0 ? "text-green-600" : idx.change != null ? "text-red-600" : undefined}
+            valueClassName={
+              idx.change != null && idx.change >= 0
+                ? "text-green-600"
+                : idx.change != null
+                  ? "text-red-600"
+                  : undefined
+            }
           />
         ))}
       </div>
@@ -108,14 +147,19 @@ export function MarketOverviewPage() {
       />
 
       {error && (
-        <p className="text-xs text-amber-600">Live snapshot unavailable ({error}). Showing limited fallback.</p>
+        <p className="text-xs text-amber-700">
+          Live snapshot issue: {error}. Values without a live feed show as unavailable — we do not invent moves.{" "}
+          <button type="button" className="underline" onClick={() => load()}>
+            Retry
+          </button>
+        </p>
       )}
 
       <Card title="How to use this">
         <ul className="space-y-1.5 text-sm text-slate-600">
           <li>• Benchmark for this deployment: {market.benchmark.label}.</li>
           <li>• Exchanges: {market.exchanges.join(", ")} · Currency: {market.currency}.</li>
-          <li>• Pair with your holdings for portfolio-specific context.</li>
+          <li>• Pair with holdings and signals for research — decisions remain yours.</li>
         </ul>
         <p className="mt-3 text-xs text-slate-400">{market.disclaimer}</p>
       </Card>

@@ -82,6 +82,23 @@ def _latest_level(rows: list[dict[str, Any]]) -> float | None:
     return float(rows[-1]["close"])
 
 
+def _latest_date(rows: list[dict[str, Any]]) -> str | None:
+    """Best-effort session date from the provider row (ISO date string)."""
+    if not rows:
+        return None
+    last = rows[-1]
+    for key in ("date", "as_of", "session", "timestamp"):
+        val = last.get(key)
+        if val is None:
+            continue
+        text = str(val)
+        # Prefer YYYY-MM-DD prefix when a full timestamp is present.
+        if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+            return text[:10]
+        return text
+    return None
+
+
 def build_snapshot() -> dict[str, Any]:
     market = get_market()
     is_india = market.code == "IN"
@@ -92,44 +109,60 @@ def build_snapshot() -> dict[str, Any]:
     else:
         index_defs, sector_defs, mover_syms = _US_INDICES, _US_SECTORS, _US_MOVERS
 
+    as_of_dates: list[str] = []
+
     indices = []
     for symbol, name in index_defs:
         try:
             rows = provider.fetch_eod(symbol, range_="5d")
+            d = _latest_date(rows)
+            if d:
+                as_of_dates.append(d)
             indices.append(
                 {
                     "symbol": symbol,
                     "name": name,
                     "level": _latest_level(rows),
                     "change": _pct_change(rows),
+                    "as_of": d,
                 }
             )
         except Exception:
-            indices.append({"symbol": symbol, "name": name, "level": None, "change": None})
+            indices.append({"symbol": symbol, "name": name, "level": None, "change": None, "as_of": None})
 
     sectors = []
     for symbol, name in sector_defs:
         try:
             rows = provider.fetch_eod(symbol, range_="5d")
             chg = _pct_change(rows)
-            sectors.append({"symbol": symbol, "name": name, "changePct": chg or 0.0, "sector": name})
+            d = _latest_date(rows)
+            if d:
+                as_of_dates.append(d)
+            sectors.append({"symbol": symbol, "name": name, "changePct": chg or 0.0, "sector": name, "as_of": d})
         except Exception:
-            sectors.append({"symbol": symbol, "name": name, "changePct": 0.0, "sector": name})
+            sectors.append({"symbol": symbol, "name": name, "changePct": 0.0, "sector": name, "as_of": None})
 
     movers = []
     for symbol in mover_syms:
         try:
             rows = provider.fetch_eod(symbol, range_="5d")
             chg = _pct_change(rows)
-            movers.append({"symbol": symbol, "name": symbol, "changePct": chg or 0.0})
+            d = _latest_date(rows)
+            if d:
+                as_of_dates.append(d)
+            movers.append({"symbol": symbol, "name": symbol, "changePct": chg or 0.0, "as_of": d})
         except Exception:
-            movers.append({"symbol": symbol, "name": symbol, "changePct": 0.0})
+            movers.append({"symbol": symbol, "name": symbol, "changePct": 0.0, "as_of": None})
+
+    # Prefer the most recent concrete session date; fall back to a clear label.
+    as_of = max(as_of_dates) if as_of_dates else "latest EOD"
 
     return {
         "market": market.code,
         "indices": indices,
         "sectors": sectors,
         "movers": movers,
-        "as_of": "latest EOD",
+        "as_of": as_of,
         "source": provider.name,
+        "delay": "EOD — not live intraday",
     }
