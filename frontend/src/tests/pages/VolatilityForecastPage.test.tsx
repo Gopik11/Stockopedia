@@ -53,17 +53,20 @@ vi.mock("../../hooks/usePredictive", () => ({
 }));
 
 describe("VolatilityForecastPage", () => {
-  it("defaults to Paste Data mode with no account selected", () => {
+  it("defaults to My Holdings when an account is available", async () => {
     render(
       <MemoryRouter>
         <VolatilityForecastPage />
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    // Holdings is the default mode; paste textarea is hidden until user switches.
+    expect(screen.getByRole("button", { name: "My Holdings" })).toHaveClass(/brand/);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(await screen.findByText("AAPL")).toBeInTheDocument();
   });
 
-  it("switches to holdings mode and runs the forecast against real held-position prices", async () => {
+  it("runs the forecast against real held-position prices", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -71,12 +74,22 @@ describe("VolatilityForecastPage", () => {
       </MemoryRouter>,
     );
 
-    await user.selectOptions(screen.getByRole("combobox"), "1");
-
     expect(await screen.findByText("AAPL")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /run forecast/i }));
 
     expect(compute).toHaveBeenCalledWith({ prices: [100, 101, 102, 103] });
+  });
+
+  it("shows paste textarea when switching to Paste Data", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <VolatilityForecastPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Paste Data" }));
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
   });
 });
