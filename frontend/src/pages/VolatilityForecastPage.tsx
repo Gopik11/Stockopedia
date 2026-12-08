@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -29,23 +29,21 @@ export function VolatilityForecastPage() {
 
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const [mode, setMode] = useState<"holdings" | "paste">("paste");
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) setAccountId(accounts[0].id);
+  }, [accounts, accountId]);
+  const [mode, setMode] = useState<"holdings" | "paste">("holdings");
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
-  const { portfolioData, loading: portfolioLoading } = usePortfolioData(accountId);
+  const { portfolioData, loading: portfolioLoading } = usePortfolioData(resolvedAccountId);
 
   const holdingSymbols = portfolioData?.symbols ?? [];
   const activeSymbol = selectedSymbol ?? holdingSymbols[0] ?? null;
   const canRunFromHoldings = mode === "holdings" && activeSymbol !== null;
 
-  // Real ingested dates for the active symbol, when in "My Holdings" mode —
-  // undefined in "Paste Data" mode, since pasted numbers have no real date.
   const activeDates =
     mode === "holdings" && activeSymbol && portfolioData ? portfolioData.dates_by_symbol[activeSymbol] : undefined;
 
-  // A trailing/rolling series (EWMA, rolling realized vol, ...) always ends on
-  // the same most-recent date the price history does — slicing the last N
-  // dates off the full date array lines up with it exactly, regardless of the
-  // specific window size used to compute that series.
   function labelsFor(series: number[]): string[] | undefined {
     return activeDates?.slice(-series.length);
   }
@@ -71,7 +69,7 @@ export function VolatilityForecastPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-900">Volatility Forecast</h1>
-        <AccountSelector accounts={accounts} selectedId={accountId} onChange={handleAccountChange} />
+        <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={handleAccountChange} />
       </div>
 
       <Card title="Data Source">
@@ -98,7 +96,7 @@ export function VolatilityForecastPage() {
 
         {mode === "holdings" ? (
           <div>
-            {accountId === null ? (
+            {resolvedAccountId === null ? (
               <p className="text-sm text-slate-400">Select an account above to forecast from its real held-position price history.</p>
             ) : portfolioLoading ? (
               <p className="text-sm text-slate-400">Loading real price history…</p>
@@ -147,10 +145,7 @@ export function VolatilityForecastPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile label="EWMA Current" value={data ? `${(data.ewma_current * 100).toFixed(1)}%` : "—"} />
-        <StatTile
-          label="GARCH Persistence (α+β)"
-          value={data ? data.garch.persistence.toFixed(3) : "—"}
-        />
+        <StatTile label="GARCH Persistence (α+β)" value={data ? data.garch.persistence.toFixed(3) : "—"} />
         <StatTile label="EGARCH γ (asymmetry)" value={data ? data.egarch.gamma.toFixed(3) : "—"} />
       </div>
 

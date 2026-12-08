@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -25,9 +25,13 @@ export function RegimeDetectionPage() {
 
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const [mode, setMode] = useState<"holdings" | "paste">("paste");
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) setAccountId(accounts[0].id);
+  }, [accounts, accountId]);
+  const [mode, setMode] = useState<"holdings" | "paste">("holdings");
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
-  const { portfolioData, loading: portfolioLoading } = usePortfolioData(accountId);
+  const { portfolioData, loading: portfolioLoading } = usePortfolioData(resolvedAccountId);
 
   const holdingSymbols = portfolioData?.symbols ?? [];
   const activeSymbol = selectedSymbol ?? holdingSymbols[0] ?? null;
@@ -51,7 +55,7 @@ export function RegimeDetectionPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-900">Regime Detection</h1>
-        <AccountSelector accounts={accounts} selectedId={accountId} onChange={handleAccountChange} />
+        <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={handleAccountChange} />
       </div>
 
       <Card title="Data Source">
@@ -78,7 +82,7 @@ export function RegimeDetectionPage() {
 
         {mode === "holdings" ? (
           <div>
-            {accountId === null ? (
+            {resolvedAccountId === null ? (
               <p className="text-sm text-slate-400">Select an account above to detect the regime from its real held-position price history.</p>
             ) : portfolioLoading ? (
               <p className="text-sm text-slate-400">Loading real price history…</p>
