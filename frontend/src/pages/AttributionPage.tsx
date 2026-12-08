@@ -15,7 +15,7 @@ function splitLine(line: string): [string, string | undefined] {
   return at < 0 ? [line, undefined] : [line.slice(0, at), line.slice(at + 1)];
 }
 
-// Sample inputs per market (editable; they only illustrate the format).
+// Sample inputs per market (lab format only — not a live portfolio stream).
 const SAMPLE_INPUTS: Record<string, { start: string; end: string; weights: string; sectors: string }> = {
   US: {
     start: "AAPL: 150\nMSFT: 300",
@@ -58,21 +58,33 @@ export function AttributionPage() {
   const [endPricesInput, setEndPricesInput] = useState(sample.end);
   const [weightsInput, setWeightsInput] = useState(sample.weights);
   const [sectorsInput, setSectorsInput] = useState(sample.sectors);
+  // Decimal form: 0.02 = +2% benchmark over the same window. Empty / 0 means
+  // excess return equals absolute portfolio return (no benchmark subtraction).
+  const [benchmarkReturnInput, setBenchmarkReturnInput] = useState("0");
 
   const { data, loading, error, compute } = useAttribution();
 
   async function handleCompute() {
+    const benchmark_return = Number(benchmarkReturnInput);
     await compute({
       start_prices: parseKeyValuePairs(startPricesInput),
       end_prices: parseKeyValuePairs(endPricesInput),
       start_weights: parseKeyValuePairs(weightsInput),
       sectors: parseSectors(sectorsInput),
+      benchmark_return: Number.isFinite(benchmark_return) ? benchmark_return : 0,
     });
   }
+
+  const benchmarkUsed =
+    data != null ? Math.abs((data.portfolio_return ?? 0) - (data.relative_return ?? 0)) > 1e-12 : false;
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-slate-900">Performance Attribution</h1>
+      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
+        Lab calculator: paste prices/weights for a period. This is <strong>not</strong> your live holdings book.
+        For real portfolio vs index, use <strong>Benchmark Comparison</strong>.
+      </div>
 
       <Card title="Inputs">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -120,6 +132,21 @@ export function AttributionPage() {
               onChange={(e) => setSectorsInput(e.target.value)}
             />
           </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
+              Benchmark return over same window (decimal, e.g. 0.02 for +2%)
+            </label>
+            <input
+              type="number"
+              step="0.001"
+              className="w-full max-w-xs rounded-lg border border-slate-300 p-2 font-mono text-sm"
+              value={benchmarkReturnInput}
+              onChange={(e) => setBenchmarkReturnInput(e.target.value)}
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              Leave at 0 to compute absolute portfolio return only. Excess = portfolio − benchmark.
+            </p>
+          </div>
         </div>
         <div className="mt-3">
           <Button onClick={handleCompute} disabled={loading}>
@@ -130,8 +157,22 @@ export function AttributionPage() {
       </Card>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <StatTile label="Portfolio Return" value={data ? `${(data.portfolio_return * 100).toFixed(2)}%` : "—"} />
-        <StatTile label="Relative Return" value={data ? `${(data.relative_return * 100).toFixed(2)}%` : "—"} />
+        <StatTile
+          label="Portfolio return (absolute)"
+          value={data ? `${(data.portfolio_return * 100).toFixed(2)}%` : "—"}
+          hint="Weighted sum of position returns from the inputs above"
+        />
+        <StatTile
+          label={benchmarkUsed ? "Excess vs benchmark (relative)" : "Excess vs benchmark"}
+          value={data ? `${(data.relative_return * 100).toFixed(2)}%` : "—"}
+          hint={
+            data
+              ? benchmarkUsed
+                ? "portfolio return − benchmark return for the same window"
+                : "Equals absolute return because benchmark return is 0 — enter a benchmark % above to measure excess"
+              : undefined
+          }
+        />
       </div>
 
       <Card title="Sector Attribution">
