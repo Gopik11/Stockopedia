@@ -161,9 +161,7 @@ describe("HoldingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    // Select the account so accountId is set for the modal's TradeForm.
-    await user.selectOptions(screen.getByRole("combobox"), "1");
-
+    // Account is auto-selected (first account). The Trade form BUY/SELL select also has role combobox.
     await user.click(screen.getByRole("button", { name: "Sell" }));
 
     const dialog = await screen.findByRole("dialog", { name: /sell aapl/i });

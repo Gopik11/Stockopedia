@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../auth/useAuth";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
@@ -56,19 +56,26 @@ export function HoldingsPage() {
   const langGraph = useLangGraphAccess();
   const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
+  // Prefer a concrete account so tiles/positions load; Mini is one book.
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) {
+      setAccountId(accounts[0].id);
+    }
+  }, [accounts, accountId]);
   const {
     summary,
     loading: summaryLoading,
     error: summaryError,
     refetch,
-  } = usePositionsSummary(accountId ?? undefined);
+  } = usePositionsSummary(resolvedAccountId ?? undefined);
   const { submit } = useCreateTrade();
   const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
-  const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(accountId ?? undefined);
-  const { signals, refetch: refetchSignals } = usePortfolioSignals(accountId ?? undefined);
+  const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(resolvedAccountId ?? undefined);
+  const { signals, refetch: refetchSignals } = usePortfolioSignals(resolvedAccountId ?? undefined);
   const { runningIngestion, error: ingestionError, runIngestion, results: ingestResults } = useLiveData();
-  const { summary: realized, refetch: refetchRealized } = useRealizedSummary(undefined, accountId ?? undefined);
+  const { summary: realized, refetch: refetchRealized } = useRealizedSummary(undefined, resolvedAccountId ?? undefined);
   const failedFetches = (ingestResults ?? []).filter((r) => r.error);
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
   const [analysisSymbol, setAnalysisSymbol] = useState<string | null>(null);
@@ -107,7 +114,7 @@ export function HoldingsPage() {
         {accountsLoading ? (
           <Spinner />
         ) : (
-          <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+          <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={setAccountId} />
         )}
       </div>
 
@@ -131,6 +138,12 @@ export function HoldingsPage() {
             </li>
           ))}
         </ul>
+        {accounts.length > (accountLimit ?? Number.POSITIVE_INFINITY) && (
+          <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+            This workspace has {accounts.length} accounts but the plan allows {accountLimit}. New accounts cannot be
+            created. Keep one primary book and contact support if you need extras removed or an Enterprise limit.
+          </div>
+        )}
         {atAccountLimit ? (
           <p className="text-sm text-slate-400">
             {accountLimit === 1
@@ -207,7 +220,7 @@ export function HoldingsPage() {
           <PositionsTable
             positions={summary.positions}
             onQuickTrade={(symbol, tradeType) => setQuickTrade({ symbol, tradeType })}
-            accountId={accountId}
+            accountId={resolvedAccountId}
             signals={signals?.positions ?? null}
           />
         )}
@@ -232,13 +245,13 @@ export function HoldingsPage() {
         )}
       </Card>
 
-      {langGraph.research && analysisSymbol && <HoldingsAnalysisCard symbol={analysisSymbol} accountId={accountId} />}
+      {langGraph.research && analysisSymbol && <HoldingsAnalysisCard symbol={analysisSymbol} accountId={resolvedAccountId} />}
 
-      {market.features.research && <ResearchScoresCard accountId={accountId} />}
+      {market.features.research && <ResearchScoresCard accountId={resolvedAccountId} />}
 
       <Card title="Record a Trade">
-        {accountId ? (
-          <TradeForm accountId={accountId} onSubmit={handleTradeSubmit} />
+        {resolvedAccountId ? (
+          <TradeForm accountId={resolvedAccountId} onSubmit={handleTradeSubmit} />
         ) : (
           <p className="text-sm text-slate-400">Select an account above to record a trade.</p>
         )}
@@ -264,10 +277,10 @@ export function HoldingsPage() {
 
       {quickTrade && (
         <Modal title={`${quickTrade.tradeType === "BUY" ? "Buy" : "Sell"} ${quickTrade.symbol}`} onClose={() => setQuickTrade(null)}>
-          {accountId ? (
+          {resolvedAccountId ? (
             <TradeForm
               key={`${quickTrade.symbol}-${quickTrade.tradeType}`}
-              accountId={accountId}
+              accountId={resolvedAccountId}
               initialSymbol={quickTrade.symbol}
               initialTradeType={quickTrade.tradeType}
               onSubmit={handleTradeSubmit}

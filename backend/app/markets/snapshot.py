@@ -39,6 +39,8 @@ _INDIA_MOVERS = [
     "NSE:BHARTIARTL", "NSE:ITC", "NSE:LT", "NSE:KOTAKBANK", "NSE:HINDUNILVR",
     "NSE:AXISBANK", "NSE:BAJFINANCE", "NSE:MARUTI", "NSE:TATAMOTORS",
     "NSE:ASIANPAINT", "NSE:SUNPHARMA", "NSE:TITAN", "NSE:WIPRO", "NSE:ULTRACEMCO",
+    # Liquid India ETFs (Yahoo EOD; mutual-fund NAVs are a separate Phase-2 product)
+    "NSE:NIFTYBEES", "NSE:BANKBEES", "NSE:GOLDBEES", "NSE:ITBEES",
 ]
 
 # Yahoo Finance chart API uses caret symbols for major indices.
@@ -59,7 +61,10 @@ _US_SECTORS = [
     ("XLI", "Industrials"),
     ("XLB", "Materials"),
 ]
-_US_MOVERS = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "UNH"]
+_US_MOVERS = [
+    "NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "UNH",
+    "SPY", "QQQ", "IWM", "DIA", "VTI", "VOO",
+]
 
 
 def _pct_change(rows: list[dict[str, Any]]) -> float | None:
