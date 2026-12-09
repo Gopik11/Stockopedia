@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { portfolioApi, type CreateAccountInput, type CreateTradeInput } from "../api/portfolio";
+import { portfolioApi, type CreateAccountInput, type CreateTradeInput, type UpdateTradeInput } from "../api/portfolio";
 import type {
   Account,
   CsvIngestResult,
@@ -79,6 +79,46 @@ export function useCreateTrade() {
     setError(null);
     try {
       return await portfolioApi.createTrade(input);
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
+
+  return { submit, submitting, error };
+}
+
+export function useUpdateTrade() {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const submit = useCallback(async (tradeId: number, input: UpdateTradeInput) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      return await portfolioApi.updateTrade(tradeId, input);
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
+
+  return { submit, submitting, error };
+}
+
+export function useDeleteTrade() {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const submit = useCallback(async (tradeId: number) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await portfolioApi.deleteTrade(tradeId);
     } catch (err) {
       setError(err as Error);
       throw err;
