@@ -24,18 +24,25 @@ export function AlertsHealthPage() {
     await check({ weights });
   }
 
+  const insufficientHint =
+    data?.alerts?.find((a) => a.type === "insufficient_data")?.message ??
+    (positions.length === 0 && data?.health_score == null
+      ? "Not enough data to score portfolio health — record holdings first."
+      : null);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-slate-900">Alerts &amp; Health</h1>
+        <h1 className="text-2xl font-semibold text-slate-900">Alerts & Health</h1>
         <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
       </div>
 
       <Card title="Run Health Check">
         <p className="mb-3 text-sm text-slate-500">
-          Uses the selected account&apos;s current position weights to check for concentration risk.
+          Uses the selected account's current position weights to check for concentration risk.
           Drawdown, correlation-spike, and factor-drift checks accept additional inputs from the Analytics
-          and Factor Model pages via the same underlying endpoint.
+          and Factor Model pages via the same underlying endpoint. An empty book scores as "not enough
+          data", not a perfect 100.
         </p>
         <Button onClick={handleCheck} disabled={!accountId || loading}>
           {loading ? "Checking…" : "Run Health Check"}
@@ -43,7 +50,7 @@ export function AlertsHealthPage() {
         {error && <ErrorBanner message={error.message} />}
       </Card>
 
-      <HealthScoreCard score={data?.health_score ?? null} />
+      <HealthScoreCard score={data?.health_score ?? null} hint={insufficientHint} />
 
       <Card title="Active Alerts">
         <AlertsList alerts={data?.alerts ?? []} />
