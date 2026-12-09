@@ -1,18 +1,29 @@
 import type { Account, Trade } from "../../api/types";
 import { formatNumber } from "../../market/format";
+import { Button } from "../ui/Button";
 import { Table } from "../ui/Table";
 
 interface TransactionsTableProps {
   trades: Trade[];
   accounts: Account[];
+  onEdit?: (trade: Trade) => void;
+  onDelete?: (trade: Trade) => void;
+  busyTradeId?: number | null;
 }
 
 /** Every recorded trade, newest first, with the details an import or the
  * trade form supplied (company, sector, exchange, broker, account). */
-export function TransactionsTable({ trades, accounts }: TransactionsTableProps) {
+export function TransactionsTable({
+  trades,
+  accounts,
+  onEdit,
+  onDelete,
+  busyTradeId = null,
+}: TransactionsTableProps) {
   const accountName = new Map(accounts.map((account) => [account.id, account.name]));
   const rows = [...trades].sort((a, b) => b.trade_date.localeCompare(a.trade_date) || b.id - a.id);
   const dash = (value?: string | null) => value || "—";
+  const canAct = Boolean(onEdit || onDelete);
 
   return (
     <Table
@@ -38,6 +49,43 @@ export function TransactionsTable({ trades, accounts }: TransactionsTableProps) 
         { key: "exchange", header: "Exchange", render: (t) => dash(t.instrument.exchange) },
         { key: "broker", header: "Broker", render: (t) => dash(t.broker) },
         { key: "account", header: "Account", render: (t) => accountName.get(t.account_id) ?? `#${t.account_id}` },
+        ...(canAct
+          ? [
+              {
+                key: "actions",
+                header: "Actions",
+                render: (t: Trade) => {
+                  const busy = busyTradeId === t.id;
+                  return (
+                    <div className="flex flex-wrap gap-2">
+                      {onEdit && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="!px-2 !py-1 text-xs"
+                          disabled={busy}
+                          onClick={() => onEdit(t)}
+                        >
+                          Edit
+                        </Button>
+                      )}
+                      {onDelete && (
+                        <Button
+                          type="button"
+                          variant="danger"
+                          className="!px-2 !py-1 text-xs"
+                          disabled={busy}
+                          onClick={() => onDelete(t)}
+                        >
+                          {busy ? "…" : "Delete"}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                },
+              },
+            ]
+          : []),
       ]}
     />
   );
