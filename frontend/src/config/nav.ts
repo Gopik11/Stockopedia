@@ -13,7 +13,11 @@ export interface NavItem {
 /** The Mini edition's full nav — every account, on every plan, sees these.
  * Everything else in the app (see LAB_NAV) is an Enterprise-only "Lab" module:
  * older/experimental pages kept revivable rather than deleted, per the
- * product rule that nothing gets removed, only regated. */
+ * product rule that nothing gets removed, only regated.
+ *
+ * Data Validation is intentionally *not* listed here: it is an operator
+ * ingestion console (P0.10 review finding), not a customer workflow. The
+ * route remains reachable by direct URL for operators who need it. */
 export const MINI_NAV: NavItem[] = [
   { to: "/dashboard", label: "Daily Intelligence" },
   { to: "/market", label: "Market" },
@@ -25,7 +29,6 @@ export const MINI_NAV: NavItem[] = [
   { to: "/risk-monitor", label: "Risk" },
   { to: "/alerts", label: "Alerts & Health" },
   { to: "/optimize", label: "Optimization" },
-  { to: "/data-validation", label: "Data Validation" },
   { to: "/weekly-report", label: "Weekly Report" },
   { to: "/broker-sync", label: "Broker Sync", requires: "broker_import" },
 ];
