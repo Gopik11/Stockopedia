@@ -23,7 +23,9 @@ class HealthCheckRequest(BaseModel):
 
 
 class HealthCheckResponse(BaseModel):
-    health_score: int
+    # Null when there is nothing meaningful to score (empty book / no weights).
+    # A round 100 on an empty portfolio is misleading.
+    health_score: int | None
     alerts: list[Alert]
 
 
