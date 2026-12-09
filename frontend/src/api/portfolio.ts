@@ -33,6 +33,16 @@ export interface CreateTradeInput {
   broker?: string;
 }
 
+/** Partial update — matches backend TradeUpdate. Symbol/account are not editable. */
+export interface UpdateTradeInput {
+  trade_type?: TradeType;
+  quantity?: number;
+  price?: number;
+  fee?: number;
+  trade_date?: string;
+  broker?: string | null;
+}
+
 export const portfolioApi = {
   listAccounts: () => apiRequest<Account[]>("/portfolio/accounts"),
 
@@ -53,6 +63,12 @@ export const portfolioApi = {
 
   createTrade: (input: CreateTradeInput) =>
     apiRequest<Trade>("/portfolio/trades", { method: "POST", body: input }),
+
+  updateTrade: (tradeId: number, input: UpdateTradeInput) =>
+    apiRequest<Trade>(`/portfolio/trades/${tradeId}`, { method: "PATCH", body: input }),
+
+  deleteTrade: (tradeId: number) =>
+    apiRequest<void>(`/portfolio/trades/${tradeId}`, { method: "DELETE" }),
 
   ingestCsv: (file: File) => {
     const formData = new FormData();
