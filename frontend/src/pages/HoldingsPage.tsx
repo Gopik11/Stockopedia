@@ -4,6 +4,7 @@ import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
 import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { TradeForm, toCreateTradeInput, type TradeFormValues } from "../components/portfolio/TradeForm";
+import { EditTradeForm } from "../components/portfolio/EditTradeForm";
 import { CsvUploadForm } from "../components/portfolio/CsvUploadForm";
 import { ResearchScoresCard } from "../components/portfolio/ResearchScoresCard";
 import { HoldingsAnalysisCard } from "../components/ai/HoldingsAnalysisCard";
@@ -18,13 +19,16 @@ import {
   useCreateAccount,
   useCreateTrade,
   useCsvIngest,
+  useDeleteTrade,
   usePortfolioSignals,
   usePositionsSummary,
   useTrades,
+  useUpdateTrade,
 } from "../hooks/usePortfolio";
 import { TransactionsTable } from "../components/portfolio/TransactionsTable";
 import { useLiveData } from "../hooks/useLiveData";
-import type { LotMethod, RegistrationType, TradeType } from "../api/types";
+import type { LotMethod, RegistrationType, Trade, TradeType } from "../api/types";
+import type { UpdateTradeInput } from "../api/portfolio";
 import { formatNumber } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
 import { useRealizedSummary } from "../hooks/useTax";
@@ -70,6 +74,8 @@ export function HoldingsPage() {
     refetch,
   } = usePositionsSummary(resolvedAccountId ?? undefined);
   const { submit } = useCreateTrade();
+  const { submit: updateTrade } = useUpdateTrade();
+  const { submit: deleteTrade, submitting: deleting } = useDeleteTrade();
   const { submit: createAccount } = useCreateAccount();
   const { upload } = useCsvIngest();
   const { trades, loading: tradesLoading, refetch: refetchTrades } = useTrades(resolvedAccountId ?? undefined);
@@ -79,6 +85,8 @@ export function HoldingsPage() {
   const failedFetches = (ingestResults ?? []).filter((r) => r.error);
   const [quickTrade, setQuickTrade] = useState<{ symbol: string; tradeType: TradeType } | null>(null);
   const [analysisSymbol, setAnalysisSymbol] = useState<string | null>(null);
+  const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
+  const [busyTradeId, setBusyTradeId] = useState<number | null>(null);
 
   const missingPriceDataCount = summary.positions.filter((p) => !p.has_price_data).length;
 
@@ -105,6 +113,33 @@ export function HoldingsPage() {
     refetchTrades();
     refetchRealized();
     return trade;
+  }
+
+  async function handleUpdateTrade(input: UpdateTradeInput) {
+    if (!editingTrade) return;
+    await updateTrade(editingTrade.id, input);
+    setEditingTrade(null);
+    refetch();
+    refetchTrades();
+    refetchRealized();
+    refetchSignals();
+  }
+
+  async function handleDeleteTrade(trade: Trade) {
+    const label = `${trade.trade_type} ${trade.quantity} ${trade.instrument.symbol} @ ${trade.price}`;
+    if (!window.confirm(`Delete this trade?\n\n${label}\n\nPositions and realised P&L will be recomputed from the remaining ledger.`)) {
+      return;
+    }
+    setBusyTradeId(trade.id);
+    try {
+      await deleteTrade(trade.id);
+      refetch();
+      refetchTrades();
+      refetchRealized();
+      refetchSignals();
+    } finally {
+      setBusyTradeId(null);
+    }
   }
 
   return (
@@ -258,7 +293,17 @@ export function HoldingsPage() {
       </Card>
 
       <Card title="Transactions">
-        {tradesLoading ? <Spinner /> : <TransactionsTable trades={trades} accounts={accounts} />}
+        {tradesLoading ? (
+          <Spinner />
+        ) : (
+          <TransactionsTable
+            trades={trades}
+            accounts={accounts}
+            onEdit={setEditingTrade}
+            onDelete={handleDeleteTrade}
+            busyTradeId={deleting ? busyTradeId : null}
+          />
+        )}
       </Card>
 
       <Card title="Bulk Import">
@@ -288,6 +333,17 @@ export function HoldingsPage() {
           ) : (
             <p className="text-sm text-slate-400">Select an account above first, then try again.</p>
           )}
+        </Modal>
+      )}
+
+      {editingTrade && (
+        <Modal title={`Edit trade · ${editingTrade.instrument.symbol}`} onClose={() => setEditingTrade(null)}>
+          <EditTradeForm
+            key={editingTrade.id}
+            trade={editingTrade}
+            onSubmit={handleUpdateTrade}
+            onCancel={() => setEditingTrade(null)}
+          />
         </Modal>
       )}
     </div>
