@@ -73,8 +73,31 @@ def compute_health_score(alerts: list[dict]) -> int:
 
 
 def evaluate(payload: HealthCheckRequest) -> HealthCheckResponse:
+    """Score a portfolio's health from weights and optional analytics inputs.
+
+    An empty book (no positive weights) is *not* a perfect score — it is
+    "not enough data". Returning 100/100 for zero positions was the P0.9
+    finding in the December 2026 product review.
+    """
+    positive_weights = {s: w for s, w in payload.weights.items() if w and w > 0}
+    if not positive_weights:
+        return HealthCheckResponse(
+            health_score=None,
+            alerts=[
+                Alert(
+                    type="insufficient_data",
+                    severity="info",
+                    message=(
+                        "Not enough data to score portfolio health. "
+                        "Record holdings (or select an account with positions) "
+                        "before running concentration, drawdown, or correlation checks."
+                    ),
+                )
+            ],
+        )
+
     alerts: list[dict] = []
-    alerts += check_concentration(payload.weights, payload.concentration_threshold)
+    alerts += check_concentration(positive_weights, payload.concentration_threshold)
     alerts += check_drawdown(payload.prices, payload.drawdown_threshold)
     if payload.correlation_matrix and payload.correlation_symbols:
         alerts += check_correlation_spike(
