@@ -76,6 +76,8 @@ vi.mock("../../hooks/usePortfolio", () => ({
     refetch: refetchSummaryMock,
   }),
   useCreateTrade: () => ({ submit: submitMock, submitting: false, error: null }),
+  useUpdateTrade: () => ({ submit: updateTradeMock, submitting: false, error: null }),
+  useDeleteTrade: () => ({ submit: deleteTradeMock, submitting: false, error: null }),
   useCreateAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
   useCsvIngest: () => ({ upload: vi.fn(), submitting: false, error: null }),
   usePortfolioSignals: () => ({
@@ -119,6 +121,8 @@ vi.mock("../../hooks/usePortfolio", () => ({
 }));
 
 const submitMock = vi.fn().mockResolvedValue({ id: 1 });
+const updateTradeMock = vi.fn().mockResolvedValue({ id: 7 });
+const deleteTradeMock = vi.fn().mockResolvedValue(undefined);
 const refetchSummaryMock = vi.fn();
 const runIngestionMock = vi.fn().mockResolvedValue(undefined);
 
@@ -213,6 +217,16 @@ describe("HoldingsPage transactions", () => {
     expect(row.textContent).toContain("Technology");
     expect(row.textContent).toContain("NASDAQ");
     expect(row.textContent).toContain("Main");
+  });
+
+  it("exposes Edit and Delete actions on each trade row", () => {
+    render(
+      <MemoryRouter>
+        <HoldingsPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 });
 
