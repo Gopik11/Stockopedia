@@ -24,18 +24,25 @@ describe("market AND plan nav gating", () => {
     expect(visibleNav(enterprise, US_MARKET)).toEqual({ mini: MINI_NAV, lab: withoutOptIns });
     expect(visibleNav(mini, US_MARKET)).toEqual({ mini: MINI_NAV, lab: [] });
     expect(isMarketBlockedRoute("/stock-signals", US_MARKET)).toBe(false);
+    // Performance (real holdings) is Mini; paste Attribution calculator is Lab.
+    expect(paths(MINI_NAV)).toContain("/benchmark");
+    expect(paths(MINI_NAV)).not.toContain("/attribution");
+    expect(paths(LAB_NAV)).toContain("/attribution");
+    expect(paths(LAB_NAV)).not.toContain("/benchmark");
   });
 
   it("hides research and broker pages on India even for Enterprise", () => {
     const { mini: miniNav, lab } = visibleNav(enterprise, IN_MARKET);
     expect(paths(miniNav)).not.toContain("/broker-sync");
     expect(paths(miniNav)).toContain("/tax");
+    expect(paths(miniNav)).toContain("/benchmark");
     for (const blocked of ["/stock-signals", "/hidden-gems", "/predict/signals", "/ai", "/signal-intelligence"]) {
       expect(paths(lab)).not.toContain(blocked);
       expect(isMarketBlockedRoute(blocked, IN_MARKET)).toBe(true);
     }
-    // Non-research Lab tools stay for Enterprise.
-    expect(paths(lab)).toEqual(expect.arrayContaining(["/scenarios", "/predict/volatility", "/benchmark"]));
+    // Non-research Lab tools stay for Enterprise (Attribution Calculator, not Benchmark).
+    expect(paths(lab)).toEqual(expect.arrayContaining(["/scenarios", "/predict/volatility", "/attribution"]));
+    expect(paths(lab)).not.toContain("/benchmark");
     expect(isMarketBlockedRoute("/predict/volatility", IN_MARKET)).toBe(false);
     expect(isMarketBlockedRoute("/dashboard", IN_MARKET)).toBe(false);
   });
