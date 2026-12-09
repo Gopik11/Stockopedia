@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { StatTile } from "../components/ui/StatTile";
 import { GroupAttributionChart } from "../components/attribution/GroupAttributionChart";
 import { ContributionTable } from "../components/attribution/ContributionTable";
+import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { useAttribution } from "../hooks/useAttribution";
+import { useAccounts, usePositionsSummary } from "../hooks/usePortfolio";
 import { getActiveMarket } from "../market/format";
 
 /** "SYMBOL: value" split on the LAST colon, so exchange-prefixed symbols
@@ -62,7 +65,34 @@ export function AttributionPage() {
   // excess return equals absolute portfolio return (no benchmark subtraction).
   const [benchmarkReturnInput, setBenchmarkReturnInput] = useState("0");
 
+  const { accounts } = useAccounts();
+  const [accountId, setAccountId] = useState<number | null>(null);
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) setAccountId(accounts[0].id);
+  }, [accounts, accountId]);
+  const { summary } = usePositionsSummary(resolvedAccountId ?? undefined);
+
   const { data, loading, error, compute } = useAttribution();
+
+  function loadFromHoldings() {
+    const held = summary.positions.filter((p) => p.quantity > 0);
+    if (held.length === 0) return;
+
+    // Start ≈ avg cost (book basis); end ≈ last ingested close when available.
+    const startLines = held.map((p) => `${p.symbol}: ${p.avg_cost}`);
+    const endLines = held.map((p) => `${p.symbol}: ${p.last_price ?? p.avg_cost}`);
+    const total = held.reduce((s, p) => s + p.invested_value, 0) || 1;
+    const weightLines = held.map((p) => `${p.symbol}: ${((p.invested_value / total) * 100).toFixed(2)}`);
+    const sectorLines = held
+      .filter((p) => p.sector)
+      .map((p) => `${p.symbol}: ${p.sector}`);
+
+    setStartPricesInput(startLines.join("\n"));
+    setEndPricesInput(endLines.join("\n"));
+    setWeightsInput(weightLines.join("\n"));
+    if (sectorLines.length) setSectorsInput(sectorLines.join("\n"));
+  }
 
   async function handleCompute() {
     const benchmark_return = Number(benchmarkReturnInput);
@@ -80,13 +110,26 @@ export function AttributionPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold text-slate-900">Performance Attribution</h1>
+      <h1 className="text-2xl font-semibold text-slate-900">Attribution Calculator</h1>
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" role="status">
-        Lab calculator: paste prices/weights for a period. This is <strong>not</strong> your live holdings book.
-        For real portfolio vs index, use <strong>Benchmark Comparison</strong>.
+        Lab calculator for a chosen price window. Prefer{" "}
+        <Link className="font-semibold text-brand-700 underline" to="/benchmark">
+          Performance (Benchmark Comparison)
+        </Link>{" "}
+        for real cost-basis-weighted return vs an index over ingested history.
+        Use <strong>Load from holdings</strong> below to seed this form from your book (avg cost → last close).
       </div>
 
       <Card title="Inputs">
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Account</label>
+            <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={setAccountId} />
+          </div>
+          <Button type="button" variant="secondary" onClick={loadFromHoldings} disabled={!resolvedAccountId || summary.positions.length === 0}>
+            Load from holdings
+          </Button>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">

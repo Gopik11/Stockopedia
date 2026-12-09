@@ -11,7 +11,7 @@ from app.db.models.instrument import Instrument
 from app.db.models.organization import Organization
 from app.markets.listings import listing_symbol
 from app.db.models.trade import Trade, TradeType
-from app.portfolio import crud
+from app.portfolio import audit, crud
 from app.portfolio.schemas import AccountCreate, CSVIngestResult, CSVIngestRowError, TradeUpdate
 from app.tax.service import on_trade_recorded
 from app.utils.csv_parser import parse_trades_csv
@@ -66,6 +66,7 @@ def record_trade(
     sector: str | None = None,
     exchange: str | None = None,
     broker: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> Trade:
     account = require_account(db, account_id, org_id)
     # India stores each exchange listing separately (NSE:/BSE:); the exchange
@@ -90,14 +91,40 @@ def record_trade(
     )
     crud.recompute_position_from_trades(db, account_id, org_id, instrument.id)
     on_trade_recorded(db, account_id, org_id, instrument.id)
+    audit.log_trade_event(
+        db,
+        org_id=org_id,
+        action="trade.create",
+        trade_id=trade.id,
+        actor_user_id=actor_user_id,
+        meta={
+            "account_id": account_id,
+            "symbol": instrument.symbol,
+            "trade_type": trade_type.value if hasattr(trade_type, "value") else str(trade_type),
+            "quantity": quantity,
+            "price": price,
+        },
+    )
     return trade
 
 
-def update_trade(db: Session, trade_id: int, payload: TradeUpdate, org_id: uuid.UUID) -> Trade:
+def update_trade(
+    db: Session,
+    trade_id: int,
+    payload: TradeUpdate,
+    org_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None = None,
+) -> Trade:
     """Correct a recorded trade and rebuild the position from the ledger."""
     trade = require_trade(db, trade_id, org_id)
     account_id = trade.account_id
     instrument_id = trade.instrument_id
+    before = {
+        "trade_type": trade.trade_type.value if hasattr(trade.trade_type, "value") else str(trade.trade_type),
+        "quantity": trade.quantity,
+        "price": trade.price,
+        "fee": trade.fee,
+    }
 
     trade = crud.update_trade(db, trade, payload)
 
@@ -106,17 +133,42 @@ def update_trade(db: Session, trade_id: int, payload: TradeUpdate, org_id: uuid.
     # surface as an inconsistent book the user can further correct.
     crud.recompute_position_from_trades(db, account_id, org_id, instrument_id)
     on_trade_recorded(db, account_id, org_id, instrument_id)
+    audit.log_trade_event(
+        db,
+        org_id=org_id,
+        action="trade.update",
+        trade_id=trade.id,
+        actor_user_id=actor_user_id,
+        meta={"account_id": account_id, "before": before, "fields": payload.model_dump(exclude_unset=True)},
+    )
     return trade
 
 
-def delete_trade(db: Session, trade_id: int, org_id: uuid.UUID) -> None:
+def delete_trade(
+    db: Session, trade_id: int, org_id: uuid.UUID, actor_user_id: uuid.UUID | None = None
+) -> None:
     """Remove a trade from the ledger and rebuild the position."""
     trade = require_trade(db, trade_id, org_id)
     account_id = trade.account_id
     instrument_id = trade.instrument_id
+    snapshot = {
+        "account_id": account_id,
+        "instrument_id": instrument_id,
+        "trade_type": trade.trade_type.value if hasattr(trade.trade_type, "value") else str(trade.trade_type),
+        "quantity": trade.quantity,
+        "price": trade.price,
+    }
     crud.delete_trade(db, trade)
     crud.recompute_position_from_trades(db, account_id, org_id, instrument_id)
     on_trade_recorded(db, account_id, org_id, instrument_id)
+    audit.log_trade_event(
+        db,
+        org_id=org_id,
+        action="trade.delete",
+        trade_id=trade_id,
+        actor_user_id=actor_user_id,
+        meta=snapshot,
+    )
 
 
 def _fill_instrument_details(
@@ -190,6 +242,7 @@ def ingest_trades_csv(
                 sector=row["sector"],
                 exchange=row["exchange"],
                 broker=row["broker"],
+                actor_user_id=user_id,
             )
             successful += 1
         except Exception as exc:
