@@ -10,7 +10,7 @@ from app.db.models.position import Position
 from app.db.models.trade import Trade, TradeType
 from app.markets.listings import split_listing
 from app.markets.registry import get_market
-from app.portfolio.schemas import AccountCreate, AccountUpdate
+from app.portfolio.schemas import AccountCreate, AccountUpdate, TradeUpdate
 
 
 def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id: uuid.UUID) -> Account:
@@ -182,6 +182,23 @@ def create_trade(
     db.commit()
     db.refresh(trade)
     return trade
+
+
+def get_trade(db: Session, trade_id: int) -> Trade | None:
+    return db.get(Trade, trade_id)
+
+
+def update_trade(db: Session, trade: Trade, data: TradeUpdate) -> Trade:
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(trade, field, value)
+    db.commit()
+    db.refresh(trade)
+    return trade
+
+
+def delete_trade(db: Session, trade: Trade) -> None:
+    db.delete(trade)
+    db.commit()
 
 
 def list_trades(db: Session, account_id: int | None = None, org_id: uuid.UUID | None = None) -> list[Trade]:
