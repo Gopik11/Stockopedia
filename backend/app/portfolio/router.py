@@ -20,6 +20,7 @@ from app.portfolio.schemas import (
     PositionRead,
     TradeCreate,
     TradeRead,
+    TradeUpdate,
 )
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
@@ -140,6 +141,29 @@ def list_trades(
     if account_id is not None:
         service.require_account(db, account_id, org_id)
     return [TradeRead.model_validate(t) for t in crud.list_trades(db, account_id, org_id)]
+
+
+@router.patch("/trades/{trade_id}", response_model=TradeRead)
+def update_trade(
+    trade_id: int,
+    payload: TradeUpdate,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(require_write_access),
+) -> TradeRead:
+    """Correct quantity, price, fee, date or type on an existing trade.
+    The position is rebuilt from the full trade ledger after the change."""
+    trade = service.update_trade(db, trade_id, payload, org_id)
+    return TradeRead.model_validate(trade)
+
+
+@router.delete("/trades/{trade_id}", status_code=204)
+def delete_trade(
+    trade_id: int,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(require_write_access),
+) -> None:
+    """Remove a trade from the ledger and rebuild the affected position."""
+    service.delete_trade(db, trade_id, org_id)
 
 
 @router.post("/ingest/csv", response_model=CSVIngestResult)
