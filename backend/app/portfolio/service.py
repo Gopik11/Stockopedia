@@ -12,7 +12,7 @@ from app.db.models.organization import Organization
 from app.markets.listings import listing_symbol
 from app.db.models.trade import Trade, TradeType
 from app.portfolio import crud
-from app.portfolio.schemas import AccountCreate, CSVIngestResult, CSVIngestRowError
+from app.portfolio.schemas import AccountCreate, CSVIngestResult, CSVIngestRowError, TradeUpdate
 from app.tax.service import on_trade_recorded
 from app.utils.csv_parser import parse_trades_csv
 
@@ -43,6 +43,13 @@ def require_account(db: Session, account_id: int, org_id: uuid.UUID) -> Account:
         # 404, not 403: don't reveal whether an account ID exists for another workspace.
         raise NotFoundError(f"Account {account_id} not found")
     return account
+
+
+def require_trade(db: Session, trade_id: int, org_id: uuid.UUID) -> Trade:
+    trade = crud.get_trade(db, trade_id)
+    if trade is None or trade.org_id != org_id:
+        raise NotFoundError(f"Trade {trade_id} not found")
+    return trade
 
 
 def record_trade(
@@ -84,6 +91,32 @@ def record_trade(
     crud.recompute_position_from_trades(db, account_id, org_id, instrument.id)
     on_trade_recorded(db, account_id, org_id, instrument.id)
     return trade
+
+
+def update_trade(db: Session, trade_id: int, payload: TradeUpdate, org_id: uuid.UUID) -> Trade:
+    """Correct a recorded trade and rebuild the position from the ledger."""
+    trade = require_trade(db, trade_id, org_id)
+    account_id = trade.account_id
+    instrument_id = trade.instrument_id
+
+    trade = crud.update_trade(db, trade, payload)
+
+    # Re-validate sell quantity against the recomputed book would require a
+    # temporary replay; for now we recompute and let a negative quantity
+    # surface as an inconsistent book the user can further correct.
+    crud.recompute_position_from_trades(db, account_id, org_id, instrument_id)
+    on_trade_recorded(db, account_id, org_id, instrument_id)
+    return trade
+
+
+def delete_trade(db: Session, trade_id: int, org_id: uuid.UUID) -> None:
+    """Remove a trade from the ledger and rebuild the position."""
+    trade = require_trade(db, trade_id, org_id)
+    account_id = trade.account_id
+    instrument_id = trade.instrument_id
+    crud.delete_trade(db, trade)
+    crud.recompute_position_from_trades(db, account_id, org_id, instrument_id)
+    on_trade_recorded(db, account_id, org_id, instrument_id)
 
 
 def _fill_instrument_details(

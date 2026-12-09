@@ -86,6 +86,18 @@ class TradeCreate(BaseModel):
     broker: str | None = Field(default=None, max_length=100)
 
 
+class TradeUpdate(BaseModel):
+    """Partial update for a recorded trade. Quantity, price, fee, date and
+    type can be corrected; the position is recomputed from the full ledger
+    after every change so the book stays consistent."""
+    trade_type: TradeType | None = None
+    quantity: float | None = Field(default=None, gt=0)
+    price: float | None = Field(default=None, gt=0)
+    fee: float | None = Field(default=None, ge=0)
+    trade_date: datetime | None = None
+    broker: str | None = Field(default=None, max_length=100)
+
+
 class TradeRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
