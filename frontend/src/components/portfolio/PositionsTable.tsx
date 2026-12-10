@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import type { PositionMarketData, PositionSignals } from "../../api/types";
 import { PriceRangeCell, SignalBadges } from "./SignalBadges";
 import { Table } from "../ui/Table";
-import { formatNumber } from "../../market/format";
+import { formatMoney as formatMarketMoney, formatNumber } from "../../market/format";
 import { isEtf } from "../../utils/assetType";
 
 interface PositionsTableProps {
@@ -14,7 +14,7 @@ interface PositionsTableProps {
 }
 
 function formatMoney(value: number): string {
-  return formatNumber(value, { maximumFractionDigits: 2 });
+  return formatMarketMoney(value, { maximumFractionDigits: 2 });
 }
 
 function formatPct(value: number): string {
@@ -68,14 +68,14 @@ export function PositionsTable({ positions, onQuickTrade, accountId, signals }: 
             ]
           : []),
         { key: "quantity", header: "Qty", render: (p) => formatNumber(p.quantity) },
-        { key: "avg_cost", header: "Avg Price", render: (p) => p.avg_cost.toFixed(2) },
+        { key: "avg_cost", header: "Avg Price", render: (p) => formatMoney(p.avg_cost) },
         {
           key: "ltp",
           header: "LTP",
           render: (p) =>
             p.has_price_data ? (
               <div>
-                <div>{p.last_price!.toFixed(2)}</div>
+                <div>{formatMoney(p.last_price!)}</div>
                 <div
                   className="text-xs text-slate-400"
                   title={`End-of-day close as of ${p.price_as_of ?? "an earlier date"} — not a live intraday quote (this app has no real-time feed for arbitrary held symbols).`}

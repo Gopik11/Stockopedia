@@ -13,11 +13,11 @@ import {
 } from "../hooks/useTax";
 import type { RealizedGain } from "../api/types";
 import { StatTile } from "../components/ui/StatTile";
-import { fiscalYearLabel, formatNumber } from "../market/format";
+import { fiscalYearLabel, formatMoney as formatMarketMoney, formatNumber } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
 
 function formatMoney(value: number): string {
-  return formatNumber(value, { maximumFractionDigits: 2 });
+  return formatMarketMoney(value, { maximumFractionDigits: 2 });
 }
 
 function gainClass(value: number): string {
