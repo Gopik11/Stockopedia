@@ -5,6 +5,8 @@ import { Table } from "../ui/Table";
 import { formatMoney as formatMarketMoney, formatNumber } from "../../market/format";
 import { isEtf } from "../../utils/assetType";
 
+type PositionRow = PositionMarketData & { isin?: string | null };
+
 interface PositionsTableProps {
   positions: PositionMarketData[];
   onQuickTrade?: (symbol: string, tradeType: "BUY" | "SELL") => void;
@@ -33,9 +35,10 @@ function formatAsOf(dateStr: string | null): string {
 
 export function PositionsTable({ positions, onQuickTrade, accountId, signals }: PositionsTableProps) {
   const bySymbol = new Map((signals ?? []).map((s) => [s.symbol, s]));
+  const rows = positions as PositionRow[];
   return (
     <Table
-      rows={positions}
+      rows={rows}
       rowKey={(position) => position.id}
       emptyMessage="No open positions yet."
       columns={[
@@ -70,8 +73,8 @@ export function PositionsTable({ positions, onQuickTrade, accountId, signals }: 
         { key: "sector", header: "Sector", render: (p) => p.sector || "—" },
         ...(signals
           ? [
-              { key: "signals", header: "Signals", render: (p: PositionMarketData) => <SignalBadges signals={bySymbol.get(p.symbol)} /> },
-              { key: "range", header: "Expected range (1d)", render: (p: PositionMarketData) => <PriceRangeCell signals={bySymbol.get(p.symbol)} /> },
+              { key: "signals", header: "Signals", render: (p: PositionRow) => <SignalBadges signals={bySymbol.get(p.symbol)} /> },
+              { key: "range", header: "Expected range (1d)", render: (p: PositionRow) => <PriceRangeCell signals={bySymbol.get(p.symbol)} /> },
             ]
           : []),
         { key: "quantity", header: "Qty", render: (p) => formatNumber(p.quantity) },
@@ -125,7 +128,7 @@ export function PositionsTable({ positions, onQuickTrade, accountId, signals }: 
               {
                 key: "action",
                 header: "",
-                render: (p: PositionMarketData) => (
+                render: (p: PositionRow) => (
                   <div className="flex gap-1.5">
                     <button
                       type="button"
