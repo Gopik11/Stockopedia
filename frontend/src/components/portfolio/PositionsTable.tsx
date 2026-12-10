@@ -2,19 +2,18 @@ import { Link } from "react-router-dom";
 import type { PositionMarketData, PositionSignals } from "../../api/types";
 import { PriceRangeCell, SignalBadges } from "./SignalBadges";
 import { Table } from "../ui/Table";
-import { formatNumber } from "../../market/format";
+import { formatMoney as formatMarketMoney, formatNumber } from "../../market/format";
 import { isEtf } from "../../utils/assetType";
 
 interface PositionsTableProps {
   positions: PositionMarketData[];
   onQuickTrade?: (symbol: string, tradeType: "BUY" | "SELL") => void;
   accountId?: number | null;
-  // When given, adds the Signals and Range columns (see app.portfolio.signals).
   signals?: PositionSignals[] | null;
 }
 
 function formatMoney(value: number): string {
-  return formatNumber(value, { maximumFractionDigits: 2 });
+  return formatMarketMoney(value, { maximumFractionDigits: 2 });
 }
 
 function formatPct(value: number): string {
@@ -44,18 +43,26 @@ export function PositionsTable({ positions, onQuickTrade, accountId, signals }: 
           key: "symbol",
           header: "Symbol",
           render: (p) => (
-            <div className="flex items-center gap-2">
-              <Link
-                to={`/stock/${p.symbol}${accountId ? `?accountId=${accountId}` : ""}`}
-                className="font-medium text-brand-600 underline hover:text-brand-700"
-              >
-                {p.symbol}
-              </Link>
-              {isEtf(p.symbol) && (
-                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
-                  ETF
-                </span>
-              )}
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2">
+                <Link
+                  to={`/stock/${p.symbol}${accountId ? `?accountId=${accountId}` : ""}`}
+                  className="font-medium text-brand-600 underline hover:text-brand-700"
+                >
+                  {p.symbol}
+                </Link>
+                {p.exchange && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                    {p.exchange}
+                  </span>
+                )}
+                {isEtf(p.symbol) && (
+                  <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
+                    ETF
+                  </span>
+                )}
+              </div>
+              {p.isin && <span className="font-mono text-[10px] text-slate-400">{p.isin}</span>}
             </div>
           ),
         },
@@ -68,17 +75,17 @@ export function PositionsTable({ positions, onQuickTrade, accountId, signals }: 
             ]
           : []),
         { key: "quantity", header: "Qty", render: (p) => formatNumber(p.quantity) },
-        { key: "avg_cost", header: "Avg Price", render: (p) => p.avg_cost.toFixed(2) },
+        { key: "avg_cost", header: "Avg Price", render: (p) => formatMoney(p.avg_cost) },
         {
           key: "ltp",
           header: "LTP",
           render: (p) =>
             p.has_price_data ? (
               <div>
-                <div>{p.last_price!.toFixed(2)}</div>
+                <div>{formatMoney(p.last_price!)}</div>
                 <div
                   className="text-xs text-slate-400"
-                  title={`End-of-day close as of ${p.price_as_of ?? "an earlier date"} — not a live intraday quote (this app has no real-time feed for arbitrary held symbols).`}
+                  title={`End-of-day close as of ${p.price_as_of ?? "an earlier date"} — not a live intraday quote.`}
                 >
                   EOD · {formatAsOf(p.price_as_of)}
                 </div>
