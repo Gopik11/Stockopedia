@@ -27,6 +27,15 @@ vi.mock("../../hooks/useAttribution", () => ({
   useAttribution: () => ({ data: null, loading: false, error: null, compute: computeMock }),
 }));
 vi.mock("../../hooks/useRiskStream", () => ({ useRiskStream: () => ({ events: [], connected: true, error: null }) }));
+vi.mock("../../hooks/usePortfolio", () => ({
+  useAccounts: () => ({ accounts: [], loading: false, error: null, refresh: vi.fn() }),
+  usePositionsSummary: () => ({
+    summary: { positions: [], total_invested: 0, total_market_value: 0 },
+    loading: false,
+    error: null,
+    refresh: vi.fn(),
+  }),
+}));
 vi.mock("../../api/billing", () => ({
   billingApi: {
     listPublicPlans: () =>
@@ -66,7 +75,11 @@ describe("India copy on shared pages", () => {
   });
 
   it("prefills Indian samples and keeps exchange prefixes when parsing", async () => {
-    render(<AttributionPage />);
+    render(
+      <MemoryRouter>
+        <AttributionPage />
+      </MemoryRouter>,
+    );
     expect(screen.queryByDisplayValue(/AAPL/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Compute Attribution/ }));
     expect(computeMock).toHaveBeenCalledWith({
