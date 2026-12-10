@@ -33,12 +33,12 @@ export function LiveRiskMonitorPage() {
 
   const concentration = useMemo(() => {
     const held = summary.positions.filter((p) => p.quantity > 0);
-    const total = held.reduce((s, p) => s + (p.market_value ?? p.invested_value ?? 0), 0);
+    const total = held.reduce((s, p) => s + (p.current_value || p.invested_value || 0), 0);
     if (total <= 0) return { top: [] as { symbol: string; weight: number; sector: string | null }[], maxWeight: 0, count: 0 };
     const ranked = held
       .map((p) => ({
         symbol: p.symbol,
-        weight: ((p.market_value ?? p.invested_value ?? 0) / total) * 100,
+        weight: ((p.current_value || p.invested_value || 0) / total) * 100,
         sector: p.sector ?? null,
       }))
       .sort((a, b) => b.weight - a.weight);
