@@ -18,10 +18,6 @@ from app.utils.csv_parser import parse_trades_csv
 
 
 def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id: uuid.UUID) -> Account:
-    """Gated by the org's account_limit (Mini=1, auto-provisioned at
-    registration; Enterprise gets whatever account_limit_override the
-    platform admin set at provisioning) — the same seat_limit-style check
-    `app.orgs.service.invite_member` uses for seats, applied to accounts."""
     org = db.get(Organization, org_id)
     ent = entitlements_module.resolve(db, org, user_id=user_id)
     if ent.account_limit is not None and ent.accounts_used >= ent.account_limit:
@@ -33,14 +29,8 @@ def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id:
 
 
 def require_account(db: Session, account_id: int, org_id: uuid.UUID) -> Account:
-    """The single ownership gate every account-scoped resource in this codebase
-    goes through (portfolio, ai, intelligence, performance, reports,
-    optimization, predictive, broker). `org_id` — not `user_id` — is the
-    tenant key, so any member of the account's workspace passes this check,
-    matching a firm workspace's members sharing the same books."""
     account = crud.get_account(db, account_id)
     if account is None or account.org_id != org_id:
-        # 404, not 403: don't reveal whether an account ID exists for another workspace.
         raise NotFoundError(f"Account {account_id} not found")
     return account
 
@@ -66,14 +56,13 @@ def record_trade(
     sector: str | None = None,
     exchange: str | None = None,
     broker: str | None = None,
+    isin: str | None = None,
     actor_user_id: uuid.UUID | None = None,
 ) -> Trade:
     account = require_account(db, account_id, org_id)
-    # India stores each exchange listing separately (NSE:/BSE:); the exchange
-    # column picks which one a bare symbol means.
     symbol = listing_symbol(symbol, exchange)
     instrument = crud.get_or_create_instrument(db, symbol, name=company_name)
-    _fill_instrument_details(db, instrument, company_name, sector, exchange)
+    _fill_instrument_details(db, instrument, company_name, sector, exchange, isin)
     if broker and not account.broker:
         account.broker = broker
         db.commit()
@@ -100,6 +89,7 @@ def record_trade(
         meta={
             "account_id": account_id,
             "symbol": instrument.symbol,
+            "isin": instrument.isin,
             "trade_type": trade_type.value if hasattr(trade_type, "value") else str(trade_type),
             "quantity": quantity,
             "price": price,
@@ -115,7 +105,6 @@ def update_trade(
     org_id: uuid.UUID,
     actor_user_id: uuid.UUID | None = None,
 ) -> Trade:
-    """Correct a recorded trade and rebuild the position from the ledger."""
     trade = require_trade(db, trade_id, org_id)
     account_id = trade.account_id
     instrument_id = trade.instrument_id
@@ -127,10 +116,6 @@ def update_trade(
     }
 
     trade = crud.update_trade(db, trade, payload)
-
-    # Re-validate sell quantity against the recomputed book would require a
-    # temporary replay; for now we recompute and let a negative quantity
-    # surface as an inconsistent book the user can further correct.
     crud.recompute_position_from_trades(db, account_id, org_id, instrument_id)
     on_trade_recorded(db, account_id, org_id, instrument_id)
     audit.log_trade_event(
@@ -147,7 +132,6 @@ def update_trade(
 def delete_trade(
     db: Session, trade_id: int, org_id: uuid.UUID, actor_user_id: uuid.UUID | None = None
 ) -> None:
-    """Remove a trade from the ledger and rebuild the position."""
     trade = require_trade(db, trade_id, org_id)
     account_id = trade.account_id
     instrument_id = trade.instrument_id
@@ -172,7 +156,12 @@ def delete_trade(
 
 
 def _fill_instrument_details(
-    db: Session, instrument: Instrument, company_name: str | None, sector: str | None, exchange: str | None
+    db: Session,
+    instrument: Instrument,
+    company_name: str | None,
+    sector: str | None,
+    exchange: str | None,
+    isin: str | None = None,
 ) -> None:
     """Fill in what the instrument doesn't know yet — never overwrite data
     that's already there (e.g. a sector from fundamentals classification)."""
@@ -183,6 +172,10 @@ def _fill_instrument_details(
         instrument.sector, changed = sector.strip(), True
     if exchange and not instrument.exchange:
         instrument.exchange, changed = exchange.strip().upper(), True
+    if isin and not instrument.isin:
+        cleaned = isin.strip().upper()
+        if len(cleaned) == 12:
+            instrument.isin, changed = cleaned, True
     if changed:
         db.commit()
 
@@ -190,9 +183,6 @@ def _fill_instrument_details(
 def _resolve_account_id(
     db: Session, row: dict, org_id: uuid.UUID, user_id: uuid.UUID | None, created: list[str]
 ) -> int:
-    """A row's account: its numeric account_id, or its Account name — matched
-    case-insensitively within the workspace, and created (subject to the
-    plan's account limit) when it doesn't exist yet."""
     if row["account_id"] is not None:
         return row["account_id"]
     name = row["account_name"].strip()
@@ -220,9 +210,6 @@ def ingest_trades_csv(
     accounts_created: list[str] = []
     successful = 0
 
-    # Oldest first (buys before sells on the same day), whatever order the
-    # file lists them in — exports are often newest-first, and a sell can't
-    # be recorded before the buy it closes.
     rows.sort(key=lambda r: (r["trade_date"], 0 if r["trade_type"] == TradeType.BUY else 1, r["row_number"]))
 
     for row in rows:
@@ -242,6 +229,7 @@ def ingest_trades_csv(
                 sector=row["sector"],
                 exchange=row["exchange"],
                 broker=row["broker"],
+                isin=row.get("isin"),
                 actor_user_id=user_id,
             )
             successful += 1
