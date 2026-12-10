@@ -11,14 +11,6 @@ This is *not* a live intraday tick: "day change" here means the most recent
 ingested trading day's close vs. the one before it, which for an
 end-of-day-updated app is the honest equivalent, not an approximation of
 real-time movement.
-
-Realized P&L (from closed/sold positions) is not computed here — this
-codebase doesn't track cost basis at the moment of each historical sale
-(`Position.avg_cost` is a running weighted average that trade execution
-overwrites, not a ledger), so a real realized-gain figure would need a
-schema change (e.g. recording each SELL's gain at execution time) rather
-than being derived after the fact. Left out entirely rather than
-approximated or fabricated.
 """
 
 from sqlalchemy.orm import Session
@@ -32,17 +24,21 @@ def _enrich_position(db: Session, position: Position) -> PositionMarketData:
     invested_value = position.quantity * position.avg_cost
     series = price_history_service.get_price_series(db, position.instrument.symbol)
     points = series.points
+    identity = dict(
+        id=position.id,
+        symbol=position.instrument.symbol,
+        name=position.instrument.name,
+        sector=position.instrument.sector,
+        exchange=position.instrument.exchange,
+        isin=position.instrument.isin,
+        quantity=position.quantity,
+        avg_cost=position.avg_cost,
+        invested_value=invested_value,
+    )
 
     if not points:
         return PositionMarketData(
-            id=position.id,
-            symbol=position.instrument.symbol,
-            name=position.instrument.name,
-            sector=position.instrument.sector,
-            exchange=position.instrument.exchange,
-            quantity=position.quantity,
-            avg_cost=position.avg_cost,
-            invested_value=invested_value,
+            **identity,
             has_price_data=False,
             last_price=None,
             previous_close=None,
@@ -68,14 +64,7 @@ def _enrich_position(db: Session, position: Position) -> PositionMarketData:
         day_pnl = None
 
     return PositionMarketData(
-        id=position.id,
-        symbol=position.instrument.symbol,
-        name=position.instrument.name,
-        sector=position.instrument.sector,
-        exchange=position.instrument.exchange,
-        quantity=position.quantity,
-        avg_cost=position.avg_cost,
-        invested_value=invested_value,
+        **identity,
         has_price_data=True,
         last_price=last_price,
         previous_close=previous_close,

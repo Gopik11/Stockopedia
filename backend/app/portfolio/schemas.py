@@ -84,6 +84,8 @@ class TradeCreate(BaseModel):
     sector: str | None = Field(default=None, max_length=100)
     exchange: str | None = Field(default=None, max_length=50)
     broker: str | None = Field(default=None, max_length=100)
+    # ISO 6166 — primary matching key for Indian CAS / contract notes.
+    isin: str | None = Field(default=None, min_length=12, max_length=12)
 
 
 class TradeUpdate(BaseModel):
@@ -133,6 +135,7 @@ class PositionMarketData(BaseModel):
     name: str
     sector: str | None = None
     exchange: str | None = None
+    isin: str | None = None
     quantity: float
     avg_cost: float
     invested_value: float
