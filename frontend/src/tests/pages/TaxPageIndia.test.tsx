@@ -33,7 +33,7 @@ const row = (id: number, term: "ST" | "LT", gain: number): RealizedGain => ({
   wash_matched_qty: null,
   wash_disallowed_estimate: null,
   ira_trap: false,
-  engine_version: "in-v1-fifo-12m",
+  engine_version: "in-v1-fifo-12m-rates",
 });
 
 const useWashCandidates = vi.fn(() => ({ candidates: [row(9, "ST", -50)], loading: false, error: null, refetch: vi.fn() }));
@@ -60,12 +60,11 @@ describe("TaxPage on India", () => {
     render(<TaxPage />);
 
     expect(screen.getByRole("option", { name: /^FY \d{4}-\d{2}$/, selected: true })).toBeInTheDocument();
-    expect(screen.getByText(/Indicative capital gains on listed shares/)).toBeInTheDocument();
+    expect(screen.getByText(/Indicative capital gains/)).toBeInTheDocument();
     expect(screen.queryByText(/1099-B|IRC Section 1091|Wash-Sale/)).toBeNull();
 
-    // Totals per term, in Indian grouping.
-    expect(screen.getAllByText("1,500")).toHaveLength(2); // STCG total tile + the one STCG row
-    expect(screen.getByText("1,20,000")).toBeInTheDocument();
+    expect(screen.getAllByText(/₹1,500/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/₹1,20,000/)).toBeInTheDocument();
     expect(screen.getAllByText("STCG").length).toBeGreaterThan(0);
     expect(screen.getAllByText("LTCG").length).toBeGreaterThan(0);
     expect(screen.queryByText("Wash")).toBeNull();

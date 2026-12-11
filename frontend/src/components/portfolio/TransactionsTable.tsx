@@ -1,5 +1,5 @@
 import type { Account, Trade } from "../../api/types";
-import { formatNumber } from "../../market/format";
+import { formatMoney, formatNumber } from "../../market/format";
 import { Button } from "../ui/Button";
 import { Table } from "../ui/Table";
 
@@ -37,7 +37,16 @@ export function TransactionsTable({
           header: "Type",
           render: (t) => <span className={t.trade_type === "BUY" ? "text-green-700" : "text-red-700"}>{t.trade_type}</span>,
         },
-        { key: "symbol", header: "Symbol", render: (t) => <span className="font-medium">{t.instrument.symbol}</span> },
+        {
+          key: "symbol",
+          header: "Symbol",
+          render: (t) => (
+            <div className="flex flex-col">
+              <span className="font-medium">{t.instrument.symbol}</span>
+              {t.instrument.isin && <span className="font-mono text-[10px] text-slate-400">{t.instrument.isin}</span>}
+            </div>
+          ),
+        },
         {
           key: "company",
           header: "Company",
@@ -45,7 +54,11 @@ export function TransactionsTable({
         },
         { key: "sector", header: "Sector", render: (t) => dash(t.instrument.sector) },
         { key: "qty", header: "Qty", render: (t) => formatNumber(t.quantity) },
-        { key: "price", header: "Price", render: (t) => formatNumber(t.price, { maximumFractionDigits: 2 }) },
+        {
+          key: "price",
+          header: "Price",
+          render: (t) => formatMoney(t.price, { maximumFractionDigits: 2 }),
+        },
         { key: "exchange", header: "Exchange", render: (t) => dash(t.instrument.exchange) },
         { key: "broker", header: "Broker", render: (t) => dash(t.broker) },
         { key: "account", header: "Account", render: (t) => accountName.get(t.account_id) ?? `#${t.account_id}` },
