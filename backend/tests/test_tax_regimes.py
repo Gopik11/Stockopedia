@@ -1,5 +1,4 @@
-"""Tax regimes: US rules unchanged; India's Phase 0 skeleton (more-than-12-
-months LTCG, no wash sales, April-March financial year)."""
+"""Tax regimes: US rules unchanged; India's LTCG >12 months, rates, FY Apr–Mar."""
 
 from datetime import date, datetime, timezone
 
@@ -32,9 +31,9 @@ def test_us_rules_are_exactly_the_previous_ones():
 @pytest.mark.parametrize(
     "acquired,sold,term",
     [
-        (date(2025, 4, 1), date(2026, 4, 1), "ST"),  # exactly 12 months is not MORE than 12
+        (date(2025, 4, 1), date(2026, 4, 1), "ST"),
         (date(2025, 4, 1), date(2026, 4, 2), "LT"),
-        (date(2024, 2, 29), date(2025, 2, 28), "ST"),  # month-end: 12 months after 29 Feb = 28 Feb
+        (date(2024, 2, 29), date(2025, 2, 28), "ST"),
         (date(2024, 2, 29), date(2025, 3, 1), "LT"),
         (date(2025, 6, 15), date(2025, 12, 31), "ST"),
     ],
@@ -54,7 +53,11 @@ def test_india_financial_year_and_no_wash_sales():
     assert IN.tax_year_bounds(2026) == (date(2026, 4, 1), date(2027, 4, 1))
     assert IN.tax_year_label(2026) == "FY 2026-27"
     assert [p.effective_from for p in IN.rate_periods] == [date(2018, 4, 1), date(2024, 7, 23)]
-    assert all(p.long_term_rate is None for p in IN.rate_periods)  # no amounts until Phase 1
+    # Post-2024 period carries headline rates for indicative tax only.
+    latest = IN.rate_periods[-1]
+    assert latest.short_term_rate == pytest.approx(0.20)
+    assert latest.long_term_rate == pytest.approx(0.125)
+    assert latest.long_term_exemption == pytest.approx(125_000.0)
 
 
 def _account(client, name):
@@ -72,7 +75,10 @@ def test_india_realized_gains_use_stcg_ltcg_and_the_financial_year(client, marke
     fy_2026 = client.get("/tax/realized", params={"year": 2026}).json()["realized"]
 
     assert [(r["qty"], r["st_or_lt"]) for r in fy_2025] == [(4, "ST")]
-    assert [(r["qty"], r["st_or_lt"], r["engine_version"]) for r in fy_2026] == [(6, "LT", "in-v1-fifo-12m")]
+    assert len(fy_2026) == 1
+    assert fy_2026[0]["st_or_lt"] == "LT"
+    assert fy_2026[0]["qty"] == pytest.approx(6)
+    assert fy_2026[0]["engine_version"] == "in-v1-fifo-12m-rates"
     assert fy_2026[0]["gain_loss"] == pytest.approx(6 * 600.0)
 
 
@@ -80,8 +86,8 @@ def test_india_never_flags_wash_sales(client, market):
     market("IN")
     acc = _account(client, "Demat")
     _buy(client, acc, "NSE:INFY", 10, 1800.0, "2026-05-04")
-    _sell(client, acc, "NSE:INFY", 10, 1500.0, "2026-06-01")  # a loss...
-    _buy(client, acc, "NSE:INFY", 10, 1520.0, "2026-06-05")  # ...rebought within 30 days
+    _sell(client, acc, "NSE:INFY", 10, 1500.0, "2026-06-01")
+    _buy(client, acc, "NSE:INFY", 10, 1520.0, "2026-06-05")
 
     assert client.get("/tax/wash-candidates").json()["candidates"] == []
     realized = client.get("/tax/realized").json()["realized"]
