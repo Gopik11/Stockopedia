@@ -12,16 +12,17 @@ export interface TradeFormValues {
   price: number;
   fee: number;
   tradeDate: string;
-  // Optional details (blank = not given).
   exchange?: string;
   companyName?: string;
   sector?: string;
   broker?: string;
+  isin?: string;
 }
 
 /** The API request for a submitted form; blank optional details are left out. */
 export function toCreateTradeInput(values: TradeFormValues): CreateTradeInput {
   const optional = (value?: string) => (value && value.trim() ? value.trim() : undefined);
+  const isin = optional(values.isin)?.toUpperCase();
   return {
     account_id: values.accountId,
     symbol: values.symbol,
@@ -34,6 +35,7 @@ export function toCreateTradeInput(values: TradeFormValues): CreateTradeInput {
     company_name: optional(values.companyName),
     sector: optional(values.sector),
     broker: optional(values.broker),
+    isin: isin && isin.length === 12 ? isin : undefined,
   };
 }
 
@@ -59,6 +61,7 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
   const [companyName, setCompanyName] = useState("");
   const [sector, setSector] = useState("");
   const [broker, setBroker] = useState("");
+  const [isin, setIsin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -79,6 +82,7 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
         companyName,
         sector,
         broker,
+        isin,
       });
       setSymbol("");
       setQuantity("");
@@ -86,6 +90,7 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
       setFee("0");
       setCompanyName("");
       setSector("");
+      setIsin("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to record trade");
     } finally {
@@ -159,13 +164,21 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
         className="col-span-full justify-self-start text-sm font-medium text-brand-600 hover:text-brand-700"
         onClick={() => setShowDetails((open) => !open)}
       >
-        {showDetails ? "− Hide details" : "+ Company, sector, broker (optional)"}
+        {showDetails ? "− Hide details" : "+ Company, sector, broker, ISIN (optional)"}
       </button>
       {showDetails && (
         <>
           <input className={INPUT} placeholder="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
           <input className={INPUT} placeholder="Sector" value={sector} onChange={(e) => setSector(e.target.value)} />
           <input className={INPUT} placeholder="Broker" value={broker} onChange={(e) => setBroker(e.target.value)} />
+          <input
+            className={INPUT}
+            placeholder="ISIN (12 chars, e.g. INE002A01018)"
+            value={isin}
+            maxLength={12}
+            onChange={(e) => setIsin(e.target.value.toUpperCase())}
+            title="ISO 6166 — matches Indian CAS / contract notes when symbols differ by exchange"
+          />
         </>
       )}
       <div className="col-span-full flex items-center gap-3">

@@ -99,10 +99,6 @@ def get_portfolio_signals(
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> PortfolioSignalsResponse:
-    """Explainable signals per holding (momentum, volatility band, trend,
-    valuation context, ATR price range), the market regime and an attention
-    list; Buy/Hold/Sell only where the deployment enables recommendations.
-    See app.portfolio.signals for every rule and threshold."""
     if account_id is not None:
         service.require_account(db, account_id, org_id)
     positions = crud.list_positions(db, account_id, org_id)
@@ -128,6 +124,7 @@ def create_trade(
         sector=payload.sector,
         exchange=payload.exchange,
         broker=payload.broker,
+        isin=payload.isin,
     )
     return TradeRead.model_validate(trade)
 
@@ -150,8 +147,6 @@ def update_trade(
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(require_write_access),
 ) -> TradeRead:
-    """Correct quantity, price, fee, date or type on an existing trade.
-    The position is rebuilt from the full trade ledger after the change."""
     trade = service.update_trade(db, trade_id, payload, org_id)
     return TradeRead.model_validate(trade)
 
@@ -162,7 +157,6 @@ def delete_trade(
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(require_write_access),
 ) -> None:
-    """Remove a trade from the ledger and rebuild the affected position."""
     service.delete_trade(db, trade_id, org_id)
 
 
@@ -173,9 +167,5 @@ async def ingest_csv(
     current_user: User = Depends(get_current_user),
     org_id: uuid.UUID = Depends(require_write_access),
 ) -> CSVIngestResult:
-    """Trades from a CSV: StockNova's template or a broker-style export
-    (Transaction_Date, Transaction_Type, Stock_Symbol, Company_Name, Sector,
-    Quantity, Price_INR, Exchange, Broker, Account) — see
-    app.utils.csv_parser. Accounts named in the file are created if missing."""
     file_bytes = await file.read()
     return service.ingest_trades_csv(db, file_bytes, org_id, user_id=current_user.id)

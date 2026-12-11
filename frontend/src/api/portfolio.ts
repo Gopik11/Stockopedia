@@ -25,12 +25,11 @@ export interface CreateTradeInput {
   price: number;
   fee?: number;
   trade_date: string;
-  // Optional details: fill in the instrument (name/sector/exchange) and
-  // record the broker; on India the exchange picks NSE: or BSE:.
   company_name?: string;
   sector?: string;
   exchange?: string;
   broker?: string;
+  isin?: string;
 }
 
 /** Partial update — matches backend TradeUpdate. Symbol/account are not editable. */
