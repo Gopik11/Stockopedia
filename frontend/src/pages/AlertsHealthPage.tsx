@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -11,7 +11,11 @@ import { useHealthCheck, useRunAlertNotifications } from "../hooks/useAlerts";
 export function AlertsHealthPage() {
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  const { positions } = usePositions(accountId ?? undefined);
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) setAccountId(accounts[0].id);
+  }, [accounts, accountId]);
+  const { positions } = usePositions(resolvedAccountId ?? undefined);
   const { data, loading, error, check } = useHealthCheck();
   const { data: notificationsData, loading: notificationsLoading, error: notificationsError, runNow } =
     useRunAlertNotifications();
@@ -34,7 +38,7 @@ export function AlertsHealthPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-slate-900">Alerts & Health</h1>
-        <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+        <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={setAccountId} />
       </div>
 
       <Card title="Run Health Check">
@@ -44,7 +48,7 @@ export function AlertsHealthPage() {
           and Factor Model pages via the same underlying endpoint. An empty book scores as "not enough
           data", not a perfect 100.
         </p>
-        <Button onClick={handleCheck} disabled={!accountId || loading}>
+        <Button onClick={handleCheck} disabled={!resolvedAccountId || loading}>
           {loading ? "Checking…" : "Run Health Check"}
         </Button>
         {error && <ErrorBanner message={error.message} />}
