@@ -13,7 +13,7 @@ import io
 import uuid
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.responses import Response
@@ -29,10 +29,10 @@ from app.tax import insights
 from app.tax.regimes import get_regime
 from app.tax.schemas import (
     HarvestCandidatesResponse,
-    RealizedSummary,
     LotRead,
     RealizedGainRead,
     RealizedGainsResponse,
+    RealizedSummary,
     RecomputeResponse,
     TaxRegimeRead,
     WashCandidatesResponse,
@@ -48,18 +48,16 @@ def _realized_query(org_id: uuid.UUID, year: int | None, account_id: int | None,
         .join(Lot, LotClose.lot_id == Lot.id)
         .join(Account, Lot.account_id == Account.id)
         .join(Instrument, Lot.instrument_id == Instrument.id)
-        .where(LotClose.org_id == org_id)
-        .order_by(LotClose.sold_at)
+        .where(Lot.org_id == org_id)
     )
     if account_id is not None:
-        stmt = stmt.where(Lot.account_id == account_id)
+        stmt = stmt.where(Account.id == account_id)
     if year is not None:
-        # A calendar year in the US; the April-March financial year in India.
         start, end = get_regime().tax_year_bounds(year)
         stmt = stmt.where(LotClose.sold_at >= start, LotClose.sold_at < end)
     if wash_only:
         stmt = stmt.where(LotClose.wash_candidate.is_(True))
-    return stmt
+    return stmt.order_by(LotClose.sold_at.desc(), LotClose.id.desc())
 
 
 def _to_realized_read(close: LotClose, account: Account, instrument: Instrument) -> RealizedGainRead:
@@ -93,18 +91,17 @@ def list_lots(
     stmt = select(Lot, Instrument).join(Instrument, Lot.instrument_id == Instrument.id).where(Lot.org_id == org_id)
     if account_id is not None:
         stmt = stmt.where(Lot.account_id == account_id)
-    rows = db.execute(stmt.order_by(Lot.acquired_at)).all()
+    rows = db.execute(stmt.order_by(Lot.opened_at.desc())).all()
     return [
         LotRead(
             id=lot.id,
             account_id=lot.account_id,
-            instrument_id=lot.instrument_id,
             symbol=instrument.symbol,
             qty_open=lot.qty_open,
-            qty_original=lot.qty_original,
-            cost_per_share=lot.cost_per_share,
-            acquired_at=lot.acquired_at,
-            status=lot.status,
+            qty_closed=lot.qty_closed,
+            cost_basis=lot.cost_basis,
+            opened_at=lot.opened_at.date(),
+            source_trade_id=lot.source_trade_id,
         )
         for lot, instrument in rows
     ]
@@ -189,6 +186,86 @@ def get_realized_csv(
     )
 
 
+@router.get("/schedule-112a.csv")
+def get_schedule_112a_csv(
+    year: int | None = None,
+    account_id: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> Response:
+    """India Schedule 112A *worksheet* CSV for listed equity LTCG (s.112A).
+
+    Not a filed form. FMV as on 31-Jan-2018 is left blank until a price source
+    is wired; cost of acquisition is the FIFO ledger cost (no grandfathering).
+    STCG rows are omitted — only long-term disposals appear.
+    """
+    regime = get_regime()
+    if getattr(regime, "code", None) != "IN":
+        raise HTTPException(
+            status_code=400,
+            detail="Schedule 112A export is only available on the India tax regime.",
+        )
+    if year is None:
+        year = fiscal_year_start(date.today())
+
+    rows = db.execute(_realized_query(org_id, year, account_id, wash_only=False)).all()
+
+    buffer = io.StringIO()
+    buffer.write(
+        "Indicative Schedule 112A worksheet only — not a filed statement. "
+        "FIFO cost basis without 31-Jan-2018 FMV grandfathering; no set-off, STT, surcharge or cess. "
+        "Have your CA review before use.\n"
+    )
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "s_no",
+            "isin",
+            "share_name",
+            "symbol",
+            "number_of_shares",
+            "sale_date",
+            "sale_value",
+            "cost_of_acquisition",
+            "fmv_31_jan_2018",
+            "expenditure_on_transfer",
+            "long_term_capital_gain",
+            "account_name",
+            "engine_version",
+        ]
+    )
+    s_no = 0
+    for close, _lot, account, instrument in rows:
+        if (close.term or "").upper() != "LT":
+            continue
+        s_no += 1
+        isin = getattr(instrument, "isin", None) or ""
+        writer.writerow(
+            [
+                s_no,
+                isin,
+                instrument.name,
+                instrument.symbol,
+                close.qty,
+                close.sold_at.date().isoformat(),
+                close.proceeds,
+                close.cost_basis,
+                "",  # FMV 31-Jan-2018 — not yet sourced
+                "",  # expenditure on transfer
+                close.gain_loss,
+                account.name,
+                close.engine_version or "",
+            ]
+        )
+
+    filename = f"schedule-112a-FY{year}-{year + 1}.csv"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/regime", response_model=TaxRegimeRead)
 def get_tax_regime(year: int | None = None, org_id: uuid.UUID = Depends(get_current_org_id)) -> TaxRegimeRead:
     """How this deployment's tax figures are computed, for the Tax page's
@@ -201,20 +278,23 @@ def get_tax_regime(year: int | None = None, org_id: uuid.UUID = Depends(get_curr
         code=regime.code,
         lot_method=regime.lot_method,
         has_wash_sales=regime.has_wash_sales,
+        engine_version=regime.engine_version,
         short_term_label=regime.short_term_label,
         long_term_label=regime.long_term_label,
+        tax_year=year,
+        tax_year_label=regime.tax_year_label(year),
+        tax_year_start=start.isoformat(),
+        tax_year_end_exclusive=end.isoformat(),
         disclaimer=regime.disclaimer,
-        year=year,
-        year_label=regime.tax_year_label(year),
-        year_start=start,
-        year_end=end - timedelta(days=1),
     )
 
 
 @router.post("/recompute", response_model=RecomputeResponse)
-def recompute(db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)) -> RecomputeResponse:
-    pairs_rebuilt = recompute_org(db, org_id)
-    return RecomputeResponse(pairs_rebuilt=pairs_rebuilt)
+def post_recompute(
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(require_write_access),
+) -> RecomputeResponse:
+    return recompute_org(db, org_id)
 
 
 @router.get("/realized-summary", response_model=RealizedSummary)
@@ -224,19 +304,14 @@ def get_realized_summary(
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> RealizedSummary:
-    """Realized P&L for a tax year (default: the current one), split short-
-    and long-term, by symbol and by account."""
-    return RealizedSummary(**insights.realized_summary(db, org_id, year, account_id))
+    return insights.realized_summary(db, org_id, year=year, account_id=account_id)
 
 
 @router.get("/harvest-candidates", response_model=HarvestCandidatesResponse)
 def get_harvest_candidates(
     account_id: int | None = None,
-    min_loss_pct: float = 1.0,
+    min_loss_pct: float = 5.0,
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(get_current_org_id),
 ) -> HarvestCandidatesResponse:
-    """Open positions at a loss of at least `min_loss_pct`, with what selling
-    today would realize (by short/long-term lot), holding periods and a
-    liquidity check. Information for planning, not a recommendation to sell."""
-    return HarvestCandidatesResponse(**insights.harvest_candidates(db, org_id, account_id, min_loss_pct))
+    return insights.harvest_candidates(db, org_id, account_id=account_id, min_loss_pct=min_loss_pct)
