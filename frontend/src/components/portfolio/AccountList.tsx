@@ -38,7 +38,7 @@ export function AccountList({ accounts, selectedId, onDeletedSelected, onChanged
                   await onChanged();
                 }}
               >
-                Save
+                Save name
               </button>
               <button type="button" className="text-xs text-slate-500 hover:underline" onClick={() => setRenamingId(null)}>
                 Cancel
@@ -63,6 +63,7 @@ export function AccountList({ accounts, selectedId, onDeletedSelected, onChanged
                 type="button"
                 className="text-xs font-medium text-red-600 hover:underline"
                 disabled={removing}
+                aria-label={`Delete account ${account.name}`}
                 onClick={async () => {
                   if (
                     !window.confirm(
@@ -76,7 +77,7 @@ export function AccountList({ accounts, selectedId, onDeletedSelected, onChanged
                   await onChanged();
                 }}
               >
-                Delete
+                Delete account
               </button>
             </>
           )}
