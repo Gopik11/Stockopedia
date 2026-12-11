@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.metrics import CONTENT_TYPE_LATEST, HTTP_REQUEST_DURATION_SECONDS, HTTP_REQUESTS_TOTAL, render_metrics
+from app.db.schema_ensure import ensure_schema
 from app.db.session import SessionLocal, engine
 from app.market_data.cache import redis_client
 from app.intelligence.router import router as intelligence_router
@@ -56,14 +57,12 @@ from app.watchlist.router import router as watchlist_router
 configure_logging(settings.LOG_LEVEL)
 logger = get_logger(__name__)
 
-# Not logged as ordinary requests — polled frequently (health checks, a future
-# metrics scraper) and would otherwise just be noise in every other request's
-# real signal.
 _UNLOGGED_PATHS = frozenset({"/health", "/metrics"})
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ensure_schema()
     with SessionLocal() as db:
         bootstrap_superadmin(db)
     market_stream.start()
@@ -75,11 +74,7 @@ async def lifespan(app: FastAPI):
 
 
 def background_jobs() -> list[tuple[str, Callable]]:
-    """The long-running jobs this deployment starts. A job whose market
-    feature is off (e.g. research on India) is never started — its loop
-    would only produce data the market can't show."""
     jobs = [
-        # (market feature or None, name, job)
         ("broker_import", "broker_sync", lambda: run_periodic_sync(settings.BROKER_SYNC_INTERVAL_SECONDS)),
         (
             "research",
@@ -124,11 +119,6 @@ async def log_and_measure_requests(request: Request, call_next):
     response = await call_next(request)
     duration_seconds = time.perf_counter() - start
 
-    # The route *template* (e.g. "/portfolio/accounts/{account_id}"), not the
-    # raw URL — using the raw path would give every distinct account/symbol
-    # its own metric label, growing without bound as real data accumulates.
-    # Only set once Starlette has resolved routing, which `call_next` above
-    # guarantees; a 404 with no matching route falls back to the raw path.
     route = request.scope.get("route")
     path = route.path if route is not None else request.url.path
 
@@ -159,8 +149,6 @@ app.include_router(portfolio_router)
 app.include_router(market_data_router)
 app.include_router(analytics_router)
 app.include_router(ai_router)
-# LangGraph analysis (work in progress): mounted only when the deployment
-# opts in; see app.ai.graphs.router for its auth and gating.
 if settings.ENABLE_LANGGRAPH_GRAPHS:
     app.include_router(graphs_router)
 app.include_router(alerts_router)
@@ -186,10 +174,6 @@ app.include_router(watchlist_router)
 
 @app.get("/health", tags=["health"])
 def health_check() -> dict:
-    """Real connectivity checks, not just "the process is alive" — the
-    previous version returned 200 even with Postgres/Redis both down. Always
-    responds 200 itself (a monitor decides what "degraded" should mean, not
-    this endpoint) but `database`/`redis` report the real, current state."""
     try:
         with engine.connect() as conn:
             conn.exec_driver_sql("SELECT 1")
