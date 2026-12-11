@@ -57,7 +57,7 @@ def realized_summary(db: Session, org_id: uuid.UUID, year: int | None = None, ac
         acc["realized"] += close.gain_loss
         acc[term_key] += close.gain_loss
 
-    return {
+    result = {
         "year": year,
         "year_label": regime.tax_year_label(year),
         "short_term_label": regime.short_term_label,
@@ -68,11 +68,18 @@ def realized_summary(db: Session, org_id: uuid.UUID, year: int | None = None, ac
             key=lambda r: r["realized"],
         ),
         "by_account": [{k: round(v, 2) if isinstance(v, float) else v for k, v in acc.items()} for acc in by_account.values()],
+        "indicative_tax": None,
     }
+
+    # India: optional headline-rate estimate (no set-off / grandfathering).
+    indicative_fn = getattr(regime, "indicative_tax", None)
+    if callable(indicative_fn):
+        result["indicative_tax"] = indicative_fn(result["short_term"], result["long_term"], year)
+
+    return result
 
 
 def _price_context(db: Session, instrument_id: int) -> tuple[float | None, date | None, float | None]:
-    """(latest close, its date, average daily volume over recent sessions)."""
     rows = list(
         db.scalars(
             select(PriceHistory)
@@ -91,9 +98,6 @@ def _price_context(db: Session, instrument_id: int) -> tuple[float | None, date 
 def harvest_candidates(
     db: Session, org_id: uuid.UUID, account_id: int | None = None, min_loss_pct: float = 1.0, today: date | None = None
 ) -> dict:
-    """Open positions showing an unrealized loss of at least `min_loss_pct`,
-    with what a sale today would realize (short/long-term split by lot), how
-    long each has been held, and a liquidity check from recent volume."""
     regime = get_regime()
     today = today or date.today()
     stmt = (
@@ -180,6 +184,7 @@ def _rule_notes(regime_code: str) -> list[str]:
             "Short-term capital losses can be set off against both short- and long-term gains; long-term losses only against long-term gains.",
             "Unabsorbed capital losses can be carried forward for up to 8 years, provided the return is filed on time.",
             "There is no wash-sale rule, but brokerage, STT and other charges reduce the benefit — check with your CA.",
+            "Indicative tax on the Tax page uses headline STCG/LTCG rates only — not set-off, surcharge, or grandfathering.",
         ]
     return [
         "Buying the same security within 30 days before or after the sale can make the loss a wash sale (disallowed) — including in an IRA.",

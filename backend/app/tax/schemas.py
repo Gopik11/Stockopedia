@@ -92,6 +92,18 @@ class RealizedByAccount(BaseModel):
     long_term: float
 
 
+class IndicativeTax(BaseModel):
+    """India only: headline-rate estimate on net positive STCG/LTCG. Not a filing."""
+
+    short_term_rate: float
+    long_term_rate: float
+    long_term_exemption: float
+    short_term_tax: float
+    long_term_tax: float
+    total_tax: float
+    notes: list[str] = []
+
+
 class RealizedSummary(BaseModel):
     """Realized gains/losses for one tax year (calendar year in the US, the
     April-March financial year in India), from closed FIFO lots."""
@@ -107,6 +119,7 @@ class RealizedSummary(BaseModel):
     cost_basis: float
     by_symbol: list[RealizedBySymbol]
     by_account: list[RealizedByAccount]
+    indicative_tax: IndicativeTax | None = None
 
 
 class HarvestCandidate(BaseModel):
@@ -122,7 +135,7 @@ class HarvestCandidate(BaseModel):
     market_value: float
     unrealized_loss: float
     unrealized_loss_pct: float
-    short_term_part: float  # loss a sale today would realize from short-term lots
+    short_term_part: float
     long_term_part: float
     days_held_min: int
     days_held_max: int
