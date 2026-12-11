@@ -79,6 +79,8 @@ vi.mock("../../hooks/usePortfolio", () => ({
   useUpdateTrade: () => ({ submit: updateTradeMock, submitting: false, error: null }),
   useDeleteTrade: () => ({ submit: deleteTradeMock, submitting: false, error: null }),
   useCreateAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
+  useUpdateAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
+  useDeleteAccount: () => ({ submit: vi.fn(), submitting: false, error: null }),
   useCsvIngest: () => ({ upload: vi.fn(), submitting: false, error: null }),
   usePortfolioSignals: () => ({
     signals: {
