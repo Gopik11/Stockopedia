@@ -25,6 +25,17 @@ export interface UpdateAccountInput {
   lot_method?: string;
 }
 
+export interface InstrumentHint {
+  id: number;
+  symbol: string;
+  name: string;
+  asset_class: string | null;
+  sector: string | null;
+  currency: string;
+  exchange: string | null;
+  isin?: string | null;
+}
+
 export interface CreateTradeInput {
   account_id: number;
   symbol: string;
@@ -73,6 +84,9 @@ export const portfolioApi = {
 
   listTrades: (accountId?: number) =>
     apiRequest<Trade[]>("/portfolio/trades", { query: { account_id: accountId } }),
+
+  searchInstruments: (q: string, limit = 15) =>
+    apiRequest<InstrumentHint[]>("/portfolio/instruments/search", { query: { q, limit } }),
 
   createTrade: (input: CreateTradeInput) =>
     apiRequest<Trade>("/portfolio/trades", { method: "POST", body: input }),
