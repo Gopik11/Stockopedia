@@ -5,6 +5,7 @@ import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Table } from "../components/ui/Table";
 import {
   useDownloadRealizedCsv,
+  useDownloadSchedule112aCsv,
   useHarvestCandidates,
   useRealizedGains,
   useRealizedSummary,
@@ -52,6 +53,7 @@ export function TaxPage() {
   const { realized, loading: realizedLoading, error: realizedError, refetch: refetchRealized } = useRealizedGains(year);
   const { candidates, loading: candidatesLoading, error: candidatesError, refetch: refetchCandidates } = useWashCandidates(year);
   const { download, downloading, error: downloadError } = useDownloadRealizedCsv();
+  const { download: download112a, downloading: downloading112a, error: download112aError } = useDownloadSchedule112aCsv();
   const { submit: recompute, submitting: recomputing, error: recomputeError } = useRecomputeTax();
   const { summary: bySymbol, refetch: refetchBySymbol } = useRealizedSummary(year);
   const [minLossPct, setMinLossPct] = useState(5);
@@ -125,6 +127,16 @@ export function TaxPage() {
           <Button variant="secondary" onClick={() => download(year)} disabled={downloading}>
             {downloading ? "Downloading…" : "Download CSV"}
           </Button>
+          {india && (
+            <Button
+              variant="secondary"
+              onClick={() => download112a(year)}
+              disabled={downloading112a}
+              title="Long-term listed equity disposals only; FMV 31-Jan-2018 blank until sourced"
+            >
+              {downloading112a ? "Downloading…" : "Schedule 112A CSV"}
+            </Button>
+          )}
           <Button variant="secondary" onClick={handleRecompute} disabled={recomputing}>
             {recomputing ? "Recomputing…" : "Recompute"}
           </Button>
@@ -135,7 +147,7 @@ export function TaxPage() {
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
           Indicative capital gains and tax on listed equity (STT paid) for your records and CA — not a tax computation or
           filing. FIFO cost basis; LTCG means held more than 12 months. Does not apply set-off, carry-forward, surcharge,
-          cess, STT, or 31 Jan 2018 cost grandfathering. Schedule 112A is not generated.
+          cess, STT, or 31 Jan 2018 cost grandfathering. Schedule 112A worksheet CSV is available (FIFO cost; no 31-Jan-2018 FMV grandfathering).
         </div>
       ) : (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
@@ -181,6 +193,7 @@ export function TaxPage() {
       {realizedError && <ErrorBanner message={realizedError.message} />}
       {candidatesError && <ErrorBanner message={candidatesError.message} />}
       {downloadError && <ErrorBanner message={downloadError.message} />}
+      {download112aError && <ErrorBanner message={download112aError.message} />}
       {recomputeError && <ErrorBanner message={recomputeError.message} />}
 
       {!india && candidates.length > 0 && (
