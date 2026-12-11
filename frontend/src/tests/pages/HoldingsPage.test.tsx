@@ -165,7 +165,6 @@ describe("HoldingsPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    // Account is auto-selected (first account). The Trade form BUY/SELL select also has role combobox.
     await user.click(screen.getByRole("button", { name: "Sell" }));
 
     const dialog = await screen.findByRole("dialog", { name: /sell aapl/i });
@@ -198,7 +197,6 @@ describe("HoldingsPage", () => {
 
     await user.click(screen.getByRole("button", { name: /fetch price history/i }));
 
-    // Only the held symbols missing prices, server-side retried.
     await waitFor(() => expect(runIngestionMock).toHaveBeenCalledWith(expect.objectContaining({ only_missing: true })));
     expect(refetchSummaryMock).toHaveBeenCalled();
   });
@@ -238,7 +236,8 @@ describe("HoldingsPage realized P&L and fetch failures", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(/Realised P&L · 2026/)).toBeInTheDocument();
-    expect(screen.getByText("+1,250.5")).toBeInTheDocument();
+    // formatMoney: +$1,250.50
+    expect(screen.getByText(/\+\$?1,250\.50/)).toBeInTheDocument();
     expect(screen.getByText(/BADSYM — timeout fetching BADSYM \(tried 3×\)/)).toBeInTheDocument();
   });
 });
