@@ -61,6 +61,7 @@ export function SymbolSearchInput({ value, onChange, className, required }: Symb
         required={required}
         autoComplete="off"
         role="combobox"
+        aria-label="Symbol"
         aria-expanded={open && hits.length > 0}
         aria-controls={listId}
         aria-autocomplete="list"

@@ -16,7 +16,7 @@ describe("TradeForm", () => {
 
     render(<TradeForm accountId={1} onSubmit={onSubmit} />);
 
-    await user.type(screen.getByRole("combobox"), "aapl");
+    await user.type(screen.getByRole("combobox", { name: /symbol/i }), "aapl");
     await user.type(screen.getByPlaceholderText("Quantity"), "10");
     await user.type(screen.getByPlaceholderText("Price"), "150");
     await user.click(screen.getByRole("button", { name: /record trade/i }));
@@ -38,7 +38,7 @@ describe("TradeForm", () => {
 
     render(<TradeForm accountId={1} onSubmit={onSubmit} />);
 
-    await user.type(screen.getByRole("combobox"), "aapl");
+    await user.type(screen.getByRole("combobox", { name: /symbol/i }), "aapl");
     await user.type(screen.getByPlaceholderText("Quantity"), "10");
     await user.type(screen.getByPlaceholderText("Price"), "150");
     await user.click(screen.getByRole("button", { name: /record trade/i }));
