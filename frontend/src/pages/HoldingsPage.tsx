@@ -29,13 +29,13 @@ import { TransactionsTable } from "../components/portfolio/TransactionsTable";
 import { useLiveData } from "../hooks/useLiveData";
 import type { LotMethod, RegistrationType, Trade, TradeType } from "../api/types";
 import type { UpdateTradeInput } from "../api/portfolio";
-import { formatNumber } from "../market/format";
+import { formatMoney as formatMarketMoney } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
 import { useRealizedSummary } from "../hooks/useTax";
 import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 
 function formatMoney(value: number): string {
-  return formatNumber(value, { maximumFractionDigits: 2 });
+  return formatMarketMoney(value, { maximumFractionDigits: 2 });
 }
 
 function formatSignedMoney(value: number): string {
@@ -60,7 +60,6 @@ export function HoldingsPage() {
   const langGraph = useLangGraphAccess();
   const { accounts, loading: accountsLoading, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
-  // Prefer a concrete account so tiles/positions load; Mini is one book.
   const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
   useEffect(() => {
     if (accountId === null && accounts.length > 0) {
