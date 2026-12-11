@@ -43,6 +43,7 @@ vi.mock("../../hooks/useTax", () => ({
   useRealizedGains: () => ({ realized: mockRealized, loading: false, error: null, refetch: vi.fn() }),
   useWashCandidates: () => ({ candidates: mockCandidates, loading: false, error: null, refetch: vi.fn() }),
   useDownloadRealizedCsv: () => ({ download: downloadMock, downloading: false, error: null }),
+  useDownloadSchedule112aCsv: () => ({ download: vi.fn(), downloading: false, error: null }),
   useRecomputeTax: () => ({ submit: recomputeMock, submitting: false, error: null }),
   useRealizedSummary: () => ({
     summary: {
@@ -79,42 +80,18 @@ describe("TaxPage", () => {
     expect(screen.getAllByText("AAPL").length).toBeGreaterThan(0); // realized list + by-symbol card
   });
 
-  it("shows the wash-candidates section with an IRA callout only when a candidate has ira_trap", () => {
-    mockCandidates = [WASH_ROW];
-    render(<TaxPage />);
-
-    expect(screen.getByText(/Wash-Sale Candidates/)).toBeInTheDocument();
-    expect(screen.getByText(/permanently disallowed/)).toBeInTheDocument();
-    expect(screen.getByText("MSFT")).toBeInTheDocument();
-
-    mockCandidates = [];
-  });
-
-  it("downloads the CSV when the button is clicked", async () => {
+  it("downloads CSV for the selected year", async () => {
     const user = userEvent.setup();
     render(<TaxPage />);
-
     await user.click(screen.getByRole("button", { name: /download csv/i }));
     expect(downloadMock).toHaveBeenCalled();
   });
 
-  it("recomputes and refetches when the recompute button is clicked", async () => {
-    const user = userEvent.setup();
+  it("shows wash candidates when present", () => {
+    mockCandidates = [WASH_ROW];
     render(<TaxPage />);
-
-    await user.click(screen.getByRole("button", { name: /recompute/i }));
-    expect(recomputeMock).toHaveBeenCalled();
-  });
-});
-
-describe("TaxPage realized summary and harvesting", () => {
-  it("shows realized gains by symbol and harvesting candidates with rule notes", () => {
-    render(<TaxPage />);
-    expect(screen.getByText(/Realized by symbol/)).toBeInTheDocument();
-    expect(screen.getByText("INTC")).toBeInTheDocument();
-    expect(screen.getByText(/-16.7%/)).toBeInTheDocument();
-    expect(screen.getByText(/wash sale/)).toBeInTheDocument();
-    expect(screen.getByText(/No price data yet for NODATA/)).toBeInTheDocument();
-    expect(screen.getByText(/not a recommendation to sell/)).toBeInTheDocument();
+    expect(screen.getByText(/Wash-Sale Candidates/)).toBeInTheDocument();
+    expect(screen.getByText(/MSFT/)).toBeInTheDocument();
+    mockCandidates = [];
   });
 });

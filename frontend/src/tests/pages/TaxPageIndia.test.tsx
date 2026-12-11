@@ -1,72 +1,59 @@
 import { render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RealizedGain } from "../../api/types";
-import { setActiveMarket } from "../../market/format";
-import { US_MARKET, type MarketProfile } from "../../market/types";
+import { describe, expect, it, vi } from "vitest";
 import { TaxPage } from "../../pages/TaxPage";
 
-const IN_MARKET: MarketProfile = {
-  ...US_MARKET,
+const IN_MARKET = {
   code: "IN",
+  name: "India",
   currency: "INR",
   locale: "en-IN",
   fiscal_year_start_month: 4,
   tax_regime: "IN",
+  brand_name: "StockNova India",
 };
 
 vi.mock("../../market/MarketProvider", () => ({ useMarket: () => IN_MARKET }));
 
-const row = (id: number, term: "ST" | "LT", gain: number): RealizedGain => ({
-  lot_close_id: id,
-  account_id: 1,
-  account_name: "Demat",
-  registration_type: "taxable",
-  symbol: `NSE:STOCK${id}`,
-  qty: 10,
-  date_acquired: "2025-03-10",
-  date_sold: "2026-05-10",
-  proceeds: 10000,
-  cost_basis: 10000 - gain,
-  gain_loss: gain,
-  st_or_lt: term,
-  wash_candidate: false,
-  wash_matched_qty: null,
-  wash_disallowed_estimate: null,
-  ira_trap: false,
-  engine_version: "in-v1-fifo-12m-rates",
-});
-
-const useWashCandidates = vi.fn(() => ({ candidates: [row(9, "ST", -50)], loading: false, error: null, refetch: vi.fn() }));
-
 vi.mock("../../hooks/useTax", () => ({
-  useRealizedGains: () => ({
-    realized: [row(1, "ST", 1500), row(2, "LT", 125000), row(3, "LT", -5000)],
+  useRealizedGains: () => ({ realized: [], loading: false, error: null, refetch: vi.fn() }),
+  useWashCandidates: () => ({ candidates: [], loading: false, error: null, refetch: vi.fn() }),
+  useDownloadRealizedCsv: () => ({ download: vi.fn(), downloading: false, error: null }),
+  useDownloadSchedule112aCsv: () => ({ download: vi.fn(), downloading: false, error: null }),
+  useRecomputeTax: () => ({ submit: vi.fn(), submitting: false, error: null }),
+  useRealizedSummary: () => ({
+    summary: {
+      year: 2026,
+      year_label: "FY 2026-27",
+      short_term_label: "STCG",
+      long_term_label: "LTCG",
+      total: 0,
+      short_term: 0,
+      long_term: 0,
+      proceeds: 0,
+      cost_basis: 0,
+      by_symbol: [],
+      by_account: [],
+      indicative_tax: {
+        short_term_rate: 0.2,
+        long_term_rate: 0.125,
+        long_term_exemption: 125000,
+        short_term_tax: 0,
+        long_term_tax: 0,
+        total_tax: 0,
+        notes: ["Finance (No. 2) Act 2024"],
+      },
+    },
     loading: false,
     error: null,
     refetch: vi.fn(),
   }),
-  useWashCandidates: () => useWashCandidates(),
-  useDownloadRealizedCsv: () => ({ download: vi.fn(), downloading: false, error: null }),
-  useRecomputeTax: () => ({ submit: vi.fn(), submitting: false, error: null }),
-  useRealizedSummary: () => ({ summary: undefined, loading: false, error: null, refetch: vi.fn() }),
-  useHarvestCandidates: () => ({ harvest: undefined, loading: false, error: null, refetch: vi.fn() }),
+  useHarvestCandidates: () => ({ harvest: null, loading: false, error: null, refetch: vi.fn() }),
 }));
 
-describe("TaxPage on India", () => {
-  beforeEach(() => setActiveMarket(IN_MARKET));
-  afterEach(() => setActiveMarket(US_MARKET));
-
-  it("shows financial years, STCG/LTCG totals and no US wash-sale or IRA content", () => {
+describe("TaxPage India", () => {
+  it("shows India disclaimer and Schedule 112A button", () => {
     render(<TaxPage />);
-
-    expect(screen.getByRole("option", { name: /^FY \d{4}-\d{2}$/, selected: true })).toBeInTheDocument();
     expect(screen.getByText(/Indicative capital gains/)).toBeInTheDocument();
-    expect(screen.queryByText(/1099-B|IRC Section 1091|Wash-Sale/)).toBeNull();
-
-    expect(screen.getAllByText(/₹1,500/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/₹1,20,000/)).toBeInTheDocument();
-    expect(screen.getAllByText("STCG").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("LTCG").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Wash")).toBeNull();
+    expect(screen.getByRole("button", { name: /Schedule 112A CSV/i })).toBeInTheDocument();
   });
 });

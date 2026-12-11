@@ -13,7 +13,7 @@ import io
 import uuid
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.responses import Response
@@ -182,6 +182,86 @@ def get_realized_csv(
         )
 
     filename = f"realized-gains-{year}.csv" if year is not None else "realized-gains.csv"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/schedule-112a.csv")
+def get_schedule_112a_csv(
+    year: int | None = None,
+    account_id: int | None = None,
+    db: Session = Depends(get_db),
+    org_id: uuid.UUID = Depends(get_current_org_id),
+) -> Response:
+    """India Schedule 112A *worksheet* CSV for listed equity LTCG (s.112A).
+
+    Not a filed form. FMV as on 31-Jan-2018 is left blank until a price source
+    is wired; cost of acquisition is the FIFO ledger cost (no grandfathering).
+    STCG rows are omitted — only long-term disposals appear.
+    """
+    regime = get_regime()
+    if getattr(regime, "code", None) != "IN":
+        raise HTTPException(
+            status_code=400,
+            detail="Schedule 112A export is only available on the India tax regime.",
+        )
+    if year is None:
+        year = fiscal_year_start(date.today())
+
+    rows = db.execute(_realized_query(org_id, year, account_id, wash_only=False)).all()
+
+    buffer = io.StringIO()
+    buffer.write(
+        "Indicative Schedule 112A worksheet only — not a filed statement. "
+        "FIFO cost basis without 31-Jan-2018 FMV grandfathering; no set-off, STT, surcharge or cess. "
+        "Have your CA review before use.\n"
+    )
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "s_no",
+            "isin",
+            "share_name",
+            "symbol",
+            "number_of_shares",
+            "sale_date",
+            "sale_value",
+            "cost_of_acquisition",
+            "fmv_31_jan_2018",
+            "expenditure_on_transfer",
+            "long_term_capital_gain",
+            "account_name",
+            "engine_version",
+        ]
+    )
+    s_no = 0
+    for close, _lot, account, instrument in rows:
+        if (close.term or "").upper() != "LT":
+            continue
+        s_no += 1
+        isin = getattr(instrument, "isin", None) or ""
+        writer.writerow(
+            [
+                s_no,
+                isin,
+                instrument.name,
+                instrument.symbol,
+                close.qty,
+                close.sold_at.date().isoformat(),
+                close.proceeds,
+                close.cost_basis,
+                "",
+                "",
+                close.gain_loss,
+                account.name,
+                close.engine_version or "",
+            ]
+        )
+
+    filename = f"schedule-112a-FY{year}-{year + 1}.csv"
     return Response(
         content=buffer.getvalue(),
         media_type="text/csv",
