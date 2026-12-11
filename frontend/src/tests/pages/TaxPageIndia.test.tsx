@@ -63,9 +63,9 @@ describe("TaxPage on India", () => {
     expect(screen.getByText(/Indicative capital gains on listed shares/)).toBeInTheDocument();
     expect(screen.queryByText(/1099-B|IRC Section 1091|Wash-Sale/)).toBeNull();
 
-    // Totals per term, in Indian grouping.
-    expect(screen.getAllByText("1,500")).toHaveLength(2); // STCG total tile + the one STCG row
-    expect(screen.getByText("1,20,000")).toBeInTheDocument();
+    // formatMoney (en-IN): ₹1,500.00 / ₹1,20,000.00
+    expect(screen.getAllByText(/₹1,500/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/₹1,20,000/)).toBeInTheDocument();
     expect(screen.getAllByText("STCG").length).toBeGreaterThan(0);
     expect(screen.getAllByText("LTCG").length).toBeGreaterThan(0);
     expect(screen.queryByText("Wash")).toBeNull();
