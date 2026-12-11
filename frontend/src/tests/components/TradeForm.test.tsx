@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TradeForm } from "../../components/portfolio/TradeForm";
 
+vi.mock("../../api/portfolio", () => ({
+  portfolioApi: {
+    searchInstruments: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 describe("TradeForm", () => {
   it("submits parsed numeric values and resets the form", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
@@ -10,7 +16,7 @@ describe("TradeForm", () => {
 
     render(<TradeForm accountId={1} onSubmit={onSubmit} />);
 
-    await user.type(screen.getByPlaceholderText("Symbol"), "aapl");
+    await user.type(screen.getByRole("combobox"), "aapl");
     await user.type(screen.getByPlaceholderText("Quantity"), "10");
     await user.type(screen.getByPlaceholderText("Price"), "150");
     await user.click(screen.getByRole("button", { name: /record trade/i }));
@@ -32,7 +38,7 @@ describe("TradeForm", () => {
 
     render(<TradeForm accountId={1} onSubmit={onSubmit} />);
 
-    await user.type(screen.getByPlaceholderText("Symbol"), "aapl");
+    await user.type(screen.getByRole("combobox"), "aapl");
     await user.type(screen.getByPlaceholderText("Quantity"), "10");
     await user.type(screen.getByPlaceholderText("Price"), "150");
     await user.click(screen.getByRole("button", { name: /record trade/i }));
