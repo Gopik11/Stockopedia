@@ -41,6 +41,8 @@ class Trade(Base):
     # The broker the trade went through, when known (e.g. an import's Broker column).
     broker: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Soft-delete: null = active ledger row. List/recompute/tax ignore non-null.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
     account: Mapped["Account"] = relationship(back_populates="trades")
     instrument: Mapped["Instrument"] = relationship(back_populates="trades")
