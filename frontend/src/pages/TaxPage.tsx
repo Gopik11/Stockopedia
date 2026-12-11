@@ -13,11 +13,11 @@ import {
 } from "../hooks/useTax";
 import type { RealizedGain } from "../api/types";
 import { StatTile } from "../components/ui/StatTile";
-import { fiscalYearLabel, formatNumber } from "../market/format";
+import { fiscalYearLabel, formatMoney as formatMarketMoney, formatNumber } from "../market/format";
 import { useMarket } from "../market/MarketProvider";
 
 function formatMoney(value: number): string {
-  return formatNumber(value, { maximumFractionDigits: 2 });
+  return formatMarketMoney(value, { maximumFractionDigits: 2 });
 }
 
 function gainClass(value: number): string {
@@ -26,16 +26,23 @@ function gainClass(value: number): string {
   return "text-slate-700";
 }
 
-/** The tax year containing today, as the year it starts in: the calendar
- * year in the US, the April–March financial year in India. */
 function currentTaxYear(startMonth: number): number {
   const now = new Date();
   return now.getMonth() + 1 >= startMonth ? now.getFullYear() : now.getFullYear() - 1;
 }
 
+type IndicativeTax = {
+  short_term_rate: number;
+  long_term_rate: number;
+  long_term_exemption: number;
+  short_term_tax: number;
+  long_term_tax: number;
+  total_tax: number;
+  notes?: string[];
+};
+
 export function TaxPage() {
   const market = useMarket();
-  // India (Phase 0): STCG/LTCG on the April–March year, no wash-sale rule.
   const india = market.tax_regime === "IN";
   const startMonth = market.fiscal_year_start_month;
   const thisYear = currentTaxYear(startMonth);
@@ -49,6 +56,7 @@ export function TaxPage() {
   const { summary: bySymbol, refetch: refetchBySymbol } = useRealizedSummary(year);
   const [minLossPct, setMinLossPct] = useState(5);
   const { harvest, loading: harvestLoading, refetch: refetchHarvest } = useHarvestCandidates(minLossPct);
+  const indicative = (bySymbol as { indicative_tax?: IndicativeTax | null } | undefined)?.indicative_tax ?? null;
 
   async function handleRecompute() {
     await recompute();
@@ -87,7 +95,6 @@ export function TaxPage() {
     },
   ];
   const termLabel = (row: RealizedGain) => (row.st_or_lt === "LT" ? "LTCG" : "STCG");
-  // India: no IRA registration types, no wash-sale column; terms as STCG/LTCG.
   const indiaColumns = usColumns
     .filter((column) => column.key !== "wash")
     .map((column) => {
@@ -126,9 +133,9 @@ export function TaxPage() {
 
       {india ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
-          Indicative capital gains on listed shares for your records and your CA — not a tax computation or filing.
-          FIFO cost basis; long-term (LTCG) means held for more than 12 months. Tax amounts, the LTCG exemption,
-          grandfathering for pre-2018 holdings and Schedule 112A arrive in a later release.
+          Indicative capital gains and tax on listed equity (STT paid) for your records and CA — not a tax computation or
+          filing. FIFO cost basis; LTCG means held more than 12 months. Does not apply set-off, carry-forward, surcharge,
+          cess, STT, or 31 Jan 2018 cost grandfathering. Schedule 112A is not generated.
         </div>
       ) : (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
@@ -138,7 +145,7 @@ export function TaxPage() {
       )}
 
       {india && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {(["ST", "LT"] as const).map((term) => (
             <StatTile
               key={term}
@@ -147,7 +154,28 @@ export function TaxPage() {
               valueClassName={gainClass(totalFor(term))}
             />
           ))}
+          {indicative && (
+            <>
+              <StatTile
+                label="Indicative tax (headline)"
+                value={formatMoney(indicative.total_tax)}
+                hint={`STCG ${(indicative.short_term_rate * 100).toFixed(1)}% · LTCG ${(indicative.long_term_rate * 100).toFixed(1)}% after ₹${formatNumber(indicative.long_term_exemption)} exemption`}
+              />
+              <StatTile
+                label="STCG tax / LTCG tax"
+                value={`${formatMoney(indicative.short_term_tax)} / ${formatMoney(indicative.long_term_tax)}`}
+              />
+            </>
+          )}
         </div>
+      )}
+
+      {india && indicative?.notes && indicative.notes.length > 0 && (
+        <ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">
+          {indicative.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       )}
 
       {realizedError && <ErrorBanner message={realizedError.message} />}
