@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
 import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { StatTile } from "../components/ui/StatTile";
@@ -10,18 +10,36 @@ import { useRealizedSummary } from "../hooks/useTax";
 import { useLangGraphAccess } from "../hooks/useLangGraphAccess";
 import { FocusAnalysisCard } from "../components/ai/FocusAnalysisCard";
 import { WeeklyReportCard } from "../components/ai/WeeklyReportCard";
-import { formatNumber } from "../market/format";
+import { formatMoney as formatMarketMoney } from "../market/format";
+
+function formatMoney(value: number): string {
+  return formatMarketMoney(value, { maximumFractionDigits: 2 });
+}
+
+function pnlClass(value: number): string | undefined {
+  if (value > 0) return "text-green-600";
+  if (value < 0) return "text-red-600";
+  return undefined;
+}
 
 export function DashboardPage() {
   const { accounts, loading: accountsLoading, error: accountsError } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
+  // Same pattern as Holdings / Alerts: prefer the first book so tiles load without a manual pick.
+  const resolvedAccountId = accountId ?? accounts[0]?.id ?? null;
+  useEffect(() => {
+    if (accountId === null && accounts.length > 0) {
+      setAccountId(accounts[0].id);
+    }
+  }, [accounts, accountId]);
+
   const {
     summary,
     loading: positionsLoading,
     error: positionsError,
-  } = usePositionsSummary(accountId ?? undefined);
-  const { summary: realized } = useRealizedSummary(undefined, accountId ?? undefined);
-  const { signals } = usePortfolioSignals(accountId ?? undefined);
+  } = usePositionsSummary(resolvedAccountId ?? undefined);
+  const { summary: realized } = useRealizedSummary(undefined, resolvedAccountId ?? undefined);
+  const { signals } = usePortfolioSignals(resolvedAccountId ?? undefined);
   const langGraph = useLangGraphAccess();
 
   const distinctSymbols = useMemo(
@@ -36,7 +54,7 @@ export function DashboardPage() {
         {accountsLoading ? (
           <Spinner />
         ) : (
-          <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
+          <AccountSelector accounts={accounts} selectedId={resolvedAccountId} onChange={setAccountId} />
         )}
       </div>
 
@@ -46,40 +64,35 @@ export function DashboardPage() {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <StatTile label="Positions" value={String(summary.positions.length)} />
         <StatTile label="Distinct Symbols" value={String(distinctSymbols)} />
-        <StatTile
-          label="Invested Value"
-          value={formatNumber(summary.invested_value, { maximumFractionDigits: 2 })}
-        />
-        <StatTile
-          label="Current Value"
-          value={formatNumber(summary.current_value, { maximumFractionDigits: 2 })}
-        />
+        <StatTile label="Invested Value" value={formatMoney(summary.invested_value)} />
+        <StatTile label="Current Value" value={formatMoney(summary.current_value)} />
         <StatTile
           label="Unrealised P&L"
-          value={`${formatNumber(summary.unrealized_pnl, { maximumFractionDigits: 2 })} (${(summary.unrealized_pnl_pct * 100).toFixed(2)}%)`}
-          valueClassName={summary.unrealized_pnl > 0 ? "text-green-600" : summary.unrealized_pnl < 0 ? "text-red-600" : undefined}
+          value={`${formatMoney(summary.unrealized_pnl)} (${(summary.unrealized_pnl_pct * 100).toFixed(2)}%)`}
+          valueClassName={pnlClass(summary.unrealized_pnl)}
         />
         <StatTile
           label={`Realised P&L${realized ? ` · ${realized.year_label}` : ""}`}
-          value={realized ? formatNumber(realized.total, { maximumFractionDigits: 2 }) : "—"}
-          valueClassName={realized && realized.total > 0 ? "text-green-600" : realized && realized.total < 0 ? "text-red-600" : undefined}
-          hint={realized ? `${realized.short_term_label} ${formatNumber(realized.short_term, { maximumFractionDigits: 2 })} · ${realized.long_term_label} ${formatNumber(realized.long_term, { maximumFractionDigits: 2 })}` : undefined}
+          value={realized ? formatMoney(realized.total) : "—"}
+          valueClassName={realized ? pnlClass(realized.total) : undefined}
+          hint={
+            realized
+              ? `${realized.short_term_label} ${formatMoney(realized.short_term)} · ${realized.long_term_label} ${formatMoney(realized.long_term)}`
+              : undefined
+          }
         />
       </div>
 
       <AttentionList signals={signals} />
 
-      {/* LangGraph analysis, only where it works: the weekly report needs the
-          deployment to enable LangGraph; the focus analysis also reads
-          research data (Lab plan + the market's research feature). */}
       {langGraph.enabled && (
         <div className={langGraph.research ? "grid gap-6 lg:grid-cols-3" : undefined}>
           {langGraph.research && (
             <div className="lg:col-span-2">
-              <FocusAnalysisCard positions={summary.positions} accountId={accountId} />
+              <FocusAnalysisCard positions={summary.positions} accountId={resolvedAccountId} />
             </div>
           )}
-          <WeeklyReportCard accountId={accountId} />
+          <WeeklyReportCard accountId={resolvedAccountId} />
         </div>
       )}
 
@@ -88,7 +101,11 @@ export function DashboardPage() {
         {positionsLoading ? (
           <Spinner />
         ) : (
-          <PositionsTable positions={summary.positions} accountId={accountId} signals={signals?.positions ?? null} />
+          <PositionsTable
+            positions={summary.positions}
+            accountId={resolvedAccountId}
+            signals={signals?.positions ?? null}
+          />
         )}
       </div>
     </div>
