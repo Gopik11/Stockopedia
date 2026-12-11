@@ -15,22 +15,17 @@ from app.tax.wash_sale import detect_wash_sales_for_close
 def _trades_for_pair(db: Session, account_id: int, instrument_id: int) -> list[Trade]:
     stmt = (
         select(Trade)
-        .where(Trade.account_id == account_id, Trade.instrument_id == instrument_id)
+        .where(
+            Trade.account_id == account_id,
+            Trade.instrument_id == instrument_id,
+            Trade.deleted_at.is_(None),
+        )
         .order_by(Trade.trade_date, Trade.id)
     )
     return list(db.scalars(stmt))
 
 
 def rebuild_lots_for_account_instrument(db: Session, account_id: int, org_id: uuid.UUID, instrument_id: int) -> None:
-    """Deletes and rebuilds every Lot/LotClose/WashSaleFlag for this (account,
-    instrument) pair from the complete, chronologically-ordered Trade
-    history — the same "replay from scratch, don't mutate incrementally"
-    convention `portfolio.crud.recompute_position_from_trades` already uses
-    for Position.avg_cost. Safe (and cheap) to call after every trade write;
-    `app.tax.service.recompute_org` calls this per pair for every account in
-    an org, which doubles as the backfill mechanism for trades that predate
-    this feature — there is no separate backfill migration or incrementally-
-    updated state to get wrong."""
     existing_lot_ids = list(
         db.scalars(select(Lot.id).where(Lot.account_id == account_id, Lot.instrument_id == instrument_id))
     )
@@ -42,15 +37,11 @@ def rebuild_lots_for_account_instrument(db: Session, account_id: int, org_id: uu
     instrument = db.get(Instrument, instrument_id)
     symbol = instrument.symbol if instrument is not None else ""
     computed_at = datetime.now(timezone.utc)
-    regime = get_regime()  # holding-period, wash-sale and versioning rules for this market
+    regime = get_regime()
 
     open_lots: list[Lot] = []
     for trade in _trades_for_pair(db, account_id, instrument_id):
         if trade.trade_type == TradeType.BUY:
-            # A buy's fee is part of what it actually cost to acquire the
-            # shares — folded into cost_per_share (rather than tracked
-            # separately) so it scales correctly if this lot is later closed
-            # across several partial sells.
             cost_per_share = (trade.price * trade.quantity + trade.fee) / trade.quantity
             lot = Lot(
                 org_id=org_id,
@@ -76,10 +67,6 @@ def rebuild_lots_for_account_instrument(db: Session, account_id: int, org_id: uu
                 continue
 
             matched_qty = min(lot.qty_open, remaining)
-            # A sell's fee reduces proceeds, prorated by how much of the
-            # sell's total quantity this particular lot absorbed — one sell
-            # can close several lots, and each one's proceeds should only
-            # bear its own share of the fee.
             fee_portion = trade.fee * matched_qty / trade.quantity
             proceeds = matched_qty * trade.price - fee_portion
             cost_basis = matched_qty * lot.cost_per_share

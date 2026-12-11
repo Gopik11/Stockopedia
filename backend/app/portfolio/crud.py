@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,8 +14,6 @@ from app.portfolio.schemas import AccountCreate, AccountUpdate, TradeUpdate
 
 
 def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id: uuid.UUID) -> Account:
-    """`org_id` is the tenant key (stamped from the caller's JWT, never
-    client-supplied); `user_id` is retained only as creator/audit metadata."""
     account = Account(
         name=data.name,
         broker=data.broker,
@@ -44,8 +42,6 @@ def list_accounts(db: Session, org_id: uuid.UUID) -> list[Account]:
 
 
 def list_all_accounts(db: Session) -> list[Account]:
-    """Unscoped — used only by the background daily-intelligence pipeline, which
-    runs for every user's accounts, not a single authenticated request."""
     return list(db.scalars(select(Account).order_by(Account.id)))
 
 
@@ -67,7 +63,7 @@ def get_or_create_instrument(db: Session, symbol: str, name: str | None = None) 
     instrument = db.scalar(select(Instrument).where(Instrument.symbol == symbol))
     if instrument is not None:
         return instrument
-    exchange, _code = split_listing(symbol)  # NSE:/BSE: listings record their exchange
+    exchange, _code = split_listing(symbol)
     instrument = Instrument(symbol=symbol, name=name or symbol, currency=get_market().currency, exchange=exchange)
     db.add(instrument)
     db.commit()
@@ -91,9 +87,6 @@ def list_positions(db: Session, account_id: int | None = None, org_id: uuid.UUID
 
 
 def list_distinct_held_symbols(db: Session, org_id: uuid.UUID) -> list[str]:
-    """Every symbol this org actually, currently holds (quantity != 0) across
-    all of its accounts — the real, per-tenant answer to "what do I need
-    price history for", as opposed to any fixed/curated ticker list."""
     stmt = (
         select(Instrument.symbol)
         .join(Position, Position.instrument_id == Instrument.id)
@@ -104,13 +97,6 @@ def list_distinct_held_symbols(db: Session, org_id: uuid.UUID) -> list[str]:
 
 
 def _replay_trades_into_position(trades: list[Trade]) -> tuple[float, float]:
-    """Replays a chronologically-ordered trade list into `(quantity, avg_cost)`
-    — the standard weighted-average-cost convention: a BUY updates the average
-    cost using the incoming lot's price and quantity; a SELL reduces quantity
-    without touching `avg_cost` (the realized gain/loss on that lot isn't
-    tracked here — see the Holdings design notes in the backend README for
-    why). Pure function, no DB access, so it's trivially unit-testable against
-    a hand-built trade list."""
     quantity = 0.0
     avg_cost = 0.0
     for trade in trades:
@@ -125,19 +111,14 @@ def _replay_trades_into_position(trades: list[Trade]) -> tuple[float, float]:
 
 
 def recompute_position_from_trades(db: Session, account_id: int, org_id: uuid.UUID, instrument_id: int) -> Position:
-    """Recomputes `quantity`/`avg_cost` from the full, chronologically-ordered
-    `Trade` ledger for this (account, instrument) pair, rather than
-    incrementally mutating a running total on each new trade. `Trade` rows are
-    never edited or deleted today, so this produces the same result an
-    incremental update would — but replaying from the ledger is what makes the
-    position provably correct rather than *assumed* correct, and it's what
-    lets a future "edit/delete a trade" feature stay correct for free by
-    simply calling this again, instead of needing its own reversal logic an
-    incrementally-mutated position would otherwise require."""
     trades = list(
         db.scalars(
             select(Trade)
-            .where(Trade.account_id == account_id, Trade.instrument_id == instrument_id)
+            .where(
+                Trade.account_id == account_id,
+                Trade.instrument_id == instrument_id,
+                Trade.deleted_at.is_(None),
+            )
             .order_by(Trade.trade_date, Trade.id)
         )
     )
@@ -185,7 +166,10 @@ def create_trade(
 
 
 def get_trade(db: Session, trade_id: int) -> Trade | None:
-    return db.get(Trade, trade_id)
+    trade = db.get(Trade, trade_id)
+    if trade is not None and trade.deleted_at is not None:
+        return None
+    return trade
 
 
 def update_trade(db: Session, trade: Trade, data: TradeUpdate) -> Trade:
@@ -196,13 +180,19 @@ def update_trade(db: Session, trade: Trade, data: TradeUpdate) -> Trade:
     return trade
 
 
-def delete_trade(db: Session, trade: Trade) -> None:
-    db.delete(trade)
+def soft_delete_trade(db: Session, trade: Trade) -> None:
+    """Mark the trade deleted; keep the row for audit trail / possible restore."""
+    trade.deleted_at = datetime.now(timezone.utc)
     db.commit()
 
 
+def delete_trade(db: Session, trade: Trade) -> None:
+    """Back-compat name used by service — soft-delete."""
+    soft_delete_trade(db, trade)
+
+
 def list_trades(db: Session, account_id: int | None = None, org_id: uuid.UUID | None = None) -> list[Trade]:
-    stmt = select(Trade).order_by(Trade.id)
+    stmt = select(Trade).where(Trade.deleted_at.is_(None)).order_by(Trade.id)
     if account_id is not None:
         stmt = stmt.where(Trade.account_id == account_id)
     elif org_id is not None:
