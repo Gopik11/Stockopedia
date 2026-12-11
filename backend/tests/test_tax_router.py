@@ -79,7 +79,57 @@ def test_csv_contains_disclaimer_and_engine_version(client):
         "wash_disallowed_estimate", "ira_trap", "engine_version",
     ]:
         assert column in header
-    assert any("us-v" in line or "engine" in lines[0].lower() or "AAPL" in line for line in lines)
+    assert "AAPL" in lines[2]
+    assert "wash-v1-same-symbol-61d" in lines[2]
+
+
+def test_second_org_never_sees_first_orgs_realized_gains(client, second_client):
+    account_id = client.post("/portfolio/accounts", json={"name": "OrgA"}).json()["id"]
+    _buy(client, account_id, "AAPL", 10, 100.0, "2026-01-01T00:00:00")
+    _sell(client, account_id, "AAPL", 10, 150.0, "2026-02-01T00:00:00")
+
+    response = second_client.get("/tax/realized")
+    assert response.status_code == 200
+    assert response.json()["realized"] == []
+
+
+def test_viewer_can_read_all_tax_endpoints(raw_client):
+    owner_token, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "tax-read-owner@example.com", "tax-read-viewer@example.com"
+    )
+    account_id = _get_auto_provisioned_account(raw_client, owner_token)
+    raw_client.post(
+        "/portfolio/trades",
+        json={
+            "account_id": account_id, "symbol": "AAPL", "trade_type": "BUY",
+            "quantity": 10, "price": 100.0, "fee": 0.0, "trade_date": "2026-01-01T00:00:00",
+        },
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+
+    headers = {"Authorization": f"Bearer {viewer_token}"}
+    assert raw_client.get("/tax/lots", headers=headers).status_code == 200
+    assert raw_client.get("/tax/realized", headers=headers).status_code == 200
+    assert raw_client.get("/tax/wash-candidates", headers=headers).status_code == 200
+    assert raw_client.get("/tax/realized.csv", headers=headers).status_code == 200
+
+
+def test_viewer_gets_403_on_recompute(raw_client):
+    _, viewer_token = _invite_as_viewer_and_get_scoped_token(
+        raw_client, "tax-recompute-owner@example.com", "tax-recompute-viewer@example.com"
+    )
+    response = raw_client.post("/tax/recompute", headers={"Authorization": f"Bearer {viewer_token}"})
+    assert response.status_code == 403
+
+
+def test_owner_can_recompute(client):
+    account_id = client.post("/portfolio/accounts", json={"name": "Recompute"}).json()["id"]
+    _buy(client, account_id, "AAPL", 10, 100.0, "2026-01-01T00:00:00")
+    _sell(client, account_id, "AAPL", 10, 150.0, "2026-02-01T00:00:00")
+
+    response = client.post("/tax/recompute")
+    assert response.status_code == 200
+    assert response.json()["pairs_rebuilt"] == 1
 
 
 def test_schedule_112a_rejected_on_us_regime(client):
