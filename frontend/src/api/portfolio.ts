@@ -17,6 +17,14 @@ export interface CreateAccountInput {
   lot_method?: string;
 }
 
+export interface UpdateAccountInput {
+  name?: string;
+  broker?: string | null;
+  base_currency?: string;
+  registration_type?: string;
+  lot_method?: string;
+}
+
 export interface CreateTradeInput {
   account_id: number;
   symbol: string;
@@ -47,6 +55,12 @@ export const portfolioApi = {
 
   createAccount: (input: CreateAccountInput) =>
     apiRequest<Account>("/portfolio/accounts", { method: "POST", body: input }),
+
+  updateAccount: (accountId: number, input: UpdateAccountInput) =>
+    apiRequest<Account>(`/portfolio/accounts/${accountId}`, { method: "PUT", body: input }),
+
+  deleteAccount: (accountId: number) =>
+    apiRequest<void>(`/portfolio/accounts/${accountId}`, { method: "DELETE" }),
 
   listPositions: (accountId?: number) =>
     apiRequest<Position[]>("/portfolio/positions", { query: { account_id: accountId } }),
