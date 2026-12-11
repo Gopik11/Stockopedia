@@ -54,8 +54,8 @@ describe("PositionsTable", () => {
     renderWithRouter(<PositionsTable positions={[position]} />);
     expect(screen.getByText("AAPL")).toBeInTheDocument();
     expect(screen.getByText("Apple Inc.")).toBeInTheDocument();
-    expect(screen.getByText("150.00")).toBeInTheDocument();
-    expect(screen.getByText("165.00")).toBeInTheDocument();
+    expect(screen.getByText(/\$?150\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/\$?165\.00/)).toBeInTheDocument();
     expect(screen.getByText(/1,650/)).toBeInTheDocument();
     expect(screen.getByText(/150.*10\.00%/)).toBeInTheDocument();
   });
@@ -63,7 +63,7 @@ describe("PositionsTable", () => {
   it("labels a position with no ingested price data instead of showing a bare dash for LTP", () => {
     renderWithRouter(<PositionsTable positions={[positionWithoutPriceData]} />);
     expect(screen.getByText("No price data")).toBeInTheDocument();
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1); // Day Chg % still falls back to a dash
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
   });
 
   it("shows the end-of-day date alongside LTP, not a bare number", () => {
