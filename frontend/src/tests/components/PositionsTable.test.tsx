@@ -54,10 +54,11 @@ describe("PositionsTable", () => {
     renderWithRouter(<PositionsTable positions={[position]} />);
     expect(screen.getByText("AAPL")).toBeInTheDocument();
     expect(screen.getByText("Apple Inc.")).toBeInTheDocument();
-    expect(screen.getByText(/\$?150\.00/)).toBeInTheDocument();
+    // Avg cost and P&L both show $150.00
+    expect(screen.getAllByText(/\$?150\.00/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/\$?165\.00/)).toBeInTheDocument();
     expect(screen.getByText(/1,650/)).toBeInTheDocument();
-    expect(screen.getByText(/150.*10\.00%/)).toBeInTheDocument();
+    expect(screen.getByText(/10\.00%/)).toBeInTheDocument();
   });
 
   it("labels a position with no ingested price data instead of showing a bare dash for LTP", () => {
