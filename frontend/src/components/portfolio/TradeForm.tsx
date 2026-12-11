@@ -3,6 +3,7 @@ import type { CreateTradeInput } from "../../api/portfolio";
 import type { TradeType } from "../../api/types";
 import { Button } from "../ui/Button";
 import { getActiveMarket } from "../../market/format";
+import { SymbolSearchInput } from "./SymbolSearchInput";
 
 export interface TradeFormValues {
   accountId: number;
@@ -100,12 +101,17 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
 
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      <input
+      <SymbolSearchInput
         className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-        placeholder={getActiveMarket().code === "IN" ? "Symbol, e.g. NSE:RELIANCE or BSE:RELIANCE" : "Symbol"}
         value={symbol}
-        onChange={(e) => setSymbol(e.target.value.toUpperCase())}
         required
+        onChange={(sym, hint) => {
+          setSymbol(sym);
+          if (hint?.name) setCompanyName(hint.name);
+          if (hint?.sector) setSector(hint.sector ?? "");
+          if (hint?.isin) setIsin(hint.isin ?? "");
+          if (hint?.exchange && india) setExchange(hint.exchange);
+        }}
       />
       {india && (
         <select
@@ -173,19 +179,18 @@ export function TradeForm({ accountId, onSubmit, initialSymbol = "", initialTrad
           <input className={INPUT} placeholder="Broker" value={broker} onChange={(e) => setBroker(e.target.value)} />
           <input
             className={INPUT}
-            placeholder="ISIN (12 chars, e.g. INE002A01018)"
+            placeholder="ISIN (12 chars)"
             value={isin}
             maxLength={12}
             onChange={(e) => setIsin(e.target.value.toUpperCase())}
-            title="ISO 6166 — matches Indian CAS / contract notes when symbols differ by exchange"
           />
         </>
       )}
-      <div className="col-span-full flex items-center gap-3">
+      {error && <p className="col-span-full text-sm text-red-600">{error}</p>}
+      <div className="col-span-full">
         <Button type="submit" disabled={submitting}>
-          {submitting ? "Recording…" : "Record Trade"}
+          {submitting ? "Recording…" : "Record trade"}
         </Button>
-        {error && <span className="text-sm text-red-600">{error}</span>}
       </div>
     </form>
   );

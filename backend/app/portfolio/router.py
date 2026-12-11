@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from app.portfolio.schemas import (
     AccountRead,
     AccountUpdate,
     CSVIngestResult,
+    InstrumentRead,
     PortfolioMarketSummary,
     PositionRead,
     TradeCreate,
@@ -24,6 +25,18 @@ from app.portfolio.schemas import (
 )
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
+
+
+@router.get("/instruments/search", response_model=list[InstrumentRead])
+def search_instruments(
+    q: str = Query("", max_length=40),
+    limit: int = Query(15, ge=1, le=25),
+    db: Session = Depends(get_db),
+    _org_id: uuid.UUID = Depends(get_current_org_id),
+) -> list[InstrumentRead]:
+    """Autocomplete for the trade form — matches instruments already in the master."""
+    rows = crud.search_instruments(db, q, limit=limit)
+    return [InstrumentRead.model_validate(r) for r in rows]
 
 
 @router.post("/accounts", response_model=AccountRead, status_code=201)
