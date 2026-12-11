@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models.account import Account
@@ -69,6 +69,32 @@ def get_or_create_instrument(db: Session, symbol: str, name: str | None = None) 
     db.commit()
     db.refresh(instrument)
     return instrument
+
+
+def search_instruments(db: Session, q: str, *, limit: int = 15) -> list[Instrument]:
+    """Prefix/substring match on symbol, name, or ISIN for trade-form autocomplete.
+
+    Only returns instruments already in the master (from prior trades/imports).
+    Empty query returns []. Limit is capped at 25.
+    """
+    term = (q or "").strip().upper()
+    if len(term) < 1:
+        return []
+    lim = max(1, min(limit, 25))
+    pattern = f"%{term}%"
+    stmt = (
+        select(Instrument)
+        .where(
+            or_(
+                Instrument.symbol.ilike(pattern),
+                Instrument.name.ilike(pattern),
+                Instrument.isin.ilike(pattern),
+            )
+        )
+        .order_by(Instrument.symbol)
+        .limit(lim)
+    )
+    return list(db.scalars(stmt))
 
 
 def get_position(db: Session, account_id: int, instrument_id: int) -> Position | None:
