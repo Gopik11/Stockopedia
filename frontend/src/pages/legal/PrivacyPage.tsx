@@ -55,7 +55,7 @@ export function PrivacyPage() {
 
         <section>
           <h2 className="text-lg font-semibold text-slate-900">6. Contact</h2>
-          <p className="mt-2">Questions about this policy: privacy@stocknova.example</p>
+          <p className="mt-2">Questions about this policy: the address published on nextiquity.com</p>
         </section>
       </div>
     </div>
