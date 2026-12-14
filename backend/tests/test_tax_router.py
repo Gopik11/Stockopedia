@@ -130,3 +130,10 @@ def test_owner_can_recompute(client):
     response = client.post("/tax/recompute")
     assert response.status_code == 200
     assert response.json()["pairs_rebuilt"] == 1
+
+
+def test_schedule_112a_rejected_on_us_regime(client):
+    """Schedule 112A is India-only; default test client is US."""
+    response = client.get("/tax/schedule-112a.csv", params={"year": 2026})
+    assert response.status_code == 400
+    assert "India" in response.json()["detail"]

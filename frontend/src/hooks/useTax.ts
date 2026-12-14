@@ -39,6 +39,25 @@ export function useDownloadRealizedCsv() {
   return { download, downloading, error };
 }
 
+export function useDownloadSchedule112aCsv() {
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const download = useCallback(async (year: number) => {
+    setDownloading(true);
+    setError(null);
+    try {
+      await taxApi.downloadSchedule112aCsv(year);
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error("Download failed");
+      setError(e);
+      throw e;
+    } finally {
+      setDownloading(false);
+    }
+  }, []);
+  return { download, downloading, error };
+}
+
 export function useRecomputeTax() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);

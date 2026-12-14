@@ -21,6 +21,13 @@ export const taxApi = {
       year ? `realized-gains-${year}.csv` : "realized-gains.csv",
     ),
 
+  downloadSchedule112aCsv: (year?: number, accountId?: number) =>
+    downloadFile(
+      "/tax/schedule-112a.csv",
+      { year, account_id: accountId },
+      year ? `schedule-112a-FY${year}.csv` : "schedule-112a.csv",
+    ),
+
   recompute: () => apiRequest<RecomputeResponse>("/tax/recompute", { method: "POST" }),
 
   getRealizedSummary: (year?: number, accountId?: number) =>
