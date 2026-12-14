@@ -111,7 +111,7 @@ export function PricingPage() {
 
                 <div className="mt-8">
                   {isEnterprise ? (
-                    <a href="mailto:sales@stocknova.example">
+                    <a href="https://www.nextiquity.com/">
                       <Button variant="secondary" className="w-full">
                         Contact us
                       </Button>

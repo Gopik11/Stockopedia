@@ -6,7 +6,6 @@ import { Button } from "../components/ui/Button";
 import { StatTile } from "../components/ui/StatTile";
 import { Spinner } from "../components/ui/Spinner";
 import { useMarket } from "../market/MarketProvider";
-import { apiRequest } from "../api/client";
 
 type IndexTile = { symbol: string; name: string; change: number | null; level: number | null; as_of?: string | null };
 
@@ -41,15 +40,16 @@ export function MarketOverviewPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    // Public snapshot — avoid hanging forever if auth refresh stalls.
-    const timer = window.setTimeout(() => {
-      if (!cancelled) {
-        setLoading(false);
-        setError((prev) => prev ?? "Snapshot timed out — try again");
-      }
-    }, 20000);
-
-    apiRequest<Snapshot>("/market/snapshot", { skipAuthRefresh: true })
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
+    // Public snapshot. Do not send the session token — a stale refresh must not stall this page.
+    const base = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+    const url = base ? `${base}/market/snapshot` : "/api/market/snapshot";
+    fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Snapshot ${response.status}`);
+        return (await response.json()) as Snapshot;
+      })
       .then((data) => {
         if (!cancelled) {
           setSnapshot(data);
@@ -57,7 +57,9 @@ export function MarketOverviewPage() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load live snapshot");
+        if (cancelled) return;
+        const aborted = err instanceof DOMException && err.name === "AbortError";
+        setError(aborted ? "Snapshot timed out — try again" : err instanceof Error ? err.message : "Could not load live snapshot");
       })
       .finally(() => {
         window.clearTimeout(timer);
@@ -67,6 +69,7 @@ export function MarketOverviewPage() {
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      controller.abort();
     };
   }, []);
 
@@ -120,7 +123,7 @@ export function MarketOverviewPage() {
             value={idx.level != null ? idx.level.toLocaleString(market.locale, { maximumFractionDigits: 1 }) : "—"}
             hint={
               idx.change != null
-                ? `${idx.change >= 0 ? "+" : ""}${idx.change.toFixed(2)}%`
+                ? `${idx.change >= 0 ? "+" : ""}${idx.change.toFixed(2)}%${idx.as_of || asOf ? ` · ${idx.as_of || asOf}` : ""}`
                 : "—"
             }
             valueClassName={
