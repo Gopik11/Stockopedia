@@ -89,7 +89,9 @@ export function AccountPage() {
         </div>
         {entitlements?.status === "trialing" && (
           <p className="mt-3 text-xs text-slate-400">
-            You are on a free Mini trial. Upgrade from the workspace when ready.
+            {edition === "Enterprise"
+              ? "Enterprise trial. Access is active until the trial ends."
+              : "Mini trial. Upgrade from the workspace when ready."}
           </p>
         )}
       </Card>

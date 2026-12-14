@@ -65,7 +65,7 @@ export function TermsPage() {
 
         <section>
           <h2 className="text-lg font-semibold text-slate-900">7. Contact</h2>
-          <p className="mt-2">Questions about these terms: legal@stocknova.example</p>
+          <p className="mt-2">Questions about these terms: the address published on nextiquity.com</p>
         </section>
       </div>
     </div>
