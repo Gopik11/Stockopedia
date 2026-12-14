@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { portfolioApi, type CreateAccountInput, type CreateTradeInput, type UpdateTradeInput } from "../api/portfolio";
+import { portfolioApi, type CreateAccountInput, type CreateTradeInput, type UpdateAccountInput, type UpdateTradeInput } from "../api/portfolio";
 import type {
   Account,
   CsvIngestResult,
@@ -32,6 +32,44 @@ export function useCreateAccount() {
     }
   }, []);
 
+  return { submit, submitting, error };
+}
+
+export function useUpdateAccount() {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const submit = useCallback(async (accountId: number, input: UpdateAccountInput) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      return await portfolioApi.updateAccount(accountId, input);
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error("Update account failed");
+      setError(e);
+      throw e;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
+  return { submit, submitting, error };
+}
+
+export function useDeleteAccount() {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const submit = useCallback(async (accountId: number) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await portfolioApi.deleteAccount(accountId);
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error("Delete account failed");
+      setError(e);
+      throw e;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
   return { submit, submitting, error };
 }
 

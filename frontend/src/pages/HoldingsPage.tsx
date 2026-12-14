@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/useAuth";
 import { AccountSelector } from "../components/portfolio/AccountSelector";
+import { AccountList } from "../components/portfolio/AccountList";
 import { CreateAccountForm } from "../components/portfolio/CreateAccountForm";
 import { PositionsTable } from "../components/portfolio/PositionsTable";
 import { TradeForm, toCreateTradeInput, type TradeFormValues } from "../components/portfolio/TradeForm";
@@ -165,13 +166,12 @@ export function HoldingsPage() {
             ? " Mini includes one portfolio book per workspace."
             : ""}
         </p>
-        <ul className="mb-4 space-y-1 text-sm text-slate-700">
-          {accounts.map((account) => (
-            <li key={account.id}>
-              {account.name} <span className="text-slate-400">(#{account.id})</span>
-            </li>
-          ))}
-        </ul>
+        <AccountList
+          accounts={accounts}
+          selectedId={resolvedAccountId}
+          onDeletedSelected={() => setAccountId(null)}
+          onChanged={refetchAccounts}
+        />
         {accounts.length > (accountLimit ?? Number.POSITIVE_INFINITY) && (
           <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
             This workspace has {accounts.length} accounts but the plan allows {accountLimit}. New accounts cannot be
