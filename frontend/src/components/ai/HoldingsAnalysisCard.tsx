@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { graphsApi, type HoldingsAnalysisResponse } from "../../api/graphs";
+import { graphsApi, type FocusAnalysisResponse } from "../../api/graphs";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Spinner } from "../ui/Spinner";
@@ -31,7 +31,7 @@ function badgeClass(type: string): string {
 }
 
 export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
-  const [result, setResult] = useState<HoldingsAnalysisResponse | null>(null);
+  const [result, setResult] = useState<FocusAnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +39,8 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const data = await graphsApi.holdingsAnalysis(symbol, accountId ?? undefined);
+      // Prefer the richer Focus Analysis endpoint
+      const data = await graphsApi.focusAnalysis(symbol, accountId ?? undefined);
       setResult(data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Analysis failed");
@@ -49,7 +50,7 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
   }
 
   return (
-    <Card title={`LangGraph Analysis — ${symbol}`}>
+    <Card title={`Focus Analysis — ${symbol}`}>
       <Button onClick={runAnalysis} disabled={loading || !symbol.trim()}>
         {loading ? "Analyzing…" : "Run Analysis"}
       </Button>
@@ -59,9 +60,16 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
 
       {result && (
         <div className="mt-4 space-y-3">
-          <p className="text-sm text-slate-700">{result.summary}</p>
+          <p className="text-sm text-slate-700 leading-relaxed">{result.narrative}</p>
+
+          {typeof result.confidence === "number" && (
+            <p className="text-xs text-slate-500">
+              Confidence: {(result.confidence * 100).toFixed(0)}%
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-2">
-            {result.badges.map((b, i) => (
+            {result.badges?.map((b, i) => (
               <span
                 key={i}
                 className={`rounded-full px-3 py-1 text-xs font-medium ${badgeClass(b.type)}`}
@@ -70,6 +78,7 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
               </span>
             ))}
           </div>
+
           {result.regime_details && (
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded border border-indigo-100 bg-indigo-50/50 p-3 text-xs text-indigo-900 sm:grid-cols-3">
               <div className="col-span-2 sm:col-span-3">
@@ -104,6 +113,21 @@ export function HoldingsAnalysisCard({ symbol, accountId }: Props) {
               </div>
             </dl>
           )}
+
+          {result.portfolio_context?.note && (
+            <p className="text-xs text-slate-600 bg-slate-50 rounded p-2">
+              {result.portfolio_context.note}
+            </p>
+          )}
+
+          {result.limitations && result.limitations.length > 0 && (
+            <ul className="text-xs text-slate-500 list-disc pl-4 space-y-0.5">
+              {result.limitations.map((lim, i) => (
+                <li key={i}>{lim}</li>
+              ))}
+            </ul>
+          )}
+
           <p className="text-xs text-slate-400">
             Descriptive conditions from available data — not a prediction of future prices and not investment advice.
           </p>
