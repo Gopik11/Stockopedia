@@ -1,12 +1,19 @@
-"""LangGraph-based analysis workflows for StockNova.
+"""LangGraph analysis graphs for StockNova.
 
-These graphs provide multi-step, explainable analysis for holdings signals,
-hidden gems scanning, and weekly report narratives. All outputs are grounded
-in computed data and never issue direct buy/sell recommendations.
+- holdings_analysis: deterministic multi-factor explanation of one holding
+- focus_analysis: high-quality grounded narrative (LLM + strong fallback)
+- weekly_report: portfolio-level weekly narrative
+- hidden_gems: multi-factor scanner (Lab)
 """
 
-from .holdings_analysis import holdings_analysis_graph
+from .focus_analysis import focus_analysis_graph
 from .hidden_gems import hidden_gems_graph
+from .holdings_analysis import holdings_analysis_graph
 from .weekly_report import weekly_report_graph
 
-__all__ = ["holdings_analysis_graph", "hidden_gems_graph", "weekly_report_graph"]
+__all__ = [
+    "focus_analysis_graph",
+    "holdings_analysis_graph",
+    "weekly_report_graph",
+    "hidden_gems_graph",
+]

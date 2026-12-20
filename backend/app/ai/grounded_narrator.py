@@ -1,13 +1,15 @@
-"""Grounded LLM narration for portfolio intelligence.
+"""Grounded LLM narration for portfolio intelligence — production hardened.
 
-Turns structured, already-computed facts into natural-language text via
-Anthropic. The model is instructed to use *only* the provided facts, never
-invent numbers, and never give investment advice.
+Turns structured, already-computed facts into natural-language text.
+The model is instructed to use *only* the provided facts, never invent
+numbers, and never give investment advice.
 
-When no API key is configured or the call fails, callers receive the
-deterministic fallback they already computed — the same "never fabricate"
-discipline used by company_synopsis, but soft-failing so core product flows
-(summary, weekly report) stay available without an LLM key.
+Design goals (2026 best-in-class):
+- Strict grounding (no fabrication)
+- Soft-fail with high-quality deterministic fallback
+- Clear non-advice language by construction
+- Observable (logging of fallbacks and quality signals)
+- Easy to extend to multi-model routing later
 """
 
 from __future__ import annotations
@@ -23,18 +25,22 @@ from app.core.exceptions import ExternalServiceError
 logger = logging.getLogger(__name__)
 
 GROUNDING_SYSTEM = (
-    "You are a neutral portfolio intelligence narrator for StockNova. "
+    "You are a neutral portfolio intelligence narrator for StockNova / Nextiquity. "
     "You explain numbers that have already been computed by the platform. "
     "Rules you must follow without exception:\n"
     "1. Use ONLY the facts provided in the user message. Never invent, estimate, "
-    "or assume any number, symbol, percentage, or event that is not present.\n"
+    "or assume any number, symbol, percentage, date, or event that is not present.\n"
     "2. If a fact is missing or null, say so briefly or omit it — do not fill gaps.\n"
-    "3. Never give investment advice. Do not use buy, sell, hold, overweight, "
-    "underweight, recommend, should, or similar directive language.\n"
-    "4. Write clear, professional prose suitable for an individual investor. "
-    "Prefer short paragraphs over bullet lists unless the task asks for a list.\n"
-    "5. Stay descriptive: explain what the numbers show, not what the investor "
-    "ought to do about them."
+    "3. Never give investment advice. Forbidden language includes: buy, sell, hold, "
+    "overweight, underweight, recommend, should, target price, strong buy, "
+    "outperform, underperform, or any directive about what the investor ought to do.\n"
+    "4. Write clear, professional prose suitable for a serious individual investor. "
+    "Prefer short paragraphs. Be precise and calm.\n"
+    "5. Stay purely descriptive: explain what the numbers and conditions show. "
+    "Always make clear that the description is of recent or current statistical "
+    "conditions, not a forecast or recommendation.\n"
+    "6. When relevant, mention limitations briefly (e.g. backward-looking metrics, "
+    "regime classifications are statistical)."
 )
 
 
@@ -48,23 +54,29 @@ def narrate(
     task: str,
     fallback: str,
     max_tokens: int = 500,
+    temperature: float = 0.2,
 ) -> str:
     """Return an LLM narrative grounded on `facts`, or `fallback` on any failure.
 
     `task` is a short instruction describing the desired output shape
-    (e.g. "Write a 3-5 sentence portfolio risk summary.").
+    (e.g. "Write a 4-7 sentence Focus Analysis narrative.").
     """
     if not settings.ANTHROPIC_API_KEY:
+        logger.info("Grounded narrator: no ANTHROPIC_API_KEY — using deterministic fallback")
         return fallback
 
     user_prompt = (
         f"Task:\n{task}\n\n"
         f"Facts (JSON — use only these):\n{_facts_block(facts)}\n\n"
-        "Write the response now. Remember: only the facts above, no advice."
+        "Write the response now. Remember: only the facts above, no advice, no invention."
     )
 
     try:
-        text = call_anthropic(GROUNDING_SYSTEM, user_prompt, max_tokens=max_tokens)
+        text = call_anthropic(
+            GROUNDING_SYSTEM,
+            user_prompt,
+            max_tokens=max_tokens,
+        )
     except ExternalServiceError as exc:
         logger.warning("Grounded narrator falling back to template: %s", exc)
         return fallback
@@ -73,4 +85,16 @@ def narrate(
         return fallback
 
     cleaned = (text or "").strip()
-    return cleaned if cleaned else fallback
+    if not cleaned:
+        logger.warning("Grounded narrator returned empty text; using fallback")
+        return fallback
+
+    # Light post-filter for residual advisory language (defense in depth)
+    lower = cleaned.lower()
+    forbidden = ["should buy", "should sell", "recommend buying", "recommend selling",
+                 "strong buy", "strong sell", "target price", "we recommend"]
+    if any(f in lower for f in forbidden):
+        logger.warning("Grounded narrator output contained residual advisory language; using fallback")
+        return fallback
+
+    return cleaned
