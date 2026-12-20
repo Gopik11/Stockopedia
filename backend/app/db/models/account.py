@@ -21,17 +21,14 @@ if TYPE_CHECKING:
 class Account(Base):
     """A book of trades/positions.
 
-    Architectural direction (2026-12): every user workspace is expected to
-    have exactly one Account. Mini already enforces account_limit=1.
-    Enterprise may still allow more via plan, but the product UI and future
-    work treat a single primary book as the normal case. Multi-account
-    remains supported in the schema for legacy data and optional higher
-    plans; new individual-investor flows should not create additional books.
+    Product rule (2026-12): every tenant (organization/workspace) has exactly
+    one Account. All plans enforce account_limit=1. The schema still allows
+    multiple rows for legacy data; new creates are rejected once one account
+    exists. Product UI assumes a single primary book.
 
     `org_id` is the tenant key and the only column ownership checks use
-    (see `app.portfolio.service.require_account`) — this is what lets a firm
-    workspace's members share the same accounts. `user_id` is kept only as
-    creator/audit metadata post-migration; it is never used for access control.
+    (see `app.portfolio.service.require_account`). `user_id` is creator/audit
+    metadata only and is never used for access control.
     """
 
     __tablename__ = "accounts"

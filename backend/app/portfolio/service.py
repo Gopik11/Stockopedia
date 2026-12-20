@@ -18,12 +18,16 @@ from app.utils.csv_parser import parse_trades_csv
 
 
 def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id: uuid.UUID) -> Account:
+    """Create an account. Every tenant is limited to exactly one account."""
     org = db.get(Organization, org_id)
     ent = entitlements_module.resolve(db, org, user_id=user_id)
-    if ent.account_limit is not None and ent.accounts_used >= ent.account_limit:
+    # Hard product rule: one account per tenant (all plans).
+    limit = ent.account_limit if ent.account_limit is not None else 1
+    if ent.accounts_used >= limit:
         raise PaymentRequiredError(
-            "Account limit reached for this plan — contact us to raise it before adding another account",
-            extra={"account_limit": ent.account_limit, "accounts_used": ent.accounts_used},
+            "This workspace already has its portfolio account. "
+            "Each tenant is limited to one account.",
+            extra={"account_limit": limit, "accounts_used": ent.accounts_used},
         )
     return crud.create_account(db, data, org_id, user_id)
 
