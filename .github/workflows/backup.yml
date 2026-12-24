@@ -1,15 +1,14 @@
 name: Database backup
 
-# Daily logical backup of production Postgres, run on the VPS by the self-hosted
-# runner. Dumps remain on the VPS with owner-only permissions. Do not publish
-# database dumps as GitHub Actions artifacts: artifacts inherit repository
-# visibility and can expose personal data and credential hashes.
+# Daily logical backup on the VPS. Database dumps are encrypted before they
+# are retained. Never publish them as GitHub Actions artifacts: artifacts
+# inherit repository visibility and may expose personal data and credential hashes.
 #
-# The dump contains user emails, password hashes and broker credentials
-# encrypted with BROKER_ENCRYPTION_KEY, which is not in the dump. Restoring
-# onto a new host needs that key too.
-#
-# Restore runbook: backend/README.md, "Database backups".
+# Required repository Actions secret: BACKUP_ENCRYPTION_KEY (a random,
+# independently managed passphrase of at least 32 characters). Store it in the
+# organisation's password manager too. It must not be the broker encryption key.
+# This workflow retains encrypted local copies only; configure a separate
+# private off-host object-storage replication before relying on this as DR.
 
 on:
   schedule:
@@ -24,24 +23,33 @@ env:
   BACKUP_DIR: stocknova-backups
   LOCAL_RETENTION_DAYS: "14"
   MIN_DUMP_BYTES: "1024"
+  BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
 
 jobs:
   backup:
     runs-on: [self-hosted, stocknova-vps]
     steps:
-      - name: Dump and verify
+      - name: Dump, encrypt and verify
         id: dump
         shell: bash
         run: |
           set -euo pipefail
           : "${HOME:=$(cd ~ && pwd)}"
+          if [ -z "${BACKUP_ENCRYPTION_KEY:-}" ] || [ "${#BACKUP_ENCRYPTION_KEY}" -lt 32 ]; then
+            echo "::error::Configure BACKUP_ENCRYPTION_KEY (minimum 32 characters) before running backups"
+            exit 1
+          fi
+          command -v openssl >/dev/null || { echo "::error::openssl is required"; exit 1; }
           umask 077
           backup_dir="$HOME/$BACKUP_DIR"
           mkdir -p "$backup_dir"
           chmod 700 "$backup_dir"
           stamp="$(date -u +%Y%m%dT%H%MZ)"
-          file="$backup_dir/stocknova-$stamp.dump"
-          partial="$file.partial"
+          file="$backup_dir/stocknova-$stamp.dump.enc"
+          partial="$backup_dir/stocknova-$stamp.dump.partial"
+          encrypted_partial="$file.partial"
+          verify="$backup_dir/stocknova-$stamp.verify.partial"
+          trap 'rm -f "$partial" "$encrypted_partial" "$verify"' EXIT
 
           cd ~/stocknova
           docker compose -p stocknova exec -T postgres \
@@ -51,32 +59,43 @@ jobs:
           size="$(stat -c %s "$partial")"
           if [ "$size" -lt "$MIN_DUMP_BYTES" ]; then
             echo "::error::Dump is only $size bytes; refusing to keep it"
-            rm -f "$partial"
             exit 1
           fi
           entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$partial" | grep -c ' TABLE DATA ' || true)"
           if [ "$entries" -lt 1 ]; then
             echo "::error::pg_restore could not read the dump (no TABLE DATA entries)"
-            rm -f "$partial"
             exit 1
           fi
-          mv "$partial" "$file"
 
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+            -pass env:BACKUP_ENCRYPTION_KEY -in "$partial" -out "$encrypted_partial"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -pass env:BACKUP_ENCRYPTION_KEY -in "$encrypted_partial" -out "$verify"
+          verified_entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$verify" | grep -c ' TABLE DATA ' || true)"
+          if [ "$verified_entries" -lt 1 ] || [ "$verified_entries" -ne "$entries" ]; then
+            echo "::error::Encrypted backup verification failed"
+            exit 1
+          fi
+          mv "$encrypted_partial" "$file"
+          rm -f "$partial" "$verify"
+          trap - EXIT
+
+          encrypted_size="$(stat -c %s "$file")"
           {
             echo "### Database backup"
-            echo "- Local file: `$(basename "$file")` in `~/$BACKUP_DIR`"
-            echo "- Size: $(numfmt --to=iec "$size" 2>/dev/null || echo "$size bytes")"
-            echo "- Tables with data in the archive: $entries"
+            echo "- Encrypted local file: `$(basename "$file")` in `~/$BACKUP_DIR`"
+            echo "- Encrypted size: $(numfmt --to=iec "$encrypted_size" 2>/dev/null || echo "$encrypted_size bytes")"
+            echo "- Tables with data in the verified archive: $entries"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Prune old local dumps
+      - name: Prune old encrypted local dumps
         shell: bash
         run: |
           set -euo pipefail
           : "${HOME:=$(cd ~ && pwd)}"
-          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump' -mtime "+$LOCAL_RETENTION_DAYS" -print -delete
-          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name '*.partial' -mmin +120 -print -delete
+          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' -mtime "+$LOCAL_RETENTION_DAYS" -print -delete
+          find "$HOME/$BACKUP_DIR" -maxdepth 1 \( -name '*.partial' -o -name '*.verify.partial' \) -mmin +120 -print -delete
           {
-            echo "- Dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump' | wc -l)"
+            echo "- Encrypted dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' | wc -l)"
             echo "- Disk used by backups: $(du -sh "$HOME/$BACKUP_DIR" | cut -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
