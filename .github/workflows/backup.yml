@@ -51,7 +51,7 @@ jobs:
           verify="$backup_dir/stocknova-$stamp.verify.partial"
           hmac_partial="$encrypted_partial.hmac.partial"
           hmac_file="$file.hmac"
-          trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial"' EXIT
+          trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial" "$file" "$hmac_file"' EXIT
 
           cd ~/stocknova
           docker compose -p stocknova exec -T postgres \
