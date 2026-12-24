@@ -1129,7 +1129,7 @@ StockNova ships two editions on top of one shared codebase:
 
 Production Postgres is backed up daily by `.github/workflows/backup.yml`, which runs on the VPS's self-hosted runner at **03:30 UTC** and can be started by hand from **Actions -> Database backup -> Run workflow**.
 
-- **What:** `pg_dump --format=custom` (compressed), taken through `docker compose exec`, so no database port is published. The archive is checked with `pg_restore --list`, encrypted with OpenSSL AES-256-CBC using PBKDF2 (600,000 iterations), decrypted to a temporary file, and checked again before the encrypted file is retained.
+- **What:** `pg_dump --format=custom` (compressed), taken through `docker compose exec`, so no database port is published. The archive is checked with `pg_restore --list`, encrypted with OpenSSL AES-256-CBC using PBKDF2 (600,000 iterations), authenticated with HMAC-SHA256 using a separately derived integrity key, decrypted to a temporary file, and checked again before the encrypted file is retained. The `.hmac` sidecar is required.
 - **Where:** `~/stocknova-backups/stocknova-<UTC timestamp>.dump.enc` on the VPS, kept **14 days** with owner-only permissions, outside the git checkout. **Do not upload database dumps as GitHub Actions artifacts** while this repository is public.
 - **Required secret:** configure the GitHub Actions repository secret `BACKUP_ENCRYPTION_KEY` with a randomly generated passphrase of at least 32 characters. It must be independent from `BROKER_ENCRYPTION_KEY`. Store it in the organisation password manager as well. The workflow intentionally fails rather than writing an unencrypted backup if this secret is missing.
 - **Sensitive data:** the database contains user emails, password hashes and broker credentials encrypted with `BROKER_ENCRYPTION_KEY`. A restore needs both the backup passphrase and the broker encryption key from the protected VPS `.env` / secret manager.
@@ -1144,10 +1144,13 @@ On the VPS, from `cd ~/stocknova`. Obtain the backup passphrase and the correct 
    ```bash
    umask 077
    export BACKUP_ENCRYPTION_KEY
+   backup=~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump.enc
+   hmac_key="$(printf 'stocknova-backup-integrity-v1:%s' "$BACKUP_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | openssl base64 -A)"
+   expected="$(cat "$backup.hmac")"
+   actual="$(openssl dgst -sha256 -hmac "$hmac_key" "$backup" | awk '{print $NF}')"
+   test -n "$expected" && test "$actual" = "$expected" || { echo "Backup integrity check failed"; exit 1; }
    openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
-     -pass env:BACKUP_ENCRYPTION_KEY \
-     -in ~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump.enc \
-     -out /tmp/stocknova-restore.dump
+     -pass env:BACKUP_ENCRYPTION_KEY -in "$backup" -out /tmp/stocknova-restore.dump
    docker compose -p stocknova exec -T postgres pg_restore --list < /tmp/stocknova-restore.dump | head
    ```
 
