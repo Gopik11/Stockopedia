@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -76,6 +77,11 @@ class Settings(BaseSettings):
             raise ValueError("Production requires a separately generated BROKER_ENCRYPTION_KEY.")
         if self.DATABASE_URL.endswith("@localhost:5432/stocknova") or "postgres:postgres@" in self.DATABASE_URL:
             raise ValueError("Production DATABASE_URL must not use the checked-in local database credentials.")
+        redis = urlsplit(self.REDIS_URL)
+        if not redis.password:
+            raise ValueError("Production REDIS_URL must include authentication credentials.")
+        if redis.scheme not in ("redis", "rediss"):
+            raise ValueError("Production REDIS_URL must use redis:// or rediss://.")
         if "*" in self.cors_origins_list:
             raise ValueError("Wildcard CORS origins are forbidden in production.")
         if self.STOCKNOVA_ALLOW_INSECURE_BROKER:
