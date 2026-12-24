@@ -85,7 +85,10 @@ def get_current_user_ws(token: str | None, db: Session) -> User:
     claims = jwt_service.decode_access_claims(token)
     org_id = claims.get("org_id")
     if org_id:
-        _active_org_membership(db, user.id, uuid.UUID(org_id))
+        try:
+            _active_org_membership(db, user.id, uuid.UUID(org_id))
+        except ForbiddenError as exc:
+            raise UnauthorizedError("Workspace access has been revoked") from exc
     return user
 
 
