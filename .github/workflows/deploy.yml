@@ -96,9 +96,19 @@ jobs:
         run: |
           cd ~/stocknova
           git fetch origin main
-          # Fast-forward to exactly the verified commit, never past it: a
-          # direct push landing after the merge isn't shipped along with it.
-          git merge --ff-only "$TARGET"
+          # Refuse to discard uncommitted work. If the VPS has local commits,
+          # preserve its current HEAD on a timestamped recovery branch before
+          # aligning the deployment checkout to the already-verified commit.
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Deployment checkout has uncommitted changes; refusing to overwrite them."
+            git status --short
+            exit 1
+          fi
+          backup_ref="backup/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)"
+          git branch "$backup_ref" HEAD
+          echo "Preserved previous VPS checkout at $backup_ref"
+          # Deploy exactly the verified commit, not any later main tip.
+          git reset --hard "$TARGET"
           docker compose -p stocknova up -d --build
           docker image prune -f
       - name: Redeploy India stack when configured
