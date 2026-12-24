@@ -141,3 +141,22 @@ def test_public_register_never_requires_an_organization_name(raw_client):
     response = raw_client.post("/auth/register", json={"email": "no-org-name@example.com", "password": "SecurePass123"})
     assert response.status_code == 201
     assert response.json()["org"]["id"]
+
+
+def test_removed_workspace_member_loses_access_immediately(client, db_session):
+    from app.auth.jwt import decode_access_claims
+    from app.db.models.membership import Membership
+
+    claims = decode_access_claims(client.auth_token)
+    org_id = uuid.UUID(claims["org_id"])
+    user_id = uuid.UUID(claims["sub"]) if claims.get("sub") else None
+    if user_id is None:
+        from app.auth.jwt import decode_token
+        user_id = decode_token(client.auth_token, expected_type="access")
+
+    membership = db_session.query(Membership).filter_by(org_id=org_id, user_id=user_id).one()
+    db_session.delete(membership)
+    db_session.commit()
+
+    response = client.get("/portfolio/accounts")
+    assert response.status_code == 403
