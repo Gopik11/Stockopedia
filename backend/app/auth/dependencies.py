@@ -38,7 +38,6 @@ def get_current_user(
 def get_current_access_claims(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> dict:
-    """The raw access-token payload for handlers that need more than the User row."""
     if credentials is None or not credentials.credentials:
         raise UnauthorizedError("Missing Authorization header")
     return jwt_service.decode_access_claims(credentials.credentials)
@@ -83,6 +82,10 @@ def get_current_user_ws(token: str | None, db: Session) -> User:
     user = db.get(User, user_id)
     if user is None or user.disabled_at is not None:
         raise UnauthorizedError("User is unavailable")
+    claims = jwt_service.decode_access_claims(token)
+    org_id = claims.get("org_id")
+    if org_id:
+        _active_org_membership(db, user.id, uuid.UUID(org_id))
     return user
 
 
@@ -126,15 +129,13 @@ def require_feature(feature: str):
     return dependency
 
 
-def get_current_org_id_ws(token: str | None, db: Session | None = None) -> uuid.UUID:
+def get_current_org_id_ws(token: str | None, db: Session) -> uuid.UUID:
     if not token:
         raise UnauthorizedError("Missing token")
     claims = jwt_service.decode_access_claims(token)
     org_id = claims.get("org_id")
     if not org_id:
         raise ForbiddenError("This action requires a workspace — platform tokens have none")
-    if db is None:
-        raise UnauthorizedError("Workspace membership could not be verified")
     user_id = jwt_service.decode_token(token, expected_type="access")
     user = db.get(User, user_id)
     if user is None or user.disabled_at is not None:
