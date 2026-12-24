@@ -1,24 +1,18 @@
 name: Database backup
 
-# Daily logical backup of the production Postgres, run ON the VPS by the same
-# self-hosted runner the deploy uses (see deploy.yml for why it's self-hosted).
+# Daily logical backup on the VPS. Database dumps are encrypted before they
+# are retained. Never publish them as GitHub Actions artifacts: artifacts
+# inherit repository visibility and may expose personal data and credential hashes.
 #
-# - pg_dump custom format (-Fc, compressed) via `docker compose exec`, so no
-#   database port has to be published (Postgres binds to 127.0.0.1 only).
-# - Each dump is verified with `pg_restore --list` before it counts.
-# - Kept LOCAL_RETENTION_DAYS on the VPS in ~/stocknova-backups (outside the
-#   git checkout, owner-only permissions), plus an off-server copy as a
-#   private Actions artifact for ARTIFACT_RETENTION_DAYS — so losing the VPS
-#   doesn't lose the data.
-# - The dump contains user emails, password hashes and broker credentials
-#   encrypted with BROKER_ENCRYPTION_KEY, which is NOT in the dump (it lives
-#   only in the VPS .env). Restoring onto a new host needs that key too.
-#
-# Restore runbook: backend/README.md, "Database backups".
+# Required repository Actions secret: BACKUP_ENCRYPTION_KEY (a random,
+# independently managed passphrase of at least 32 characters). Store it in the
+# organisation's password manager too. It must not be the broker encryption key.
+# This workflow retains encrypted local copies only; configure a separate
+# private off-host object-storage replication before relying on this as DR.
 
 on:
   schedule:
-    - cron: "30 3 * * *" # 03:30 UTC daily: after the nightly scoring jobs, before US trading
+    - cron: "30 3 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -28,28 +22,36 @@ concurrency:
 env:
   BACKUP_DIR: stocknova-backups
   LOCAL_RETENTION_DAYS: "14"
-  ARTIFACT_RETENTION_DAYS: "7"
   MIN_DUMP_BYTES: "1024"
+  BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
 
 jobs:
   backup:
     runs-on: [self-hosted, stocknova-vps]
     steps:
-      - name: Dump and verify
+      - name: Dump, encrypt and verify
         id: dump
         shell: bash
         run: |
           set -euo pipefail
-          # The runner service has no HOME in its environment; `~` still
-          # resolves from the passwd entry, so derive HOME from it.
           : "${HOME:=$(cd ~ && pwd)}"
+          if [ -z "${BACKUP_ENCRYPTION_KEY:-}" ] || [ "${#BACKUP_ENCRYPTION_KEY}" -lt 32 ]; then
+            echo "::error::Configure BACKUP_ENCRYPTION_KEY (minimum 32 characters) before running backups"
+            exit 1
+          fi
+          command -v openssl >/dev/null || { echo "::error::openssl is required"; exit 1; }
           umask 077
           backup_dir="$HOME/$BACKUP_DIR"
           mkdir -p "$backup_dir"
           chmod 700 "$backup_dir"
           stamp="$(date -u +%Y%m%dT%H%MZ)"
-          file="$backup_dir/stocknova-$stamp.dump"
-          partial="$file.partial"
+          file="$backup_dir/stocknova-$stamp.dump.enc"
+          partial="$backup_dir/stocknova-$stamp.dump.partial"
+          encrypted_partial="$file.partial"
+          verify="$backup_dir/stocknova-$stamp.verify.partial"
+          hmac_partial="$encrypted_partial.hmac.partial"
+          hmac_file="$file.hmac"
+          trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial" "$file" "$hmac_file"' EXIT
 
           cd ~/stocknova
           docker compose -p stocknova exec -T postgres \
@@ -59,44 +61,54 @@ jobs:
           size="$(stat -c %s "$partial")"
           if [ "$size" -lt "$MIN_DUMP_BYTES" ]; then
             echo "::error::Dump is only $size bytes; refusing to keep it"
-            rm -f "$partial"
             exit 1
           fi
-          # A dump that pg_restore can't list is not a backup.
           entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$partial" | grep -c ' TABLE DATA ' || true)"
           if [ "$entries" -lt 1 ]; then
             echo "::error::pg_restore could not read the dump (no TABLE DATA entries)"
-            rm -f "$partial"
             exit 1
           fi
-          mv "$partial" "$file"
 
-          echo "file=$file" >> "$GITHUB_OUTPUT"
-          echo "name=$(basename "$file")" >> "$GITHUB_OUTPUT"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+            -pass env:BACKUP_ENCRYPTION_KEY -in "$partial" -out "$encrypted_partial"
+          hmac_key="$(printf 'stocknova-backup-integrity-v1:%s' "$BACKUP_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | openssl base64 -A)"
+          openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}' > "$hmac_partial"
+          expected_hmac="$(cat "$hmac_partial")"
+          actual_hmac="$(openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}')"
+          if [ -z "$expected_hmac" ] || [ "$expected_hmac" != "$actual_hmac" ]; then
+            echo "::error::Encrypted backup integrity check failed"
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -pass env:BACKUP_ENCRYPTION_KEY -in "$encrypted_partial" -out "$verify"
+          verified_entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$verify" | grep -c ' TABLE DATA ' || true)"
+          if [ "$verified_entries" -lt 1 ] || [ "$verified_entries" -ne "$entries" ]; then
+            echo "::error::Encrypted backup verification failed"
+            exit 1
+          fi
+          mv "$encrypted_partial" "$file"
+          mv "$hmac_partial" "$hmac_file"
+          rm -f "$partial" "$verify"
+          trap - EXIT
+
+          encrypted_size="$(stat -c %s "$file")"
           {
             echo "### Database backup"
-            echo "- File: \`$(basename "$file")\` on the VPS in \`~/$BACKUP_DIR\`"
-            echo "- Size: $(numfmt --to=iec "$size" 2>/dev/null || echo "$size bytes")"
-            echo "- Tables with data in the archive: $entries"
+            echo "- Encrypted local file: `$(basename "$file")` in `~/$BACKUP_DIR`"
+            echo "- Encrypted size: $(numfmt --to=iec "$encrypted_size" 2>/dev/null || echo "$encrypted_size bytes")"
+            echo "- Tables with data in the verified archive: $entries"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Prune old local dumps
+      - name: Prune old encrypted local dumps
         shell: bash
         run: |
           set -euo pipefail
           : "${HOME:=$(cd ~ && pwd)}"
-          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump' -mtime "+$LOCAL_RETENTION_DAYS" -print -delete
-          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name '*.partial' -mmin +120 -print -delete
+          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' -mtime "+$LOCAL_RETENTION_DAYS" -print | while IFS= read -r file; do
+            rm -f "$file" "$file.hmac"
+          done
+          find "$HOME/$BACKUP_DIR" -maxdepth 1 \( -name '*.partial' -o -name '*.verify.partial' \) -mmin +120 -print -delete
           {
-            echo "- Dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump' | wc -l)"
+            echo "- Encrypted dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' | wc -l)"
             echo "- Disk used by backups: $(du -sh "$HOME/$BACKUP_DIR" | cut -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload off-server copy
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.dump.outputs.name }}
-          path: ${{ steps.dump.outputs.file }}
-          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
-          compression-level: 0 # already compressed by pg_dump
-          if-no-files-found: error

@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.broker.client import AlpacaClient
@@ -14,7 +16,7 @@ from app.broker.schemas import (
 )
 from app.core.exceptions import ExternalServiceError
 from app.db.models.position import Position
-from app.db.models.trade import TradeType
+from app.db.models.trade import Trade, TradeType
 from app.portfolio import crud
 from app.portfolio.service import require_account
 
@@ -56,7 +58,6 @@ def sync_positions(
             symbol = raw["symbol"].upper()
             quantity = float(raw["qty"])
             avg_cost = float(raw["avg_entry_price"])
-
             instrument = crud.get_or_create_instrument(db, symbol)
             position = crud.get_position(db, account_id, instrument.id)
             if position is None:
@@ -65,7 +66,6 @@ def sync_positions(
             position.quantity = quantity
             position.avg_cost = avg_cost
             db.commit()
-
             synced.append(SyncedPosition(symbol=symbol, quantity=quantity, avg_cost=avg_cost))
         except (KeyError, ValueError, TypeError) as exc:
             db.rollback()
@@ -91,19 +91,53 @@ def sync_trades(
 
     for raw in raw_orders:
         try:
-            if raw.get("filled_qty") in (None, "0"):
+            if raw.get("filled_qty") in (None, "0", "0.0"):
+                continue
+            order_id = str(raw["id"])
+            if not order_id:
+                raise ValueError("Broker order is missing its id")
+            existing = db.scalar(
+                select(Trade).where(
+                    Trade.account_id == account_id,
+                    Trade.broker == "alpaca",
+                    Trade.external_order_id == order_id,
+                )
+            )
+            if existing is not None:
                 continue
 
             symbol = raw["symbol"].upper()
+            if raw["side"] not in ("buy", "sell"):
+                raise ValueError(f"Unsupported broker order side: {raw['side']}")
             trade_type = TradeType.BUY if raw["side"] == "buy" else TradeType.SELL
             quantity = float(raw["filled_qty"])
             price = float(raw["filled_avg_price"])
+            if quantity <= 0 or price <= 0:
+                raise ValueError("Filled quantity and average price must be positive")
             trade_date = datetime.fromisoformat(raw["filled_at"].replace("Z", "+00:00"))
 
             instrument = crud.get_or_create_instrument(db, symbol)
-            crud.create_trade(db, account_id, org_id, instrument.id, trade_type, quantity, price, 0.0, trade_date)
+            trade = Trade(
+                account_id=account_id,
+                org_id=org_id,
+                instrument_id=instrument.id,
+                trade_type=trade_type,
+                quantity=quantity,
+                price=price,
+                fee=0.0,
+                trade_date=trade_date,
+                broker="alpaca",
+                external_order_id=order_id,
+            )
+            db.add(trade)
+            try:
+                db.commit()
+            except IntegrityError:
+                # Another concurrent sync won the unique-key race. The broker
+                # order is already represented; rollback and treat as duplicate.
+                db.rollback()
+                continue
             crud.recompute_position_from_trades(db, account_id, org_id, instrument.id)
-
             synced.append(
                 SyncedTrade(
                     symbol=symbol,

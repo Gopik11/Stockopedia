@@ -1129,37 +1129,49 @@ StockNova ships two editions on top of one shared codebase:
 
 Production Postgres is backed up daily by `.github/workflows/backup.yml`, which runs on the VPS's self-hosted runner at **03:30 UTC** and can be started by hand from **Actions -> Database backup -> Run workflow**.
 
-- **What:** `pg_dump --format=custom` (compressed), taken through `docker compose exec`, so no database port is ever published. Each dump is checked with `pg_restore --list` before it counts.
-- **Where:** `~/stocknova-backups/stocknova-<UTC timestamp>.dump` on the VPS, kept **14 days** (owner-only permissions, outside the git checkout). An off-server copy is uploaded as a private **Actions artifact** kept **7 days**, so losing the VPS doesn't lose the data. A failed run is emailed by GitHub like any failed workflow.
-- **Sensitive:** dumps contain user emails, password hashes and broker credentials. Those credentials are encrypted with `BROKER_ENCRYPTION_KEY`, which is **not** in the dump; it lives only in the VPS `.env`. Keep a copy of that `.env` value somewhere safe, or a restore onto a new host can't decrypt broker credentials.
-- **Storage:** the job summary prints each dump's size. Seven daily artifacts must fit the GitHub account's Actions storage quota; if dumps grow too large, lower `ARTIFACT_RETENTION_DAYS` in the workflow.
+- **What:** `pg_dump --format=custom` (compressed), taken through `docker compose exec`, so no database port is published. The archive is checked with `pg_restore --list`, encrypted with OpenSSL AES-256-CBC using PBKDF2 (600,000 iterations), authenticated with HMAC-SHA256 using a separately derived integrity key, decrypted to a temporary file, and checked again before the encrypted file is retained. The `.hmac` sidecar is required.
+- **Where:** `~/stocknova-backups/stocknova-<UTC timestamp>.dump.enc` on the VPS, kept **14 days** with owner-only permissions, outside the git checkout. **Do not upload database dumps as GitHub Actions artifacts** while this repository is public.
+- **Required secret:** configure the GitHub Actions repository secret `BACKUP_ENCRYPTION_KEY` with a randomly generated passphrase of at least 32 characters. It must be independent from `BROKER_ENCRYPTION_KEY`. Store it in the organisation password manager as well. The workflow intentionally fails rather than writing an unencrypted backup if this secret is missing.
+- **Sensitive data:** the database contains user emails, password hashes and broker credentials encrypted with `BROKER_ENCRYPTION_KEY`. A restore needs both the backup passphrase and the broker encryption key from the protected VPS `.env` / secret manager.
+- **Disaster recovery limitation:** this workflow currently retains encrypted backups on the VPS only. It does **not** yet replicate them to private off-host object storage. Configure and test an independently permissioned off-host copy before treating this as a complete disaster-recovery solution.
 
 ### Restoring
 
-On the VPS (`cd ~/stocknova`). Get a dump either from `~/stocknova-backups/`, or download the artifact from the workflow run and copy it over.
+On the VPS, from `cd ~/stocknova`. Obtain the backup passphrase and the correct `BROKER_ENCRYPTION_KEY` through the approved secret manager; do not put either value in shell history or logs.
 
-1. **Check the archive** first:
+1. **Decrypt and verify an encrypted archive** into a temporary file with restrictive permissions:
 
    ```bash
-   docker compose -p stocknova exec -T postgres pg_restore --list < ~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump | head
+   umask 077
+   export BACKUP_ENCRYPTION_KEY
+   backup=~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump.enc
+   hmac_key="$(printf 'stocknova-backup-integrity-v1:%s' "$BACKUP_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | openssl base64 -A)"
+   expected="$(cat "$backup.hmac")"
+   actual="$(openssl dgst -sha256 -hmac "$hmac_key" "$backup" | awk '{print $NF}')"
+   test -n "$expected" && test "$actual" = "$expected" || { echo "Backup integrity check failed"; exit 1; }
+   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+     -pass env:BACKUP_ENCRYPTION_KEY -in "$backup" -out /tmp/stocknova-restore.dump
+   docker compose -p stocknova exec -T postgres pg_restore --list < /tmp/stocknova-restore.dump | head
    ```
 
 2. **Safest: restore into a separate database** and inspect it before touching production:
 
    ```bash
    docker compose -p stocknova exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" stocknova_restore'
-   docker compose -p stocknova exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d stocknova_restore --no-owner' < ~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump
+   docker compose -p stocknova exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d stocknova_restore --no-owner' < /tmp/stocknova-restore.dump
    ```
 
-3. **Replace the production database** (destructive; take a fresh dump first by running the workflow by hand). Stop the backend so nothing writes during the restore, restore with `--clean`, then start it again:
+3. **Replace the production database** only after validating the separate restore and taking a fresh backup. Stop the backend so nothing writes during the restore, restore with `--clean`, then start it again:
 
    ```bash
    docker compose -p stocknova stop backend
-   docker compose -p stocknova exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < ~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump
+   docker compose -p stocknova exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < /tmp/stocknova-restore.dump
    docker compose -p stocknova start backend
+   rm -f /tmp/stocknova-restore.dump
+   unset BACKUP_ENCRYPTION_KEY
    ```
 
-   The backend runs `alembic upgrade head` on start, so a dump from an older schema is migrated forward automatically.
+   The backend runs `alembic upgrade head` on start, so a dump from an older schema is migrated forward automatically. Confirm that the restored application can decrypt broker credentials before switching traffic.
 
 ## 7. HTTPS
 
