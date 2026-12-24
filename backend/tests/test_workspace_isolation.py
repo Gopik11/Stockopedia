@@ -160,3 +160,14 @@ def test_removed_workspace_member_loses_access_immediately(client, db_session):
 
     response = client.get("/portfolio/accounts")
     assert response.status_code == 403
+
+
+def test_suspended_workspace_loses_tenant_access_immediately(client, db_session):
+    claims = decode_access_claims(client.auth_token)
+    org_id = uuid.UUID(claims["org_id"])
+    organization = db_session.get(Organization, org_id)
+    organization.status = "suspended"
+    db_session.commit()
+
+    response = client.get("/portfolio/accounts")
+    assert response.status_code == 403
