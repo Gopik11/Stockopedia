@@ -61,6 +61,9 @@ def _active_org_membership(db: Session, user_id: uuid.UUID, org_id: uuid.UUID) -
     )
     if membership is None:
         raise ForbiddenError("You are no longer a member of this workspace")
+    organization = db.get(Organization, org_id)
+    if organization is None or organization.status != "active":
+        raise ForbiddenError("This workspace is unavailable")
     return membership
 
 
@@ -88,7 +91,7 @@ def get_current_user_ws(token: str | None, db: Session) -> User:
         try:
             _active_org_membership(db, user.id, uuid.UUID(org_id))
         except ForbiddenError as exc:
-            raise UnauthorizedError("Workspace access has been revoked") from exc
+            raise UnauthorizedError("Workspace access is unavailable") from exc
     return user
 
 
@@ -143,5 +146,8 @@ def get_current_org_id_ws(token: str | None, db: Session) -> uuid.UUID:
     user = db.get(User, user_id)
     if user is None or user.disabled_at is not None:
         raise UnauthorizedError("User is unavailable")
-    _active_org_membership(db, user.id, uuid.UUID(org_id))
+    try:
+        _active_org_membership(db, user.id, uuid.UUID(org_id))
+    except ForbiddenError as exc:
+        raise UnauthorizedError("Workspace access is unavailable") from exc
     return uuid.UUID(org_id)
