@@ -49,7 +49,9 @@ jobs:
           partial="$backup_dir/stocknova-$stamp.dump.partial"
           encrypted_partial="$file.partial"
           verify="$backup_dir/stocknova-$stamp.verify.partial"
-          trap 'rm -f "$partial" "$encrypted_partial" "$verify"' EXIT
+          hmac_partial="$encrypted_partial.hmac.partial"
+          hmac_file="$file.hmac"
+          trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial"' EXIT
 
           cd ~/stocknova
           docker compose -p stocknova exec -T postgres \
@@ -69,6 +71,14 @@ jobs:
 
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
             -pass env:BACKUP_ENCRYPTION_KEY -in "$partial" -out "$encrypted_partial"
+          hmac_key="$(printf 'stocknova-backup-integrity-v1:%s' "$BACKUP_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | openssl base64 -A)"
+          openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}' > "$hmac_partial"
+          expected_hmac="$(cat "$hmac_partial")"
+          actual_hmac="$(openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}')"
+          if [ -z "$expected_hmac" ] || [ "$expected_hmac" != "$actual_hmac" ]; then
+            echo "::error::Encrypted backup integrity check failed"
+            exit 1
+          fi
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
             -pass env:BACKUP_ENCRYPTION_KEY -in "$encrypted_partial" -out "$verify"
           verified_entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$verify" | grep -c ' TABLE DATA ' || true)"
@@ -77,6 +87,7 @@ jobs:
             exit 1
           fi
           mv "$encrypted_partial" "$file"
+          mv "$hmac_partial" "$hmac_file"
           rm -f "$partial" "$verify"
           trap - EXIT
 
@@ -93,7 +104,9 @@ jobs:
         run: |
           set -euo pipefail
           : "${HOME:=$(cd ~ && pwd)}"
-          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' -mtime "+$LOCAL_RETENTION_DAYS" -print -delete
+          find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' -mtime "+$LOCAL_RETENTION_DAYS" -print | while IFS= read -r file; do
+            rm -f "$file" "$file.hmac"
+          done
           find "$HOME/$BACKUP_DIR" -maxdepth 1 \( -name '*.partial' -o -name '*.verify.partial' \) -mmin +120 -print -delete
           {
             echo "- Encrypted dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' | wc -l)"
