@@ -50,6 +50,7 @@ from app.predictive.forecast.scheduler import run_forecast_scoring_forever, run_
 from app.stock_signals.router import router as stock_signals_router
 from app.stock_signals.scheduler import run_stock_signals_forever
 from app.markets.gating import market_disabled_reason
+from app.markets.data import get_provider
 from app.streaming.router import router as streaming_router
 from app.tax.router import router as tax_router
 from app.watchlist.router import router as watchlist_router
@@ -63,6 +64,10 @@ _UNLOGGED_PATHS = frozenset({"/health", "/metrics"})
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_schema()
+    # Resolve the provider at startup so a missing/unlicensed source cannot
+    # leave a deployment running while presenting stale or fabricated prices.
+    provider = get_provider()
+    logger.info("Market EOD provider configured: %s", provider.name)
     with SessionLocal() as db:
         bootstrap_superadmin(db)
     market_stream.start()
@@ -76,22 +81,10 @@ async def lifespan(app: FastAPI):
 def background_jobs() -> list[tuple[str, Callable]]:
     jobs = [
         ("broker_import", "broker_sync", lambda: run_periodic_sync(settings.BROKER_SYNC_INTERVAL_SECONDS)),
-        (
-            "research",
-            "intelligence",
-            lambda: run_daily_pipeline_forever(settings.INTELLIGENCE_PIPELINE_INTERVAL_SECONDS),
-        ),
-        (
-            "research",
-            "signal_evaluation",
-            lambda: run_evaluation_pipeline_forever(settings.EVALUATION_PIPELINE_INTERVAL_SECONDS),
-        ),
+        ("research", "intelligence", lambda: run_daily_pipeline_forever(settings.INTELLIGENCE_PIPELINE_INTERVAL_SECONDS)),
+        ("research", "signal_evaluation", lambda: run_evaluation_pipeline_forever(settings.EVALUATION_PIPELINE_INTERVAL_SECONDS)),
         (None, "weekly_report", run_weekly_report_scheduler_forever),
-        (
-            None,
-            "alert_notifications",
-            lambda: run_alert_notifications_forever(settings.ALERT_NOTIFICATION_INTERVAL_SECONDS),
-        ),
+        (None, "alert_notifications", lambda: run_alert_notifications_forever(settings.ALERT_NOTIFICATION_INTERVAL_SECONDS)),
         ("research", "stock_signals", run_stock_signals_forever),
         ("research", "hidden_gems", run_hidden_gems_forever),
         ("research", "forecast_training", run_forecast_training_forever),
@@ -118,27 +111,21 @@ async def log_and_measure_requests(request: Request, call_next):
     start = time.perf_counter()
     response = await call_next(request)
     duration_seconds = time.perf_counter() - start
-
     route = request.scope.get("route")
     path = route.path if route is not None else request.url.path
-
     HTTP_REQUESTS_TOTAL.labels(method=request.method, path=path, status_code=str(response.status_code)).inc()
     HTTP_REQUEST_DURATION_SECONDS.labels(method=request.method, path=path).observe(duration_seconds)
-
     if path not in _UNLOGGED_PATHS:
         logger.info(
             "%s %s %d",
             request.method,
             path,
             response.status_code,
-            extra={
-                "method": request.method,
-                "path": path,
-                "status_code": response.status_code,
-                "duration_ms": round(duration_seconds * 1000, 2),
-            },
+            extra={"method": request.method, "path": path, "status_code": response.status_code,
+                   "duration_ms": round(duration_seconds * 1000, 2)},
         )
     return response
+
 
 app.include_router(market_router)
 app.include_router(auth_router)
@@ -180,21 +167,14 @@ def health_check() -> dict:
         database_status = "ok"
     except Exception:
         database_status = "error"
-
     try:
         redis_client.ping()
         redis_status = "ok"
     except Exception:
         redis_status = "error"
-
     overall = "ok" if database_status == "ok" and redis_status == "ok" else "degraded"
-    return {
-        "status": overall,
-        "app": settings.APP_NAME,
-        "env": settings.ENV,
-        "database": database_status,
-        "redis": redis_status,
-    }
+    return {"status": overall, "app": settings.APP_NAME, "env": settings.ENV,
+            "database": database_status, "redis": redis_status}
 
 
 @app.get("/metrics", include_in_schema=False)
