@@ -19,6 +19,7 @@ def production_settings(**overrides):
         "DATABASE_URL": DATABASE_URL,
         "REDIS_URL": REDIS_URL,
         "CORS_ORIGINS": "https://app.example.com",
+        "STOCKNOVA_ALLOW_INSECURE_BROKER": False,
     }
     values.update(overrides)
     return Settings(**values)
