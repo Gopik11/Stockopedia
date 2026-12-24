@@ -59,16 +59,22 @@ def connect(
 @router.post("/sync_positions", response_model=SyncPositionsResult)
 def sync_positions(
     payload: SyncPositionsRequest,
+    request: Request,
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(require_write_access),
 ) -> SyncPositionsResult:
+    if payload.credentials is not None:
+        _require_https(request)
     return service.sync_positions(db, org_id, payload.account_id, payload.credentials)
 
 
 @router.post("/sync_trades", response_model=SyncTradesResult)
 def sync_trades(
     payload: SyncTradesRequest,
+    request: Request,
     db: Session = Depends(get_db),
     org_id: uuid.UUID = Depends(require_write_access),
 ) -> SyncTradesResult:
+    if payload.credentials is not None:
+        _require_https(request)
     return service.sync_trades(db, org_id, payload.account_id, payload.credentials)
