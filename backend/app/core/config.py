@@ -1,6 +1,7 @@
 from functools import lru_cache
 from urllib.parse import urlsplit
 
+from cryptography.fernet import Fernet
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -75,6 +76,10 @@ class Settings(BaseSettings):
             raise ValueError("Production requires a unique JWT_SECRET_KEY of at least 32 characters.")
         if self.BROKER_ENCRYPTION_KEY == DEV_BROKER_ENCRYPTION_KEY:
             raise ValueError("Production requires a separately generated BROKER_ENCRYPTION_KEY.")
+        try:
+            Fernet(self.BROKER_ENCRYPTION_KEY.encode("ascii"))
+        except (ValueError, UnicodeEncodeError):
+            raise ValueError("Production BROKER_ENCRYPTION_KEY must be a valid Fernet key.") from None
         if self.DATABASE_URL.endswith("@localhost:5432/stocknova") or "postgres:postgres@" in self.DATABASE_URL:
             raise ValueError("Production DATABASE_URL must not use the checked-in local database credentials.")
         redis = urlsplit(self.REDIS_URL)
