@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_org_id, get_current_user
+from app.auth.dependencies import get_current_org_id, get_current_user, require_write_access
 from app.db.models.user import User
 from app.db.models.watchlist import Watchlist, WatchlistItem
 from app.db.session import get_db
@@ -143,7 +143,7 @@ def list_watchlists(
 def create_watchlist(
     payload: WatchlistCreate,
     current_user: User = Depends(get_current_user),
-    org_id: UUID = Depends(get_current_org_id),
+    org_id: UUID = Depends(require_write_access),
     db: Session = Depends(get_db),
 ) -> WatchlistRead:
     name = payload.name.strip()
@@ -173,7 +173,7 @@ def rename_watchlist(
     list_id: UUID,
     payload: WatchlistUpdate,
     current_user: User = Depends(get_current_user),
-    org_id: UUID = Depends(get_current_org_id),
+    org_id: UUID = Depends(require_write_access),
     db: Session = Depends(get_db),
 ) -> WatchlistRead:
     name = payload.name.strip()
@@ -200,7 +200,7 @@ def rename_watchlist(
 def delete_watchlist(
     list_id: UUID,
     current_user: User = Depends(get_current_user),
-    org_id: UUID = Depends(get_current_org_id),
+    org_id: UUID = Depends(require_write_access),
     db: Session = Depends(get_db),
 ) -> None:
     try:
@@ -249,7 +249,7 @@ def list_items(
 def add_item(
     payload: WatchlistItemCreate,
     current_user: User = Depends(get_current_user),
-    org_id: UUID = Depends(get_current_org_id),
+    org_id: UUID = Depends(require_write_access),
     db: Session = Depends(get_db),
 ) -> WatchlistItemRead:
     symbol = payload.symbol.strip().upper()
@@ -296,7 +296,7 @@ def add_item(
 def remove_item(
     item_id: UUID,
     current_user: User = Depends(get_current_user),
-    org_id: UUID = Depends(get_current_org_id),
+    org_id: UUID = Depends(require_write_access),
     db: Session = Depends(get_db),
 ) -> None:
     try:
