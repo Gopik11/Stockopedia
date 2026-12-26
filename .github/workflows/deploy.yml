@@ -162,15 +162,16 @@ jobs:
           healthy=false
           for attempt in $(seq 1 60); do
             body="$(curl -fsS -m 5 http://127.0.0.1:8200/health 2>/dev/null || true)"
-            if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null 2>&1; then
+            frontend_code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:8280/ || true)"
+            if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null 2>&1 && [ "$frontend_code" = "200" ]; then
               healthy=true
-              echo "India backend health check passed after ~$((attempt * 5))s."
+              echo "India backend and frontend health checks passed after ~$((attempt * 5))s."
               break
             fi
             sleep 5
           done
           if [ "$healthy" != true ]; then
-            echo "::error::India backend did not pass its health check within 5 minutes."
+            echo "::error::India backend/frontend did not pass health checks within 5 minutes."
             docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
               -f docker-compose.yml -f deploy/india-staging/compose.caps.yml ps
             docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
