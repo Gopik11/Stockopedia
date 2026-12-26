@@ -51,7 +51,7 @@ jobs:
             shift 7
             local -a compose=("$@")
 
-            trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial"' RETURN
+            trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial" "$file" "$hmac_file"' RETURN
             "${compose[@]}" exec -T postgres \
               sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --compress=6 --no-owner' \
               > "$partial"
