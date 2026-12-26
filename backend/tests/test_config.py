@@ -47,6 +47,20 @@ def test_production_env_rejects_dev_broker_encryption_key():
 def test_production_env_accepts_rotated_secrets():
     assert production_settings().ENV == "production"
 
+def test_staging_env_rejects_passwordless_redis():
+    with pytest.raises(ValidationError, match="Staging REDIS_URL"):
+        Settings(_env_file=None, ENV="staging", REDIS_URL="redis://redis:6379/0")
+
+
+def test_staging_env_accepts_authenticated_redis():
+    settings = Settings(
+        _env_file=None,
+        ENV="staging",
+        REDIS_URL="redis://:staging-redis-password@redis:6379/0",
+    )
+    assert settings.ENV == "staging"
+
+
 
 def test_production_env_rejects_short_jwt_secret():
     with pytest.raises(ValidationError, match="32 characters"):

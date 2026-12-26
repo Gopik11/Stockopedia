@@ -48,6 +48,10 @@ permissions:
   pull-requests: read
   checks: read
 
+concurrency:
+  group: deploy-stocknova-vps
+  cancel-in-progress: false
+
 jobs:
   deploy:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
@@ -94,23 +98,91 @@ jobs:
           # The verified merge commit (automatic deploys), or main's tip (manual).
           TARGET: ${{ github.event.workflow_run.head_sha || 'origin/main' }}
         run: |
+          set -euo pipefail
           cd ~/stocknova
           git fetch origin main
-          # Refuse to discard uncommitted work. If the VPS has local commits,
-          # preserve its current HEAD on a timestamped recovery branch before
-          # aligning the deployment checkout to the already-verified commit.
+          # Refuse to discard uncommitted work.
           if [ -n "$(git status --porcelain)" ]; then
             echo "::error::Deployment checkout has uncommitted changes; refusing to overwrite them."
             git status --short
             exit 1
           fi
-          backup_ref="backup/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)"
-          git branch "$backup_ref" HEAD
-          echo "Preserved previous VPS checkout at $backup_ref"
+
+          # Durable recovery checkpoint. It contains no secrets, only commit
+          # and image references. Keep old images tagged until both markets pass.
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          previous_sha="$(git rev-parse HEAD)"
+          backup_ref="backup/pre-deploy-$stamp"
+          recovery_dir="/root/stocknova-deploy-recovery/$stamp"
+          install -d -m 700 "$recovery_dir"
+          git branch "$backup_ref" "$previous_sha"
+          {
+            printf 'previous_git_sha=%s\n' "$previous_sha"
+            printf 'target_git_sha=%s\n' "$TARGET"
+            printf 'git_recovery_ref=%s\n' "$backup_ref"
+          } > "$recovery_dir/README.txt"
+          chmod 600 "$recovery_dir/README.txt"
+
+          # Preserve existing app images for operator-led recovery. We do not
+          # auto-rollback code after migrations: the prior release may be
+          # incompatible with the migrated schema, and the current main
+          # Redis configuration is itself the failure being corrected.
+          for project in stocknova stocknova-in; do
+            for service in backend frontend; do
+              container_id="$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service" | head -n 1 || true)"
+              if [ -n "$container_id" ]; then
+                image_id="$(docker inspect -f '{{.Image}}' "$container_id")"
+                recovery_tag="stocknova-recovery/$project-$service:$stamp"
+                docker tag "$image_id" "$recovery_tag"
+                printf '%s_image=%s\n' "$project-$service" "$recovery_tag" >> "$recovery_dir/README.txt"
+              fi
+            done
+          done
+          echo "Recovery checkpoint: $recovery_dir (previous commit $previous_sha)"
+
           # Deploy exactly the verified commit, not any later main tip.
           git reset --hard "$TARGET"
+
+          # Provision missing per-stack Redis credentials without printing them.
+          if ! grep -q '^REDIS_PASSWORD=.' .env; then
+            printf '\nREDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
+            chmod 600 .env
+          fi
+          if [ -f /root/stocknova-in/.env ] && ! grep -q '^REDIS_PASSWORD=.' /root/stocknova-in/.env; then
+            printf '\nREDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> /root/stocknova-in/.env
+            chmod 600 /root/stocknova-in/.env
+          fi
+
+          # Validate both markets before restarting either one.
+          docker compose -p stocknova config --quiet
+          if [ -f /root/stocknova-in/.env ]; then
+            docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
+              -f docker-compose.yml -f deploy/india-staging/compose.caps.yml config --quiet
+          fi
+          echo "US and configured India Compose preflight passed."
+
           docker compose -p stocknova up -d --build
-          docker image prune -f
+
+          backend_port="$(docker compose -p stocknova port backend 8000 | awk -F: 'NF {print $NF}' | tail -n 1)"
+          frontend_port="$(docker compose -p stocknova port frontend 80 | awk -F: 'NF {print $NF}' | tail -n 1)"
+          healthy=false
+          for attempt in $(seq 1 60); do
+            backend_body="$(curl -fsS -m 5 "http://127.0.0.1:$backend_port/health" 2>/dev/null || true)"
+            frontend_code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$frontend_port/" || true)"
+            if printf '%s' "$backend_body" | jq -e '.status == "ok"' >/dev/null 2>&1 && [ "$frontend_code" = "200" ]; then
+              healthy=true
+              echo "US backend and frontend health checks passed after ~$((attempt * 5))s."
+              break
+            fi
+            sleep 5
+          done
+          if [ "$healthy" != true ]; then
+            echo "::error::US deployment did not pass backend/frontend health checks within 5 minutes."
+            docker compose -p stocknova ps
+            docker compose -p stocknova logs --no-color --tail 100 backend
+            echo "::error::Recovery checkpoint retained at $recovery_dir; no automatic rollback was attempted."
+            exit 1
+          fi
       - name: Redeploy India stack when configured
         if: ${{ github.event.inputs.logs_only != 'true' }}
         run: |
@@ -125,7 +197,31 @@ jobs:
           cd ~/stocknova
           docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
             -f docker-compose.yml -f deploy/india-staging/compose.caps.yml up -d --build
-          echo "India stack (stocknova-in) rebuilt from current ~/stocknova."
+          healthy=false
+          for attempt in $(seq 1 60); do
+            body="$(curl -fsS -m 5 http://127.0.0.1:8200/health 2>/dev/null || true)"
+            frontend_code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:8280/ || true)"
+            if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null 2>&1 && [ "$frontend_code" = "200" ]; then
+              healthy=true
+              echo "India backend and frontend health checks passed after ~$((attempt * 5))s."
+              break
+            fi
+            sleep 5
+          done
+          if [ "$healthy" != true ]; then
+            echo "::error::India backend/frontend did not pass health checks within 5 minutes."
+            docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
+              -f docker-compose.yml -f deploy/india-staging/compose.caps.yml ps
+            docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
+              -f docker-compose.yml -f deploy/india-staging/compose.caps.yml logs --no-color --tail 100 backend
+            echo "::error::Recovery checkpoint retained under /root/stocknova-deploy-recovery/. Check migration compatibility before manual rollback."
+            exit 1
+          fi
+          echo "India stack (stocknova-in) rebuilt and passed backend health verification."
+      - name: Prune dangling images after both markets pass
+        if: ${{ success() && github.event.inputs.logs_only != 'true' }}
+        run: |
+          docker image prune -f
       - name: Publish apex marketing site
         if: ${{ github.event.inputs.logs_only != 'true' }}
         run: |

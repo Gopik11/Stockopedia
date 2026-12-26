@@ -89,3 +89,4 @@ jobs:
         env:
           JWT_SECRET_KEY: ci-validation-only-not-a-real-secret
           BROKER_ENCRYPTION_KEY: Y2ktdmFsaWRhdGlvbi1vbmx5LW5vdC1hLXJlYWwta2V5ISE=
+          REDIS_PASSWORD: ci-validation-only-not-a-real-password
