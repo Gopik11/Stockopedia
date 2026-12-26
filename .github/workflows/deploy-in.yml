@@ -64,6 +64,7 @@ jobs:
           POSTGRES_DB=stocknova_in
           POSTGRES_PORT=25433
           REDIS_PORT=26380
+          REDIS_PASSWORD=$(openssl rand -hex 32)
           BACKEND_PORT=8200
           FRONTEND_PORT=8280
           CORS_ORIGINS=http://$PUBLIC_HOST:8280
@@ -80,11 +81,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Existing staging files predate Redis authentication; add a unique
+          # password once without replacing any other staging configuration.
+          if ! grep -q '^REDIS_PASSWORD=.' "$STAGING_DIR/.env"; then
+            printf '\\nREDIS_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> "$STAGING_DIR/.env"
+            chmod 600 "$STAGING_DIR/.env"
+          fi
           docker compose -p stocknova-in --env-file "$STAGING_DIR/.env" \
             -f docker-compose.yml -f deploy/india-staging/compose.caps.yml up -d --build
           for i in $(seq 1 60); do
-            if curl -fsS -m 5 http://127.0.0.1:8200/health >/dev/null 2>&1; then
-              echo "Backend healthy after ~$((i * 5))s"
+            body="$(curl -fsS -m 5 http://127.0.0.1:8200/health 2>/dev/null || true)"
+            if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null 2>&1; then
+              echo "Backend health verified after ~$((i * 5))s"
               exit 0
             fi
             sleep 5
