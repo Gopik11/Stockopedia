@@ -89,15 +89,21 @@ jobs:
           fi
           docker compose -p stocknova-in --env-file "$STAGING_DIR/.env" \
             -f docker-compose.yml -f deploy/india-staging/compose.caps.yml up -d --build
+          healthy=false
           for i in $(seq 1 60); do
             body="$(curl -fsS -m 5 http://127.0.0.1:8200/health 2>/dev/null || true)"
-            if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null 2>&1; then
-              echo "Backend health verified after ~$((i * 5))s"
-              exit 0
+            frontend_code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:8280/ || true)"
+            if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null 2>&1 && [ "$frontend_code" = "200" ]; then
+              healthy=true
+              echo "India backend and frontend health verified after ~$((i * 5))s"
+              break
             fi
             sleep 5
           done
-          echo "Backend not healthy after 5 minutes" >&2
+          if [ "$healthy" != true ]; then
+            echo "India backend/frontend not healthy after 5 minutes" >&2
+            exit 1
+          fi
           exit 1
 
       - name: Status (diagnostic)
