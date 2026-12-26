@@ -48,6 +48,10 @@ permissions:
   pull-requests: read
   checks: read
 
+concurrency:
+  group: deploy-stocknova-vps
+  cancel-in-progress: false
+
 jobs:
   deploy:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
@@ -109,7 +113,33 @@ jobs:
           echo "Preserved previous VPS checkout at $backup_ref"
           # Deploy exactly the verified commit, not any later main tip.
           git reset --hard "$TARGET"
+          # Provision a one-time per-stack Redis password without printing it.
+          if ! grep -q '^REDIS_PASSWORD=.' .env; then
+            printf '\\nREDIS_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> .env
+            chmod 600 .env
+          fi
           docker compose -p stocknova up -d --build
+
+          # A successful 'up -d' is not proof that the backend stayed running.
+          backend_port="$(docker compose -p stocknova port backend 8000 | awk -F: 'NF {print $NF}' | tail -n 1)"
+          frontend_port="$(docker compose -p stocknova port frontend 80 | awk -F: 'NF {print $NF}' | tail -n 1)"
+          healthy=false
+          for attempt in $(seq 1 60); do
+            backend_body="$(curl -fsS -m 5 "http://127.0.0.1:$backend_port/health" 2>/dev/null || true)"
+            frontend_code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$frontend_port/" || true)"
+            if printf '%s' "$backend_body" | jq -e '.status == "ok"' >/dev/null 2>&1 && [ "$frontend_code" = "200" ]; then
+              healthy=true
+              echo "US backend and frontend health checks passed after ~$((attempt * 5))s."
+              break
+            fi
+            sleep 5
+          done
+          if [ "$healthy" != true ]; then
+            echo "::error::US deployment did not pass backend/frontend health checks within 5 minutes."
+            docker compose -p stocknova ps
+            docker compose -p stocknova logs --no-color --tail 100 backend
+            exit 1
+          fi
           docker image prune -f
       - name: Redeploy India stack when configured
         if: ${{ github.event.inputs.logs_only != 'true' }}
@@ -123,9 +153,31 @@ jobs:
             exit 0
           fi
           cd ~/stocknova
+          if ! grep -q '^REDIS_PASSWORD=.' /root/stocknova-in/.env; then
+            printf '\\nREDIS_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> /root/stocknova-in/.env
+            chmod 600 /root/stocknova-in/.env
+          fi
           docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
             -f docker-compose.yml -f deploy/india-staging/compose.caps.yml up -d --build
-          echo "India stack (stocknova-in) rebuilt from current ~/stocknova."
+          healthy=false
+          for attempt in $(seq 1 60); do
+            body="$(curl -fsS -m 5 http://127.0.0.1:8200/health 2>/dev/null || true)"
+            if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null 2>&1; then
+              healthy=true
+              echo "India backend health check passed after ~$((attempt * 5))s."
+              break
+            fi
+            sleep 5
+          done
+          if [ "$healthy" != true ]; then
+            echo "::error::India backend did not pass its health check within 5 minutes."
+            docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
+              -f docker-compose.yml -f deploy/india-staging/compose.caps.yml ps
+            docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
+              -f docker-compose.yml -f deploy/india-staging/compose.caps.yml logs --no-color --tail 100 backend
+            exit 1
+          fi
+          echo "India stack (stocknova-in) rebuilt and passed backend health verification."
       - name: Publish apex marketing site
         if: ${{ github.event.inputs.logs_only != 'true' }}
         run: |
