@@ -38,11 +38,14 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    # Loopback only, like postgres above — this Redis has no password.
+    # Require a per-environment password; REDIS_PASSWORD is generated on the VPS.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in your .env file}
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in your .env file}"]
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$REDIS_PASSWORD redis-cli ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -67,7 +70,7 @@ services:
       # LangGraph analysis endpoints (work in progress); off unless opted in.
       ENABLE_LANGGRAPH_GRAPHS: ${ENABLE_LANGGRAPH_GRAPHS:-false}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-stocknova}:${POSTGRES_PASSWORD:-stocknova}@postgres:5432/${POSTGRES_DB:-stocknova}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in your .env file}@redis:6379/0
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:${FRONTEND_PORT:-8080}}
       # Required in production — see the config-validation guard added in
       # app/core/config.py, which refuses to start on the checked-in dev
