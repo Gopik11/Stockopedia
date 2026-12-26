@@ -185,7 +185,7 @@ def test_watchlists_follow_token_workspace_not_mutable_last_org(raw_client):
 
     invite = raw_client.post(
         "/org/invites",
-        json={"email": "watchlist-member@example.com", "role": "member"},
+        json={"email": "watchlist-member@example.com", "role": "viewer"},
         headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert invite.status_code == 201
