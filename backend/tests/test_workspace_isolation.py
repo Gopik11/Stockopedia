@@ -171,3 +171,56 @@ def test_suspended_workspace_loses_tenant_access_immediately(client, db_session)
 
     response = client.get("/portfolio/accounts")
     assert response.status_code == 403
+
+def test_watchlists_follow_token_workspace_not_mutable_last_org(raw_client):
+    owner = raw_client.post("/auth/register", json={"email": "watchlist-owner@example.com", "password": "SecurePass123"})
+    owner_token = owner.json()["access_token"]
+    firm_org_id = _org_id_from_token(owner_token)
+
+    raw_client.post("/auth/register", json={"email": "watchlist-member@example.com", "password": "SecurePass123"})
+    personal_login = raw_client.post(
+        "/auth/login", json={"email": "watchlist-member@example.com", "password": "SecurePass123"}
+    )
+    personal_token = personal_login.json()["access_token"]
+
+    invite = raw_client.post(
+        "/org/invites",
+        json={"email": "watchlist-member@example.com", "role": "member"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert invite.status_code == 201
+
+    switched = raw_client.post(
+        "/auth/switch-org",
+        json={"org_id": firm_org_id},
+        headers={"Authorization": f"Bearer {personal_token}"},
+    )
+    assert switched.status_code == 200
+    firm_token = switched.json()["access_token"]
+    headers_firm = {"Authorization": f"Bearer {firm_token}"}
+    headers_personal = {"Authorization": f"Bearer {personal_token}"}
+
+    created = raw_client.post("/watchlist/lists", json={"name": "Firm Research"}, headers=headers_firm)
+    assert created.status_code == 201
+    firm_list_id = created.json()["id"]
+    item = raw_client.post(
+        "/watchlist",
+        json={"list_id": firm_list_id, "symbol": "AAPL"},
+        headers=headers_firm,
+    )
+    assert item.status_code == 201
+    item_id = item.json()["id"]
+
+    # The old personal token must remain in its original workspace even though
+    # switch-org updated users.last_org_id for the newly issued firm token.
+    personal_lists = raw_client.get("/watchlist/lists", headers=headers_personal)
+    assert personal_lists.status_code == 200
+    assert "Firm Research" not in [row["name"] for row in personal_lists.json()]
+
+    # A personal-workspace token cannot delete a watchlist item in the firm.
+    deleted = raw_client.delete(f"/watchlist/{item_id}", headers=headers_personal)
+    assert deleted.status_code == 204
+    firm_items = raw_client.get(f"/watchlist?list_id={firm_list_id}", headers=headers_firm)
+    assert firm_items.status_code == 200
+    assert [row["symbol"] for row in firm_items.json()] == ["AAPL"]
+
