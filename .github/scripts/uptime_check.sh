@@ -49,4 +49,5 @@ else
     echo "EOF_DETAILS"
   } >> "$GITHUB_OUTPUT"
   printf -- '- %s\n' "${problems[@]}"
+  exit 1
 fi
