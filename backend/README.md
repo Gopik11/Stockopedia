@@ -1127,13 +1127,27 @@ StockNova ships two editions on top of one shared codebase:
 
 ## 6. Database backups
 
-Production Postgres is backed up daily by `.github/workflows/backup.yml`, which runs on the VPS's self-hosted runner at **03:30 UTC** and can be started by hand from **Actions -> Database backup -> Run workflow**.
+Both independent market databases (US production and the India stack) are backed up daily by `.github/workflows/backup.yml`, which runs on the VPS's self-hosted runner at **03:30 UTC** and can be started by hand from **Actions -> Database backup -> Run workflow**.
 
 - **What:** `pg_dump --format=custom` (compressed), taken through `docker compose exec`, so no database port is published. The archive is checked with `pg_restore --list`, encrypted with OpenSSL AES-256-CBC using PBKDF2 (600,000 iterations), authenticated with HMAC-SHA256 using a separately derived integrity key, decrypted to a temporary file, and checked again before the encrypted file is retained. The `.hmac` sidecar is required.
-- **Where:** `~/stocknova-backups/stocknova-<UTC timestamp>.dump.enc` on the VPS, kept **14 days** with owner-only permissions, outside the git checkout. **Do not upload database dumps as GitHub Actions artifacts** while this repository is public.
+- **Where:** `~/stocknova-backups/stocknova-us-<UTC timestamp>.dump.enc` and `stocknova-in-<UTC timestamp>.dump.enc` on the VPS, each with a required `.hmac` sidecar, kept **14 days** with owner-only permissions, outside the git checkout. **Do not upload database dumps as GitHub Actions artifacts** while this repository is public.
 - **Required secret:** configure the GitHub Actions repository secret `BACKUP_ENCRYPTION_KEY` with a randomly generated passphrase of at least 32 characters. It must be independent from `BROKER_ENCRYPTION_KEY`. Store it in the organisation password manager as well. The workflow intentionally fails rather than writing an unencrypted backup if this secret is missing.
 - **Sensitive data:** the database contains user emails, password hashes and broker credentials encrypted with `BROKER_ENCRYPTION_KEY`. A restore needs both the backup passphrase and the broker encryption key from the protected VPS `.env` / secret manager.
-- **Disaster recovery limitation:** this workflow currently retains encrypted backups on the VPS only. It does **not** yet replicate them to private off-host object storage. Configure and test an independently permissioned off-host copy before treating this as a complete disaster-recovery solution.
+- **Disaster recovery limitation:** this workflow retains encrypted backups on the VPS only. It does **not** yet replicate them to private off-host object storage. This is an interim development-stage safeguard, not complete disaster recovery; configure and test an independently permissioned off-host copy before commercial launch.
+
+### Restoring the India database
+
+Use the matching `stocknova-in-<UTC timestamp>.dump.enc` file and verify its HMAC/decrypt it using the same steps above (changing the filename). Run the restore commands through the India Compose project so the US database is not touched:
+
+```bash
+cd ~/stocknova
+compose=(docker compose -p stocknova-in --env-file /root/stocknova-in/.env -f docker-compose.yml -f deploy/india-staging/compose.caps.yml)
+"${compose[@]}" exec -T postgres pg_restore --list < /tmp/stocknova-restore.dump
+"${compose[@]}" exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" stocknova_in_restore'
+"${compose[@]}" exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d stocknova_in_restore --no-owner' < /tmp/stocknova-restore.dump
+```
+
+Restore to a separate database first. Do not use production replacement commands until the restored database and application have been checked.
 
 ### Restoring
 
@@ -1144,7 +1158,7 @@ On the VPS, from `cd ~/stocknova`. Obtain the backup passphrase and the correct 
    ```bash
    umask 077
    export BACKUP_ENCRYPTION_KEY
-   backup=~/stocknova-backups/stocknova-YYYYMMDDTHHMMZ.dump.enc
+   backup=~/stocknova-backups/stocknova-us-YYYYMMDDTHHMMSSZ.dump.enc
    hmac_key="$(printf 'stocknova-backup-integrity-v1:%s' "$BACKUP_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | openssl base64 -A)"
    expected="$(cat "$backup.hmac")"
    actual="$(openssl dgst -sha256 -hmac "$hmac_key" "$backup" | awk '{print $NF}')"

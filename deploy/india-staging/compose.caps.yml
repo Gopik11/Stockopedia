@@ -18,7 +18,14 @@ services:
     mem_limit: 64m
     cpus: 0.25
     # Stay inside the container limit instead of being OOM-killed.
-    command: ["redis-server", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the India .env file}
+      - --maxmemory
+      - 48mb
+      - --maxmemory-policy
+      - allkeys-lru
   backend:
     mem_limit: 640m
     cpus: 0.75
