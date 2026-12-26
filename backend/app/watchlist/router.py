@@ -143,6 +143,7 @@ def list_watchlists(
 def create_watchlist(
     payload: WatchlistCreate,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db),
 ) -> WatchlistRead:
     name = payload.name.strip()
@@ -172,6 +173,7 @@ def rename_watchlist(
     list_id: UUID,
     payload: WatchlistUpdate,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db),
 ) -> WatchlistRead:
     name = payload.name.strip()
@@ -198,11 +200,12 @@ def rename_watchlist(
 def delete_watchlist(
     list_id: UUID,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db),
 ) -> None:
     try:
-        wl = _get_owned_list(db, current_user, list_id)
-        remaining = _list_q(db, current_user).count()
+        wl = _get_owned_list(db, current_user, org_id, list_id)
+        remaining = _list_q(db, current_user, org_id).count()
         if remaining <= 1:
             raise HTTPException(status_code=400, detail="Cannot delete the last watchlist")
         db.delete(wl)
@@ -221,13 +224,14 @@ def delete_watchlist(
 def list_items(
     list_id: str | None = Query(None),
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db),
 ) -> list[WatchlistItemRead]:
     try:
         if list_id:
             wl = _get_owned_list(db, current_user, org_id, UUID(list_id))
         else:
-            wl = _ensure_default_list(db, current_user)
+            wl = _ensure_default_list(db, current_user, org_id)
         rows = (
             db.query(WatchlistItem)
             .filter(WatchlistItem.list_id == wl.id)
@@ -245,6 +249,7 @@ def list_items(
 def add_item(
     payload: WatchlistItemCreate,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db),
 ) -> WatchlistItemRead:
     symbol = payload.symbol.strip().upper()
@@ -252,9 +257,9 @@ def add_item(
         raise HTTPException(status_code=422, detail="Symbol is required")
     try:
         if payload.list_id:
-            wl = _get_owned_list(db, current_user, UUID(payload.list_id))
+            wl = _get_owned_list(db, current_user, org_id, UUID(payload.list_id))
         else:
-            wl = _ensure_default_list(db, current_user)
+            wl = _ensure_default_list(db, current_user, org_id)
 
         existing = (
             db.query(WatchlistItem)
@@ -291,6 +296,7 @@ def add_item(
 def remove_item(
     item_id: UUID,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db),
 ) -> None:
     try:
