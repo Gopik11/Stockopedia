@@ -54,6 +54,7 @@ jobs:
           SIMULATE_DOWN: ${{ github.event.inputs.simulate_down }}
         run: bash .github/scripts/uptime_check.sh
       - name: Open, update or close the alert issue
+        if: always()
         uses: actions/github-script@v7
         env:
           HEALTHY: ${{ steps.check.outputs.healthy }}
@@ -88,6 +89,7 @@ jobs:
           SIMULATE_DOWN: ${{ github.event.inputs.simulate_down }}
         run: bash .github/scripts/uptime_check.sh
       - name: Open, update or close the alert issue
+        if: always()
         uses: actions/github-script@v7
         env:
           HEALTHY: ${{ steps.check.outputs.healthy }}
