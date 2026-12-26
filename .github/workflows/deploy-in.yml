@@ -104,7 +104,6 @@ jobs:
             echo "India backend/frontend not healthy after 5 minutes" >&2
             exit 1
           fi
-          exit 1
 
       - name: Status (diagnostic)
         if: always()
