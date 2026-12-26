@@ -115,7 +115,7 @@ jobs:
           git reset --hard "$TARGET"
           # Provision a one-time per-stack Redis password without printing it.
           if ! grep -q '^REDIS_PASSWORD=.' .env; then
-            printf '\\nREDIS_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> .env
+            printf '\nREDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
             chmod 600 .env
           fi
           docker compose -p stocknova up -d --build
@@ -154,7 +154,7 @@ jobs:
           fi
           cd ~/stocknova
           if ! grep -q '^REDIS_PASSWORD=.' /root/stocknova-in/.env; then
-            printf '\\nREDIS_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> /root/stocknova-in/.env
+            printf '\nREDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> /root/stocknova-in/.env
             chmod 600 /root/stocknova-in/.env
           fi
           docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
