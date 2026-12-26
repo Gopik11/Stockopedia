@@ -129,7 +129,7 @@ jobs:
           # Redis configuration is itself the failure being corrected.
           for project in stocknova stocknova-in; do
             for service in backend frontend; do
-              container_id="$(docker compose -p "$project" ps -q "$service" 2>/dev/null | head -n 1 || true)"
+              container_id="$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service" | head -n 1 || true)"
               if [ -n "$container_id" ]; then
                 image_id="$(docker inspect -f '{{.Image}}' "$container_id")"
                 recovery_tag="stocknova-recovery/$project-$service:$stamp"
