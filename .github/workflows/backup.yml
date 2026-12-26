@@ -1,14 +1,13 @@
 name: Database backup
 
-# Daily logical backup on the VPS. Database dumps are encrypted before they
-# are retained. Never publish them as GitHub Actions artifacts: artifacts
-# inherit repository visibility and may expose personal data and credential hashes.
+# Daily encrypted logical backups for both independent market databases.
+# Backups stay on the VPS for now; off-host replication is a pre-launch gate.
+# Never upload database dumps as GitHub Actions artifacts in this public repo.
 #
-# Required repository Actions secret: BACKUP_ENCRYPTION_KEY (a random,
-# independently managed passphrase of at least 32 characters). Store it in the
-# organisation's password manager too. It must not be the broker encryption key.
-# This workflow retains encrypted local copies only; configure a separate
-# private off-host object-storage replication before relying on this as DR.
+# Required repository Actions secret: BACKUP_ENCRYPTION_KEY (random,
+# independently managed passphrase of at least 32 characters). It must be
+# different from BROKER_ENCRYPTION_KEY and stored in the organisation
+# password manager as well.
 
 on:
   schedule:
@@ -29,8 +28,7 @@ jobs:
   backup:
     runs-on: [self-hosted, stocknova-vps]
     steps:
-      - name: Dump, encrypt and verify
-        id: dump
+      - name: Dump, encrypt and verify US and India databases
         shell: bash
         run: |
           set -euo pipefail
@@ -45,59 +43,73 @@ jobs:
           mkdir -p "$backup_dir"
           chmod 700 "$backup_dir"
           stamp="$(date -u +%Y%m%dT%H%MZ)"
-          file="$backup_dir/stocknova-$stamp.dump.enc"
-          partial="$backup_dir/stocknova-$stamp.dump.partial"
-          encrypted_partial="$file.partial"
-          verify="$backup_dir/stocknova-$stamp.verify.partial"
-          hmac_partial="$encrypted_partial.hmac.partial"
-          hmac_file="$file.hmac"
-          trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial" "$file" "$hmac_file"' EXIT
 
-          cd ~/stocknova
-          docker compose -p stocknova exec -T postgres \
-            sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --compress=6 --no-owner' \
-            > "$partial"
+          backup_one() {
+            local market="$1" file="$2" partial="$3" encrypted_partial="$4"
+            local verify="$5" hmac_partial="$6" hmac_file="$7" entries verified_entries size encrypted_size
+            shift 7
+            local -a compose=("$@")
 
-          size="$(stat -c %s "$partial")"
-          if [ "$size" -lt "$MIN_DUMP_BYTES" ]; then
-            echo "::error::Dump is only $size bytes; refusing to keep it"
-            exit 1
-          fi
-          entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$partial" | grep -c ' TABLE DATA ' || true)"
-          if [ "$entries" -lt 1 ]; then
-            echo "::error::pg_restore could not read the dump (no TABLE DATA entries)"
-            exit 1
-          fi
+            trap 'rm -f "$partial" "$encrypted_partial" "$verify" "$hmac_partial"' RETURN
+            "${compose[@]}" exec -T postgres \
+              sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --compress=6 --no-owner' \
+              > "$partial"
 
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
-            -pass env:BACKUP_ENCRYPTION_KEY -in "$partial" -out "$encrypted_partial"
-          hmac_key="$(printf 'stocknova-backup-integrity-v1:%s' "$BACKUP_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | openssl base64 -A)"
-          openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}' > "$hmac_partial"
-          expected_hmac="$(cat "$hmac_partial")"
-          actual_hmac="$(openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}')"
-          if [ -z "$expected_hmac" ] || [ "$expected_hmac" != "$actual_hmac" ]; then
-            echo "::error::Encrypted backup integrity check failed"
-            exit 1
-          fi
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
-            -pass env:BACKUP_ENCRYPTION_KEY -in "$encrypted_partial" -out "$verify"
-          verified_entries="$(docker compose -p stocknova exec -T postgres pg_restore --list < "$verify" | grep -c ' TABLE DATA ' || true)"
-          if [ "$verified_entries" -lt 1 ] || [ "$verified_entries" -ne "$entries" ]; then
-            echo "::error::Encrypted backup verification failed"
-            exit 1
-          fi
-          mv "$encrypted_partial" "$file"
-          mv "$hmac_partial" "$hmac_file"
-          rm -f "$partial" "$verify"
-          trap - EXIT
+            size="$(stat -c %s "$partial")"
+            if [ "$size" -lt "$MIN_DUMP_BYTES" ]; then
+              echo "::error::$market dump is only $size bytes; refusing to keep it"
+              return 1
+            fi
+            entries="$("${compose[@]}" exec -T postgres pg_restore --list < "$partial" | grep -c ' TABLE DATA ' || true)"
+            if [ "$entries" -lt 1 ]; then
+              echo "::error::$market archive has no readable TABLE DATA entries"
+              return 1
+            fi
 
-          encrypted_size="$(stat -c %s "$file")"
-          {
-            echo "### Database backup"
-            echo "- Encrypted local file: `$(basename "$file")` in `~/$BACKUP_DIR`"
-            echo "- Encrypted size: $(numfmt --to=iec "$encrypted_size" 2>/dev/null || echo "$encrypted_size bytes")"
-            echo "- Tables with data in the verified archive: $entries"
-          } >> "$GITHUB_STEP_SUMMARY"
+            openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+              -pass env:BACKUP_ENCRYPTION_KEY -in "$partial" -out "$encrypted_partial"
+            local hmac_key
+            hmac_key="$(printf 'stocknova-backup-integrity-v1:%s' "$BACKUP_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | openssl base64 -A)"
+            openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}' > "$hmac_partial"
+            local expected_hmac actual_hmac
+            expected_hmac="$(cat "$hmac_partial")"
+            actual_hmac="$(openssl dgst -sha256 -hmac "$hmac_key" "$encrypted_partial" | awk '{print $NF}')"
+            if [ -z "$expected_hmac" ] || [ "$expected_hmac" != "$actual_hmac" ]; then
+              echo "::error::$market encrypted backup integrity check failed"
+              return 1
+            fi
+
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -pass env:BACKUP_ENCRYPTION_KEY -in "$encrypted_partial" -out "$verify"
+            verified_entries="$("${compose[@]}" exec -T postgres pg_restore --list < "$verify" | grep -c ' TABLE DATA ' || true)"
+            if [ "$verified_entries" -lt 1 ] || [ "$verified_entries" -ne "$entries" ]; then
+              echo "::error::$market encrypted archive verification failed"
+              return 1
+            fi
+
+            mv "$encrypted_partial" "$file"
+            mv "$hmac_partial" "$hmac_file"
+            rm -f "$partial" "$verify"
+            trap - RETURN
+            encrypted_size="$(stat -c %s "$file")"
+            {
+              echo "### $market database backup"
+              echo "- Encrypted local file: `$(basename "$file")` in `~/$BACKUP_DIR`"
+              echo "- Encrypted size: $(numfmt --to=iec "$encrypted_size" 2>/dev/null || echo "$encrypted_size bytes")"
+              echo "- Verified tables with data: $entries"
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          us_file="$backup_dir/stocknova-us-$stamp.dump.enc"
+          backup_one "US" "$us_file" "$backup_dir/us.partial" "$us_file.partial" \
+            "$backup_dir/us.verify.partial" "$us_file.hmac.partial" "$us_file.hmac" \
+            docker compose -p stocknova
+
+          india_file="$backup_dir/stocknova-in-$stamp.dump.enc"
+          backup_one "India" "$india_file" "$backup_dir/in.partial" "$india_file.partial" \
+            "$backup_dir/in.verify.partial" "$india_file.hmac.partial" "$india_file.hmac" \
+            docker compose -p stocknova-in --env-file /root/stocknova-in/.env \
+              -f docker-compose.yml -f deploy/india-staging/compose.caps.yml
 
       - name: Prune old encrypted local dumps
         shell: bash
@@ -109,6 +121,6 @@ jobs:
           done
           find "$HOME/$BACKUP_DIR" -maxdepth 1 \( -name '*.partial' -o -name '*.verify.partial' \) -mmin +120 -print -delete
           {
-            echo "- Encrypted dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' | wc -l)"
+            echo "- Encrypted US/India dumps kept on the VPS: $(find "$HOME/$BACKUP_DIR" -maxdepth 1 -name 'stocknova-*.dump.enc' | wc -l)"
             echo "- Disk used by backups: $(du -sh "$HOME/$BACKUP_DIR" | cut -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
