@@ -196,20 +196,34 @@ def test_watchlists_follow_token_workspace_not_mutable_last_org(raw_client):
         headers={"Authorization": f"Bearer {personal_token}"},
     )
     assert switched.status_code == 200
-    firm_token = switched.json()["access_token"]
-    headers_firm = {"Authorization": f"Bearer {firm_token}"}
+    viewer_token = switched.json()["access_token"]
+    headers_viewer = {"Authorization": f"Bearer {viewer_token}"}
     headers_personal = {"Authorization": f"Bearer {personal_token}"}
+    headers_owner = {"Authorization": f"Bearer {owner_token}"}
 
-    created = raw_client.post("/watchlist/lists", json={"name": "Firm Research"}, headers=headers_firm)
+    # Viewer membership is read-only: it cannot create or mutate watchlists.
+    denied_create = raw_client.post(
+        "/watchlist/lists", json={"name": "Viewer Attempt"}, headers=headers_viewer
+    )
+    assert denied_create.status_code == 403
+
+    # Seed the firm-owned list as its owner, not the read-only invited member.
+    created = raw_client.post("/watchlist/lists", json={"name": "Firm Research"}, headers=headers_owner)
     assert created.status_code == 201
     firm_list_id = created.json()["id"]
     item = raw_client.post(
         "/watchlist",
         json={"list_id": firm_list_id, "symbol": "AAPL"},
-        headers=headers_firm,
+        headers=headers_owner,
     )
     assert item.status_code == 201
     item_id = item.json()["id"]
+    denied_add = raw_client.post(
+        "/watchlist",
+        json={"list_id": firm_list_id, "symbol": "MSFT"},
+        headers=headers_viewer,
+    )
+    assert denied_add.status_code == 403
 
     # The old personal token must remain in its original workspace even though
     # switch-org updated users.last_org_id for the newly issued firm token.
@@ -220,7 +234,7 @@ def test_watchlists_follow_token_workspace_not_mutable_last_org(raw_client):
     # A personal-workspace token cannot delete a watchlist item in the firm.
     deleted = raw_client.delete(f"/watchlist/{item_id}", headers=headers_personal)
     assert deleted.status_code == 204
-    firm_items = raw_client.get(f"/watchlist?list_id={firm_list_id}", headers=headers_firm)
+    firm_items = raw_client.get(f"/watchlist?list_id={firm_list_id}", headers=headers_owner)
     assert firm_items.status_code == 200
     assert [row["symbol"] for row in firm_items.json()] == ["AAPL"]
 
