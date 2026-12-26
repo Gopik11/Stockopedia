@@ -84,7 +84,7 @@ jobs:
           # Existing staging files predate Redis authentication; add a unique
           # password once without replacing any other staging configuration.
           if ! grep -q '^REDIS_PASSWORD=.' "$STAGING_DIR/.env"; then
-            printf '\\nREDIS_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> "$STAGING_DIR/.env"
+            printf '\nREDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> "$STAGING_DIR/.env"
             chmod 600 "$STAGING_DIR/.env"
           fi
           docker compose -p stocknova-in --env-file "$STAGING_DIR/.env" \
