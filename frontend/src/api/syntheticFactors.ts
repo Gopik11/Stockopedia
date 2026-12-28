@@ -39,5 +39,5 @@ export function getSyntheticFactorRankings(limit = 500): Promise<SyntheticFactor
   return apiRequest<SyntheticFactorRankingResponse>("/market/simulated/factor-rankings", { query: { limit } });
 }
 export function compareSyntheticCompanies(symbols: string[]): Promise<SyntheticComparisonResponse> {
-  return apiRequest<SyntheticComparisonResponse>("/market/simulated/compare", { query: { symbols } });
+  return apiRequest<SyntheticComparisonResponse>("/market/simulated/compare", { query: { symbols: symbols.join(",") } });
 }
