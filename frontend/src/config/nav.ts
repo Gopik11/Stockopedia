@@ -18,6 +18,7 @@ export const MINI_NAV: NavItem[] = [
   { to: "/market", label: "Market" },
   { to: "/synthetic-research", label: "Synthetic Research" },
   { to: "/synthetic-screener", label: "Synthetic Screener" },
+  { to: "/synthetic-factors", label: "Synthetic Factor Rankings" },
   { to: "/holdings", label: "Holdings" },
   { to: "/watchlist", label: "Watchlist" },
   { to: "/tax", label: "Tax" },
