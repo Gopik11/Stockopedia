@@ -129,3 +129,14 @@ def test_synthetic_comparison_rejects_unknown_or_insufficient_symbols(client, mo
     monkeypatch.setattr(settings, "ENV", "development")
     assert client.get("/market/simulated/compare?symbols=NXQ001").status_code == 422
     assert client.get("/market/simulated/compare?symbols=NXQ001,NOPE").status_code == 404
+
+
+def test_factor_rankings_keep_full_universe_percentile_baseline_for_sector_filter(client, monkeypatch):
+    monkeypatch.setattr(settings, "SYNTHETIC_DATA_ENABLED", True)
+    monkeypatch.setattr(settings, "ENV", "development")
+    full = client.get("/market/simulated/factor-rankings?limit=500").json()
+    sector = client.get("/market/simulated/factor-rankings?sector=Banking&limit=500").json()
+    full_by_symbol = {row["symbol"]: row for row in full["companies"]}
+    for row in sector["companies"]:
+        assert row["overall_score"] == full_by_symbol[row["symbol"]]["overall_score"]
+        assert row["factor_scores"] == full_by_symbol[row["symbol"]]["factor_scores"]
