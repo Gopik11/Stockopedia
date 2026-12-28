@@ -141,3 +141,14 @@ def test_synthetic_provider_is_blocked_in_production(market, monkeypatch):
     monkeypatch.setattr(settings, "ENV", "production")
     with pytest.raises(ExternalServiceError, match="disabled in production"):
         get_provider()
+
+
+def test_incomplete_disclosure_produces_missing_values_not_fabricated_ratios():
+    company = generate_companies(20)[9]
+    statements = generate_statements(company)
+    latest, previous = statements["annual"][-1], statements["annual"][-2]
+    assert latest["disclosure_complete"] is False
+    assert latest["cash"] is None and latest["debt"] is None
+    ratios = calculate_ratios(latest, 100, previous)
+    assert ratios["debt_equity"] is None
+    assert ratios["roce"] is None
