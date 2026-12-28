@@ -88,3 +88,44 @@ def test_synthetic_screener_rejects_invalid_filter_bounds(client, monkeypatch):
     monkeypatch.setattr(settings, "ENV", "development")
     assert client.get("/market/simulated/screener?max_pe=0").status_code == 422
     assert client.get("/market/simulated/screener?min_roe=9").status_code == 422
+
+
+def test_synthetic_factor_rankings_are_authenticated_and_labelled(client, raw_client, monkeypatch):
+    assert raw_client.get("/market/simulated/factor-rankings").status_code == 401
+    monkeypatch.setattr(settings, "SYNTHETIC_DATA_ENABLED", True)
+    monkeypatch.setattr(settings, "ENV", "development")
+    response = client.get("/market/simulated/factor-rankings?limit=500")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["simulated_data"] is True
+    assert payload["data_source"] == "SYNTHETIC"
+    assert payload["total"] == 500
+    ranked = [row for row in payload["companies"] if row["rank"] is not None]
+    assert ranked
+    assert ranked[0]["rank"] == 1
+    assert ranked[0]["overall_score"] >= ranked[-1]["overall_score"]
+    assert set(ranked[0]["factor_scores"]) == {
+        "value", "quality", "growth", "financial_strength", "cash_generation"
+    }
+    assert all(0 <= score <= 100 for score in ranked[0]["factor_scores"].values()
+               if score is not None)
+    assert payload["minimum_factor_coverage"] == 3
+
+
+def test_synthetic_comparison_compares_two_to_five_unique_companies(client, monkeypatch):
+    monkeypatch.setattr(settings, "SYNTHETIC_DATA_ENABLED", True)
+    monkeypatch.setattr(settings, "ENV", "development")
+    response = client.get("/market/simulated/compare?symbols=NXQ001&symbols=NXQ002")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["simulated_data"] is True
+    assert payload["data_source"] == "SYNTHETIC"
+    assert [row["symbol"] for row in payload["companies"]] == ["NXQ001", "NXQ002"]
+    assert all(row["factor_coverage"] >= 3 for row in payload["companies"])
+
+
+def test_synthetic_comparison_rejects_unknown_or_insufficient_symbols(client, monkeypatch):
+    monkeypatch.setattr(settings, "SYNTHETIC_DATA_ENABLED", True)
+    monkeypatch.setattr(settings, "ENV", "development")
+    assert client.get("/market/simulated/compare?symbols=NXQ001").status_code == 422
+    assert client.get("/market/simulated/compare?symbols=NXQ001&symbols=NOPE").status_code == 404
