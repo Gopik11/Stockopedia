@@ -42,3 +42,25 @@ An unknown/unavailable provider raises an explicit error. There is no silent fal
 - Corporate-action examples are generated for test scenarios; portfolio share/cost-basis processing is not yet implemented.
 - The current portfolio model uses real customer trade/account tables. Do not create synthetic portfolio trades in a shared database.
 - The pilot must pass tests and be reviewed before expanding to 500 companies or adding persistence/migrations.
+
+
+## Authenticated synthetic factor backtest
+
+The development-only API exposes:
+
+`GET /market/simulated/factor-backtest`
+
+Required query parameters: `start`, `end` (inclusive ISO dates). Optional parameters include `company_count` (20–100), `top_n`, `rebalance_months` (1, 3, 6, or 12), transaction-cost basis points, slippage basis points, and a trailing median daily traded-value liquidity floor.
+
+The endpoint requires an authenticated workspace, the explicit synthetic feature flag, and a non-staging/non-production environment. It is read-only and computes results in memory.
+
+Methodology safeguards:
+- Annual statements become eligible only from 31 March after the fiscal year-end (a 90-day reporting-lag approximation).
+- Factor percentiles are recalculated cross-sectionally from information available at each rebalance.
+- Portfolio weights are set at the rebalance close; returns begin on the next market session.
+- The benchmark is the equal-weight eligible synthetic universe, reset on the same rebalance dates.
+- Transaction costs and slippage are charged on one-way traded notional; trailing median traded value can constrain liquidity.
+- Adjusted close is used as a simplified corporate-action/total-return proxy. If a held security stops producing bars, it is conservatively marked to zero rather than silently removed.
+- Output includes CAGR, volatility, Sharpe, Sortino, maximum drawdown, win rate, profit factor, turnover and estimated costs.
+
+These controls reduce common backtest errors but do not make the generated dataset representative of real markets. The fixed synthetic universe, simplified filing dates, adjusted-price model and delisting treatment are research-engine test fixtures only. Results must not be marketed as evidence of predictive performance or investment recommendations.
