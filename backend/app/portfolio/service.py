@@ -5,10 +5,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import entitlements as entitlements_module
-from app.core.exceptions import NotFoundError, PaymentRequiredError, ValidationAppError
+from app.core.exceptions import ConflictError, NotFoundError, PaymentRequiredError, ValidationAppError
 from app.db.models.account import Account
 from app.db.models.instrument import Instrument
 from app.db.models.organization import Organization
+from app.db.models.position import Position
 from app.markets.listings import listing_symbol
 from app.db.models.trade import Trade, TradeType
 from app.portfolio import audit, crud
@@ -26,6 +27,18 @@ def create_account(db: Session, data: AccountCreate, org_id: uuid.UUID, user_id:
             extra={"account_limit": ent.account_limit, "accounts_used": ent.accounts_used},
         )
     return crud.create_account(db, data, org_id, user_id)
+
+
+def delete_account(db: Session, account_id: int, org_id: uuid.UUID) -> None:
+    """Delete only empty books; preserve all historical trades and position snapshots."""
+    account = require_account(db, account_id, org_id)
+    trade_count = db.scalar(select(func.count()).select_from(Trade).where(Trade.account_id == account.id)) or 0
+    position_count = db.scalar(select(func.count()).select_from(Position).where(Position.account_id == account.id)) or 0
+    if trade_count or position_count:
+        raise ConflictError(
+            "This account has portfolio history and cannot be deleted. Keep it for your records; account archival is supported separately."
+        )
+    crud.delete_account(db, account)
 
 
 def require_account(db: Session, account_id: int, org_id: uuid.UUID) -> Account:
