@@ -229,6 +229,10 @@ def generate_statements(company: dict, as_of_year: int = 2026) -> dict:
             "free_cash_flow": round(cash - capex, 2),
             "disclosure_complete": scenario != "incomplete_disclosure",
         }
+        if scenario == "incomplete_disclosure":
+            annual_record["cash"] = None
+            annual_record["debt"] = None
+            annual_record["current_liabilities"] = None
         annual.append(annual_record)
         # Each quarter is exactly one fourth of annual flow values; balance-sheet
         # stocks are period-end values and are intentionally not summed.
@@ -252,7 +256,7 @@ def generate_statements(company: dict, as_of_year: int = 2026) -> dict:
 
 def calculate_ratios(financial: dict, market_price: float, previous_financial: dict | None = None) -> dict:
     def divide(numerator, denominator):
-        return None if denominator is None or denominator == 0 else numerator / denominator
+        return None if numerator is None or denominator is None or denominator == 0 else numerator / denominator
     revenue = financial.get("revenue")
     net_profit = financial.get("net_profit")
     equity = financial.get("equity")
@@ -264,8 +268,8 @@ def calculate_ratios(financial: dict, market_price: float, previous_financial: d
         "pe": divide(market_price, financial.get("eps")) if financial.get("eps", 0) > 0 else None,
         "pb": divide(market_price, divide(equity, financial.get("shares_outstanding"))) if equity and equity > 0 and financial.get("shares_outstanding") else None,
         "roe": divide(net_profit, equity) if equity and equity > 0 else None,
-        "roce": divide(ebit, equity + (debt or 0)) if equity and equity > 0 else None,
-        "debt_equity": divide(debt, equity) if equity and equity > 0 else None,
+        "roce": divide(ebit, equity + debt) if equity and equity > 0 and debt is not None else None,
+        "debt_equity": divide(debt, equity) if equity and equity > 0 and debt is not None else None,
         "current_ratio": divide(current_assets, liabilities),
         "ebitda_margin": divide(financial.get("ebitda"), revenue),
         "net_profit_margin": divide(net_profit, revenue),
@@ -279,13 +283,18 @@ def calculate_ratios(financial: dict, market_price: float, previous_financial: d
 def generate_dataset(start: date, end: date, count: int = 20, seed: int = SEED) -> dict:
     companies = generate_companies(count, seed)
     result = {"seed": seed, "market": "IN-SIMULATED", "companies": [],
-              "prices": {}, "financials": {}, "corporate_actions": []}
+              "prices": {}, "financials": {}, "ratios": {}, "corporate_actions": []}
     for company in companies:
         prices = generate_prices(company, start, end, seed)
         actions = generate_corporate_actions(company, [date.fromisoformat(p["date"]) for p in prices])
         result["companies"].append({k: v for k, v in company.items() if k != "initial_price"})
         result["prices"][company["symbol"]] = prices
-        result["financials"][company["symbol"]] = generate_statements(company)
+        statements = generate_statements(company)
+        result["financials"][company["symbol"]] = statements
+        latest = statements["annual"][-1]
+        previous = statements["annual"][-2] if len(statements["annual"]) > 1 else None
+        last_price = prices[-1]["close"] if prices else None
+        result["ratios"][company["symbol"]] = calculate_ratios(latest, last_price, previous) if last_price else {}
         result["corporate_actions"].extend(actions)
     return result
 
