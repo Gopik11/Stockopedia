@@ -34,6 +34,11 @@ export function AppLayout() {
       <div className="flex flex-1 flex-col">
         <Topbar />
         <main className="flex-1 p-6">
+          {market.simulated_data && (
+            <div className="mb-4 rounded-lg border border-amber-300 bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-900" role="status" aria-label="Simulated market data">
+              SIMULATED DATA — fictional development dataset; not actual market information.
+            </div>
+          )}
           {isLabRoute(location.pathname) && <LabBanner />}
           <Outlet />
         </main>
