@@ -9,10 +9,8 @@ import {
   type SyntheticStatement,
 } from "../api/syntheticResearch";
 import { Card } from "../components/ui/Card";
-import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Spinner";
 import { Table, type Column } from "../components/ui/Table";
-import { useMarket } from "../market/MarketProvider";
 
 function money(value: number | null | undefined, currency: string): string {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -37,7 +35,6 @@ const statementColumns: Column<SyntheticStatement>[] = [
 ];
 
 export function SyntheticResearchPage() {
-  const market = useMarket();
   const [params, setParams] = useSearchParams();
   const selectedSymbol = params.get("symbol")?.toUpperCase() ?? "";
   const [query, setQuery] = useState("");
@@ -97,7 +94,7 @@ export function SyntheticResearchPage() {
   }, [selectedSymbol]);
 
   const selectCompany = (symbol: string) => setParams({ symbol });
-  const currency = market.currency === "INR" ? "INR" : "INR";
+  const currency = "INR";
   const profile = selected;
   const prices = profile?.prices.slice(-30).reverse() ?? [];
   const priceColumns = [
