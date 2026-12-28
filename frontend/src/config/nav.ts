@@ -16,6 +16,7 @@ export interface NavItem {
 export const MINI_NAV: NavItem[] = [
   { to: "/dashboard", label: "Daily Intelligence" },
   { to: "/market", label: "Market" },
+  { to: "/synthetic-research", label: "Synthetic Research" },
   { to: "/holdings", label: "Holdings" },
   { to: "/watchlist", label: "Watchlist" },
   { to: "/tax", label: "Tax" },
