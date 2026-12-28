@@ -172,3 +172,131 @@ def screen_simulated_companies(
         "valuation_note": "P/E and FCF yield use deterministic reference prices, not live quotes.",
     }
 }
+
+
+_FACTOR_METRICS = {
+    "value": {"pe": False, "pb": False, "free_cash_flow_yield": True},
+    "quality": {"roe": True, "roce": True, "ebitda_margin": True, "net_profit_margin": True},
+    "growth": {"revenue_growth": True, "earnings_growth": True},
+    "financial_strength": {"debt_equity": False, "current_ratio": True},
+    "cash_generation": {"free_cash_flow_yield": True, "operating_cash_conversion": True},
+}
+
+
+@lru_cache(maxsize=1)
+def _fundamental_universe() -> tuple[dict, ...]:
+    """Cache deterministic latest-year fundamentals for all fictional companies."""
+    rows = []
+    for company in _company_master():
+        annual = generate_statements(company)["annual"]
+        latest = annual[-1]
+        previous = annual[-2] if len(annual) > 1 else None
+        ratios = calculate_ratios(latest, company["initial_price"], previous)
+        ocf, profit = latest.get("operating_cash_flow"), latest.get("net_profit")
+        ratios["operating_cash_conversion"] = (
+            ocf / profit if ocf is not None and profit is not None and profit > 0 else None
+        )
+        rows.append({
+            "symbol": company["symbol"], "name": company["name"],
+            "sector": company["sector"], "industry": company["industry"],
+            "scenario": company["scenario"],
+            "disclosure_complete": latest.get("disclosure_complete", False),
+            "reference_price": round(company["initial_price"], 2),
+            "ratios": ratios,
+            "financials": {
+                "revenue": latest.get("revenue"), "net_profit": latest.get("net_profit"),
+                "operating_cash_flow": latest.get("operating_cash_flow"),
+                "free_cash_flow": latest.get("free_cash_flow"),
+                "debt": latest.get("debt"), "equity": latest.get("equity"),
+            },
+        })
+    return tuple(rows)
+
+
+def _percentile_scores(rows: list[dict]) -> list[dict]:
+    """Score each metric 0-100 relative to valid observations; missing stays null."""
+    output = [dict(row, factor_scores={}) for row in rows]
+    for factor, metrics in _FACTOR_METRICS.items():
+        for metric, higher_is_better in metrics.items():
+            valid = [
+                (idx, row["ratios"].get(metric))
+                for idx, row in enumerate(output)
+                if isinstance(row["ratios"].get(metric), (int, float))
+                and row["ratios"].get(metric) is not None
+            ]
+            if not valid:
+                continue
+            values = sorted(value for _, value in valid)
+            n = len(values)
+            for idx, value in valid:
+                # Mid-rank percentile gives tied observations the same score.
+                below = sum(1 for candidate in values if candidate < value)
+                equal = sum(1 for candidate in values if candidate == value)
+                percentile = 100.0 * (below + (equal + 1) / 2) / (n + 1)
+                score = percentile if higher_is_better else 100.0 - percentile
+                output[idx]["factor_scores"].setdefault(factor, []).append(score)
+        for row in output:
+            scores = row["factor_scores"].get(factor, [])
+            row["factor_scores"][factor] = round(sum(scores) / len(scores), 1) if scores else None
+    for row in output:
+        available = [v for v in row["factor_scores"].values() if v is not None]
+        row["factor_coverage"] = len(available)
+        row["overall_score"] = round(sum(available) / len(available), 1) if len(available) >= 3 else None
+        row["rank"] = None
+        row["factor_explanations"] = {
+            "value": "Lower P/E and P/B, plus higher free-cash-flow yield, rank better.",
+            "quality": "Higher ROE, ROCE and operating margins rank better.",
+            "growth": "Higher revenue and earnings growth rank better.",
+            "financial_strength": "Lower debt/equity and higher current ratio rank better.",
+            "cash_generation": "Higher free-cash-flow yield and operating-cash conversion rank better.",
+        }
+    ranked = sorted(
+        (row for row in output if row["overall_score"] is not None),
+        key=lambda row: (-row["overall_score"], -row["factor_coverage"], row["symbol"]),
+    )
+    for position, row in enumerate(ranked, start=1):
+        row["rank"] = position
+    return sorted(output, key=lambda row: (row["rank"] is None, row["rank"] or 9999, row["symbol"]))
+
+
+@router.get("/factor-rankings")
+def get_synthetic_factor_rankings(
+    sector: str | None = Query(default=None, max_length=80),
+    limit: int = Query(default=100, ge=1, le=500),
+    _org_id=Depends(get_current_org_id),
+) -> dict:
+    """Return explainable relative factor scores; not recommendations."""
+    _guard()
+    rows = list(_fundamental_universe())
+    if sector:
+        rows = [row for row in rows if row["sector"].casefold() == sector.strip().casefold()]
+    ranked = _percentile_scores(rows)
+    return {
+        "simulated_data": True, "data_source": "SYNTHETIC",
+        "method": "cross-sectional percentile ranks, equal-weight average of available factors",
+        "minimum_factor_coverage": 3,
+        "factor_definitions": _FACTOR_METRICS,
+        "total": len(ranked), "companies": ranked[:limit],
+        "warning": "Relative synthetic research scores only; not forecasts, probabilities or investment recommendations.",
+    }
+
+
+@router.get("/compare")
+def compare_synthetic_companies(
+    symbols: list[str] = Query(..., min_length=2, max_length=5),
+    _org_id=Depends(get_current_org_id),
+) -> dict:
+    """Compare two to five fictional companies on the same factor methodology."""
+    _guard()
+    normalized = list(dict.fromkeys(symbol.strip().upper() for symbol in symbols if symbol.strip()))
+    if len(normalized) < 2 or len(normalized) > 5:
+        raise HTTPException(status_code=422, detail="Select between two and five unique symbols")
+    universe = {row["symbol"]: row for row in _percentile_scores(list(_fundamental_universe()))}
+    unknown = [symbol for symbol in normalized if symbol not in universe]
+    if unknown:
+        raise HTTPException(status_code=404, detail="Unknown synthetic symbol: " + ", ".join(unknown))
+    return {
+        "simulated_data": True, "data_source": "SYNTHETIC",
+        "companies": [universe[symbol] for symbol in normalized],
+        "method": "Same-universe cross-sectional percentile ranks; scores are relative, not predictive.",
+    }
