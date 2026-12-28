@@ -132,3 +132,12 @@ def test_high_debt_and_negative_earnings_are_financially_represented():
     assert high_debt["debt"] / high_debt["equity"] > 2
     assert negative["net_profit"] < 0
     assert negative["net_profit"] == pytest.approx(negative["profit_before_tax"] - negative["tax_expense"], abs=.02)
+
+
+def test_synthetic_provider_is_blocked_in_production(market, monkeypatch):
+    market("IN")
+    monkeypatch.setattr(settings, "EOD_PROVIDER", "synthetic")
+    monkeypatch.setattr(settings, "SYNTHETIC_DATA_ENABLED", True)
+    monkeypatch.setattr(settings, "ENV", "production")
+    with pytest.raises(ExternalServiceError, match="disabled in production"):
+        get_provider()
