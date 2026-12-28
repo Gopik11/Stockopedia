@@ -283,12 +283,12 @@ def get_synthetic_factor_rankings(
 
 @router.get("/compare")
 def compare_synthetic_companies(
-    symbols: list[str] = Query(..., min_length=2, max_length=5),
+    symbols: str = Query(..., min_length=3, max_length=40),
     _org_id=Depends(get_current_org_id),
 ) -> dict:
     """Compare two to five fictional companies on the same factor methodology."""
     _guard()
-    normalized = list(dict.fromkeys(symbol.strip().upper() for symbol in symbols if symbol.strip()))
+    normalized = list(dict.fromkeys(symbol.strip().upper() for symbol in symbols.split(",") if symbol.strip()))
     if len(normalized) < 2 or len(normalized) > 5:
         raise HTTPException(status_code=422, detail="Select between two and five unique symbols")
     universe = {row["symbol"]: row for row in _percentile_scores(list(_fundamental_universe()))}
