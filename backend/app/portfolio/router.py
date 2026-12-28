@@ -79,8 +79,7 @@ def update_account(
 def delete_account(
     account_id: int, db: Session = Depends(get_db), org_id: uuid.UUID = Depends(require_write_access)
 ) -> None:
-    account = service.require_account(db, account_id, org_id)
-    crud.delete_account(db, account)
+    service.delete_account(db, account_id, org_id)
 
 
 @router.get("/positions", response_model=list[PositionRead])
