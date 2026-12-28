@@ -127,12 +127,12 @@ def generate_prices(company: dict, start: date, end: date, seed: int = SEED) -> 
         sessions = [d for d in sessions if d >= listing]
     if company["scenario"] == "inactive":
         sessions = [d for d in sessions if d < date(2025, 1, 1)]
+    if not sessions:
+        return []
     rng = random.Random(f"{seed}:{company['symbol']}")
     actions = generate_corporate_actions(company, sessions)
-    split_events = [(date.fromisoformat(a["effective_date"]), a["split_ratio"])
-                    for a in actions if a["split_ratio"]]
+    adjusted_values = []
     adjusted = company["initial_price"]
-    rows = []
     for day in sessions:
         market = _market_return(day)
         vol = _scenario_volatility(company["scenario"])
@@ -144,22 +144,44 @@ def generate_prices(company: dict, start: date, end: date, seed: int = SEED) -> 
         if day.month in (3, 10) and day.year == 2024:
             drift += rng.choice([-.045, -.025, .018])
         adjusted *= max(.90, 1 + drift + rng.gauss(0, vol))
-        factor = 1.0
+        adjusted_values.append(adjusted)
+
+    # Adjusted close is the smooth, split/dividend-adjusted series. Raw OHLC
+    # reverses those factors: split ratios apply from the effective session;
+    # cash-dividend factors apply to pre-ex-date raw prices only.
+    split_events = [(date.fromisoformat(a["effective_date"]), a["split_ratio"])
+                    for a in actions if a["split_ratio"]]
+    dividend_events = []
+    session_index = {day: idx for idx, day in enumerate(sessions)}
+    for action in actions:
+        if action["action_type"] == "cash_dividend":
+            idx = session_index[date.fromisoformat(action["effective_date"])]
+            if idx > 0:
+                prior = adjusted_values[idx - 1]
+                cash = min(action["cash_amount"], prior * .02)
+                dividend_events.append((idx, max(.01, (prior - cash) / prior)))
+
+    rows = []
+    for idx, (day, adjusted_close) in enumerate(zip(sessions, adjusted_values)):
+        split_factor = 1.0
         for effective, ratio in split_events:
             if day >= effective:
-                factor *= ratio
-        close = adjusted / factor
-        opening = close * (1 + rng.gauss(0, vol * .25))
-        high = max(opening, close) * (1 + abs(rng.gauss(0, vol * .25)))
-        low = min(opening, close) * (1 - min(.35, abs(rng.gauss(0, vol * .25))))
-        volume = int(rng.lognormvariate(12.0, .65))
-        if factor > 1:
-            volume = int(volume * factor)
+                split_factor *= ratio
+        dividend_factor = 1.0
+        for effective_idx, factor in dividend_events:
+            if idx < effective_idx:
+                dividend_factor *= factor
+        adjustment_factor = split_factor * dividend_factor
+        close = adjusted_close / adjustment_factor
+        opening = close * (1 + rng.gauss(0, _scenario_volatility(company["scenario"]) * .25))
+        high = max(opening, close) * (1 + abs(rng.gauss(0, _scenario_volatility(company["scenario"]) * .25)))
+        low = min(opening, close) * (1 - min(.35, abs(rng.gauss(0, _scenario_volatility(company["scenario"]) * .25))))
+        volume = int(rng.lognormvariate(12.0, .65) * split_factor)
         rows.append({
             "symbol": company["symbol"], "date": day.isoformat(),
             "open": round(opening, 4), "high": round(high, 4),
             "low": round(low, 4), "close": round(close, 4),
-            "adjusted_close": round(adjusted, 4), "volume": volume,
+            "adjusted_close": round(adjusted_close, 4), "volume": volume,
         })
     return rows
 
