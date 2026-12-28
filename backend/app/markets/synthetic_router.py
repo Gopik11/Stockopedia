@@ -6,9 +6,11 @@ to the shared market database.
 """
 from datetime import date, timedelta
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.auth.dependencies import get_current_org_id
 from app.core.config import settings
+from app.markets.synthetic_backtest import run_factor_backtest
 from app.markets.calendars import CALENDARS
 from app.markets.data.synthetic import (
     generate_companies, generate_corporate_actions, generate_prices,
@@ -29,6 +31,7 @@ def _guard() -> None:
 def search_simulated_companies(
     q: str = Query(default="", max_length=80),
     limit: int = Query(default=20, ge=1, le=500),
+    _org_id=Depends(get_current_org_id),
 ) -> dict:
     """Search the fictional company master; no database writes or live data."""
     _guard()
@@ -45,7 +48,7 @@ def search_simulated_companies(
 
 
 @router.get("/companies/{symbol}")
-def get_simulated_company(symbol: str) -> dict:
+def get_simulated_company(symbol: str, _org_id=Depends(get_current_org_id)) -> dict:
     """Return a synthetic company profile, prices and statements."""
     _guard()
     company = next((c for c in generate_companies(500)
@@ -66,3 +69,36 @@ def get_simulated_company(symbol: str) -> dict:
             "company": company, "latest_price": prices[-1] if prices else None,
             "prices": prices, "financials": statements, "ratios": ratios,
             "corporate_actions": actions}
+
+
+@router.get("/factor-backtest")
+def simulate_synthetic_factor_portfolio(
+    start: date = Query(..., description="Inclusive first session date, YYYY-MM-DD"),
+    end: date = Query(..., description="Inclusive last session date, YYYY-MM-DD"),
+    company_count: int = Query(default=20, ge=20, le=100),
+    top_n: int = Query(default=5, ge=1, le=100),
+    rebalance_months: int = Query(default=3, ge=1, le=12),
+    transaction_cost_bps: float = Query(default=10.0, ge=0, le=500),
+    slippage_bps: float = Query(default=5.0, ge=0, le=500),
+    min_median_daily_turnover: float = Query(default=0.0, ge=0),
+    _org_id=Depends(get_current_org_id),
+) -> dict:
+    """Run a point-in-time, cost-aware synthetic factor portfolio simulation."""
+    _guard()
+    if top_n > company_count:
+        raise HTTPException(status_code=422, detail="top_n cannot exceed company_count")
+    if rebalance_months not in (1, 3, 6, 12):
+        raise HTTPException(status_code=422, detail="rebalance_months must be 1, 3, 6, or 12")
+    try:
+        return run_factor_backtest(
+            start=start,
+            end=end,
+            company_count=company_count,
+            top_n=top_n,
+            rebalance_months=rebalance_months,
+            transaction_cost_bps=transaction_cost_bps,
+            slippage_bps=slippage_bps,
+            min_median_daily_turnover=min_median_daily_turnover,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
