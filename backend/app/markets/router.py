@@ -22,6 +22,8 @@ def get_market_profile() -> dict:
     research_allowed = bool(market.features.get("research", False))
     return {
         **market.public_dict(),
+        "simulated_data": (settings.EOD_PROVIDER or "").strip().lower() == "synthetic",
+        "data_source": "SYNTHETIC" if (settings.EOD_PROVIDER or "").strip().lower() == "synthetic" else "CONFIGURED_PROVIDER",
         "capabilities": {
             # Graphs that imply analysis/advice stay off with research.
             "langgraph": bool(settings.ENABLE_LANGGRAPH_GRAPHS) and research_allowed,
