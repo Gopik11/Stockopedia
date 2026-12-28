@@ -67,7 +67,7 @@ export function AccountList({ accounts, selectedId, onDeletedSelected, onChanged
                 onClick={async () => {
                   if (
                     !window.confirm(
-                      `Delete account "${account.name}"? Positions and trades for this book will be removed.`,
+                      `Delete empty account "${account.name}"? Accounts with any trade or position history cannot be deleted.`,
                     )
                   ) {
                     return;
