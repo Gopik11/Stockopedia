@@ -30,6 +30,8 @@ def get_provider() -> EodProvider:
     if factory is None:
         raise ExternalServiceError(f"No end-of-day data provider '{key}' is installed for market {market.code} yet")
     provider = factory()
+    if key == "synthetic" and not settings.SYNTHETIC_DATA_ENABLED:
+        raise ExternalServiceError("Synthetic data is disabled; set SYNTHETIC_DATA_ENABLED=true only in an isolated development environment")
     if getattr(provider, "test_only", False):
         if settings.ENV == "production":
             # Free sources aren't licensed for showing data to app users.
