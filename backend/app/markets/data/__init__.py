@@ -6,6 +6,7 @@ from app.core.exceptions import ExternalServiceError
 from app.markets.data.base import EodProvider, EodRow
 from app.markets.data.yahoo import YahooEodProvider
 from app.markets.data.yahoo_india import YahooIndiaEodProvider
+from app.markets.data.synthetic_provider import SyntheticEodProvider
 from app.markets.registry import get_market
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 PROVIDERS: dict[str, Callable[[], EodProvider]] = {
     "yahoo": YahooEodProvider,
     "yahoo_india": YahooIndiaEodProvider,
+    "synthetic": SyntheticEodProvider,
 }
 
 
@@ -23,7 +25,7 @@ def get_provider() -> EodProvider:
     """The EOD provider for this deployment: the EOD_PROVIDER override if set,
     otherwise the market's default."""
     market = get_market()
-    key = settings.EOD_PROVIDER or market.eod_provider
+    key = (settings.EOD_PROVIDER or market.eod_provider).strip().lower()
     factory = PROVIDERS.get(key)
     if factory is None:
         raise ExternalServiceError(f"No end-of-day data provider '{key}' is installed for market {market.code} yet")
@@ -36,4 +38,4 @@ def get_provider() -> EodProvider:
     return provider
 
 
-__all__ = ["EodProvider", "EodRow", "PROVIDERS", "YahooEodProvider", "YahooIndiaEodProvider", "get_provider"]
+__all__ = ["EodProvider", "EodRow", "PROVIDERS", "YahooEodProvider", "YahooIndiaEodProvider", "SyntheticEodProvider", "get_provider"]
