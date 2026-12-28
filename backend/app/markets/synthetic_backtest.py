@@ -188,6 +188,34 @@ def run_factor_backtest(
     previous_session = None
 
     for idx, day in enumerate(sessions):
+        if previous_session is not None:
+            strategy_ret = 0.0
+            benchmark_ret = 0.0
+            for symbol, weight in holdings.items():
+                prev = price_maps[symbol].get(previous_session)
+                curr = price_maps[symbol].get(day)
+                if prev and curr and prev["adjusted_close"] > 0:
+                    ret = curr["adjusted_close"] / prev["adjusted_close"] - 1
+                elif prev and not curr:
+                    # Conservative delisting/suspension proxy: a held name with
+                    # no subsequent bar is marked to zero, not silently dropped.
+                    ret = -1.0
+                else:
+                    ret = 0.0
+                strategy_ret += weight * ret
+            for symbol, weight in benchmark_holdings.items():
+                prev = price_maps[symbol].get(previous_session)
+                curr = price_maps[symbol].get(day)
+                if prev and curr and prev["adjusted_close"] > 0:
+                    ret = curr["adjusted_close"] / prev["adjusted_close"] - 1
+                elif prev and not curr:
+                    ret = -1.0
+                else:
+                    ret = 0.0
+                benchmark_ret += weight * ret
+            daily_strategy.append(strategy_ret)
+            daily_benchmark.append(benchmark_ret)
+        previous_session = day
         if day in rebalance_set:
             candidates = []
             for company in companies:
@@ -250,33 +278,6 @@ def run_factor_backtest(
                 daily_strategy.append(-strategy_cost)
                 daily_benchmark.append(-benchmark_cost)
 
-        if previous_session is not None:
-            strategy_ret = 0.0
-            benchmark_ret = 0.0
-            for symbol, weight in holdings.items():
-                prev = price_maps[symbol].get(previous_session)
-                curr = price_maps[symbol].get(day)
-                if prev and curr and prev["adjusted_close"] > 0:
-                    ret = curr["adjusted_close"] / prev["adjusted_close"] - 1
-                elif prev and not curr:
-                    # Conservative delisting/suspension proxy: a held name with
-                    # no subsequent bar is marked to zero, not silently dropped.
-                    ret = -1.0
-                else:
-                    ret = 0.0
-                strategy_ret += weight * ret
-            for symbol, weight in benchmark_holdings.items():
-                prev = price_maps[symbol].get(previous_session)
-                curr = price_maps[symbol].get(day)
-                if prev and curr and prev["adjusted_close"] > 0:
-                    ret = curr["adjusted_close"] / prev["adjusted_close"] - 1
-                elif prev and not curr:
-                    ret = -1.0
-                else:
-                    ret = 0.0
-                benchmark_ret += weight * ret
-            daily_strategy.append(strategy_ret)
-            daily_benchmark.append(benchmark_ret)
         previous_session = day
 
     strategy_metrics = _annualized_metrics(daily_strategy)
