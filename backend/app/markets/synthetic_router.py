@@ -267,10 +267,11 @@ def get_synthetic_factor_rankings(
 ) -> dict:
     """Return explainable relative factor scores; not recommendations."""
     _guard()
-    rows = list(_fundamental_universe())
+    # Always calculate percentiles against the full universe so a sector
+    # filter changes the displayed subset, not the score reference population.
+    ranked = _percentile_scores(list(_fundamental_universe()))
     if sector:
-        rows = [row for row in rows if row["sector"].casefold() == sector.strip().casefold()]
-    ranked = _percentile_scores(rows)
+        ranked = [row for row in ranked if row["sector"].casefold() == sector.strip().casefold()]
     return {
         "simulated_data": True, "data_source": "SYNTHETIC",
         "method": "cross-sectional percentile ranks, equal-weight average of available factors",
