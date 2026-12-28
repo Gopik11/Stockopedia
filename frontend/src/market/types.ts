@@ -16,6 +16,7 @@ export interface MarketProfile {
   disclaimer: string;
   // The deployment's own opt-in switches (absent on older servers = off).
   capabilities?: { langgraph: boolean; recommendations: boolean };
+  simulated_data?: boolean;
 }
 
 /** Same values as the backend's US profile: the default before /market loads

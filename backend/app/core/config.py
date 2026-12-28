@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "StockNova"
     MARKET: str = "US"
     EOD_PROVIDER: str = ""
+    SYNTHETIC_DATA_ENABLED: bool = False
     ENABLE_RECOMMENDATIONS: bool = False
     ENABLE_LANGGRAPH_GRAPHS: bool = False
     ENV: str = "development"
