@@ -215,7 +215,7 @@ def _fundamental_universe() -> tuple[dict, ...]:
 
 def _percentile_scores(rows: list[dict]) -> list[dict]:
     """Score each metric 0-100 relative to valid observations; missing stays null."""
-    output = [dict(row, factor_scores={}) for row in rows]
+    output = [dict(row, factor_scores={factor: [] for factor in _FACTOR_METRICS}) for row in rows]
     for factor, metrics in _FACTOR_METRICS.items():
         for metric, higher_is_better in metrics.items():
             valid = [
@@ -229,16 +229,16 @@ def _percentile_scores(rows: list[dict]) -> list[dict]:
             values = sorted(value for _, value in valid)
             n = len(values)
             for idx, value in valid:
-                # Mid-rank percentile gives tied observations the same score.
                 below = sum(1 for candidate in values if candidate < value)
                 equal = sum(1 for candidate in values if candidate == value)
                 percentile = 100.0 * (below + (equal + 1) / 2) / (n + 1)
-                score = percentile if higher_is_better else 100.0 - percentile
-                output[idx]["factor_scores"].setdefault(factor, []).append(score)
-        for row in output:
-            scores = row["factor_scores"].get(factor, [])
-            row["factor_scores"][factor] = round(sum(scores) / len(scores), 1) if scores else None
+                output[idx]["factor_scores"][factor].append(
+                    percentile if higher_is_better else 100.0 - percentile
+                )
     for row in output:
+        for factor in _FACTOR_METRICS:
+            scores = row["factor_scores"][factor]
+            row["factor_scores"][factor] = round(sum(scores) / len(scores), 1) if scores else None
         available = [v for v in row["factor_scores"].values() if v is not None]
         row["factor_coverage"] = len(available)
         row["overall_score"] = round(sum(available) / len(available), 1) if len(available) >= 3 else None
