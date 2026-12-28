@@ -111,3 +111,24 @@ def test_synthetic_provider_returns_normalized_eod_rows(market, monkeypatch):
     assert rows
     assert all(row["symbol"] == "NXQ001" and isinstance(row["date"], date) for row in rows)
     assert get_provider().fetch_eod("NOT-A-SYNTHETIC-TICKER", "1mo") == []
+
+
+def test_split_adjustment_is_consistent_with_raw_prices():
+    company = generate_companies(20)[8]
+    start, end = date(2025, 1, 1), date(2025, 12, 31)
+    rows = generate_prices(company, start, end)
+    actions = generate_corporate_actions(company, [date.fromisoformat(row["date"]) for row in rows])
+    split_day = date.fromisoformat(next(a["effective_date"] for a in actions if a["action_type"] == "stock_split"))
+    before = next(row for row in rows if date.fromisoformat(row["date"]) < split_day)
+    after = next(row for row in rows if date.fromisoformat(row["date"]) >= split_day)
+    assert before["adjusted_close"] == pytest.approx(before["close"])
+    assert after["adjusted_close"] == pytest.approx(after["close"] * 2, rel=1e-3)
+
+
+def test_high_debt_and_negative_earnings_are_financially_represented():
+    companies = generate_companies(20)
+    high_debt = generate_statements(companies[4])["annual"][-1]
+    negative = generate_statements(companies[3])["annual"][-1]
+    assert high_debt["debt"] / high_debt["equity"] > 2
+    assert negative["net_profit"] < 0
+    assert negative["net_profit"] == pytest.approx(negative["profit_before_tax"] - negative["tax_expense"], abs=.02)
