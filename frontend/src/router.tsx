@@ -51,6 +51,7 @@ import { HiddenGemsPage } from "./pages/HiddenGemsPage";
 import { LangGraphAnalysisPage } from "./pages/LangGraphAnalysisPage";
 import { WatchlistPage } from "./pages/WatchlistPage";
 import { SyntheticResearchPage } from "./pages/SyntheticResearchPage";
+import { SyntheticScreenerPage } from "./pages/SyntheticScreenerPage";
 
 export const router = createBrowserRouter([
   {
@@ -108,6 +109,7 @@ export const router = createBrowserRouter([
       { path: "stock/:symbol", element: <StockDetailPage /> },
       { path: "market", element: <MarketOverviewPage /> },
       { path: "synthetic-research", element: <SyntheticResearchPage /> },
+      { path: "synthetic-screener", element: <SyntheticScreenerPage /> },
       { path: "analytics", element: <AnalyticsPage /> },
       { path: "scenarios", element: <ScenarioSimulatorPage /> },
       { path: "ai", element: <AiConsolePage /> },
