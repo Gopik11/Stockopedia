@@ -198,6 +198,8 @@ def generate_statements(company: dict, as_of_year: int = 2026) -> dict:
             "net_profit": round(net_profit, 2), "eps": round(net_profit / 100, 2),
             "total_assets": round(revenue * 1.8, 2), "current_assets": round(revenue * .55, 2),
             "non_current_assets": round(revenue * 1.25, 2), "total_liabilities": round(revenue * .9, 2),
+            "current_liabilities": round(revenue * .36, 2),
+            "non_current_liabilities": round(revenue * .54, 2),
             "equity": round(revenue * .9, 2), "cash": round(revenue * .12, 2),
             "debt": round(revenue * (.8 if scenario == "high_debt" else .25), 2),
             "operating_cash_flow": round(cash, 2), "investing_cash_flow": round(-capex * 1.2, 2),
@@ -217,13 +219,15 @@ def generate_statements(company: dict, as_of_year: int = 2026) -> dict:
                       "basis": "consolidated", "disclosure_complete": annual_record["disclosure_complete"]}
             for field in flow_fields:
                 record[field] = round(annual_record[field] / 4, 2)
-            record.update({k: annual_record[k] for k in ("eps", "total_assets", "current_assets",
-                "non_current_assets", "total_liabilities", "equity", "cash", "debt")})
+            record.update({k: annual_record[k] for k in ("total_assets", "current_assets",
+                "non_current_assets", "total_liabilities", "current_liabilities",
+                "non_current_liabilities", "equity", "cash", "debt")})
+            record["eps"] = round(annual_record["eps"] / 4, 2)
             quarterly.append(record)
     return {"annual": annual, "quarterly": quarterly}
 
 
-def calculate_ratios(financial: dict, market_price: float) -> dict:
+def calculate_ratios(financial: dict, market_price: float, previous_financial: dict | None = None) -> dict:
     def divide(numerator, denominator):
         return None if denominator is None or denominator == 0 else numerator / denominator
     revenue = financial.get("revenue")
@@ -231,7 +235,7 @@ def calculate_ratios(financial: dict, market_price: float) -> dict:
     equity = financial.get("equity")
     debt = financial.get("debt")
     current_assets = financial.get("current_assets")
-    liabilities = financial.get("total_liabilities")
+    liabilities = financial.get("current_liabilities")
     ebit = financial.get("ebit")
     return {
         "pe": divide(market_price, financial.get("eps")) if financial.get("eps", 0) > 0 else None,
@@ -242,8 +246,8 @@ def calculate_ratios(financial: dict, market_price: float) -> dict:
         "current_ratio": divide(current_assets, liabilities),
         "ebitda_margin": divide(financial.get("ebitda"), revenue),
         "net_profit_margin": divide(net_profit, revenue),
-        "revenue_growth": None,
-        "earnings_growth": None,
+        "revenue_growth": divide(revenue - previous_financial.get("revenue"), previous_financial.get("revenue")) if previous_financial and previous_financial.get("revenue") else None,
+        "earnings_growth": divide(net_profit - previous_financial.get("net_profit"), abs(previous_financial.get("net_profit"))) if previous_financial and previous_financial.get("net_profit") not in (None, 0) else None,
         "free_cash_flow_yield": divide(financial.get("free_cash_flow"), market_price * 100),
     }
 
