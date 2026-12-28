@@ -73,9 +73,9 @@ export interface SyntheticSearchResponse {
 }
 
 export function searchSyntheticCompanies(q = "", limit = 30): Promise<SyntheticSearchResponse> {
-  return apiRequest("/market/simulated/companies", { query: { q, limit } });
+  return apiRequest<SyntheticSearchResponse>("/market/simulated/companies", { query: { q, limit } });
 }
 
 export function getSyntheticCompany(symbol: string): Promise<SyntheticProfile> {
-  return apiRequest(`/market/simulated/companies/${encodeURIComponent(symbol)}`);
+  return apiRequest<SyntheticProfile>(`/market/simulated/companies/${encodeURIComponent(symbol)}`);
 }
