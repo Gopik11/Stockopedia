@@ -4,6 +4,7 @@ import pytest
 
 from app.core.exceptions import ExternalServiceError
 from app.core.config import settings
+from app.markets.calendars import CALENDARS
 from app.markets.data import get_provider
 from app.markets.data.synthetic import (
     calculate_ratios,
@@ -35,7 +36,8 @@ def test_price_bars_are_positive_and_ohlc_consistent():
         assert row["low"] <= min(row["open"], row["close"], row["high"])
         assert row["volume"] > 0
         assert row["adjusted_close"] > 0
-        assert date.fromisoformat(row["date"]).weekday() < 5
+    expected_sessions = set(CALENDARS["XNSE"].sessions(date(2025, 1, 1), date(2025, 3, 31)))
+    assert {date.fromisoformat(row["date"]) for row in rows} == expected_sessions
 
 
 def test_annual_and_quarterly_flow_statements_reconcile():
