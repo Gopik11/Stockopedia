@@ -115,7 +115,7 @@ def test_synthetic_factor_rankings_are_authenticated_and_labelled(client, raw_cl
 def test_synthetic_comparison_compares_two_to_five_unique_companies(client, monkeypatch):
     monkeypatch.setattr(settings, "SYNTHETIC_DATA_ENABLED", True)
     monkeypatch.setattr(settings, "ENV", "development")
-    response = client.get("/market/simulated/compare?symbols=NXQ001&symbols=NXQ002")
+    response = client.get("/market/simulated/compare?symbols=NXQ001,NXQ002")
     assert response.status_code == 200
     payload = response.json()
     assert payload["simulated_data"] is True
@@ -128,4 +128,4 @@ def test_synthetic_comparison_rejects_unknown_or_insufficient_symbols(client, mo
     monkeypatch.setattr(settings, "SYNTHETIC_DATA_ENABLED", True)
     monkeypatch.setattr(settings, "ENV", "development")
     assert client.get("/market/simulated/compare?symbols=NXQ001").status_code == 422
-    assert client.get("/market/simulated/compare?symbols=NXQ001&symbols=NOPE").status_code == 404
+    assert client.get("/market/simulated/compare?symbols=NXQ001,NOPE").status_code == 404
