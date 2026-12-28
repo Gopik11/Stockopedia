@@ -9,6 +9,8 @@ backend/.venv-*/
 **/__pycache__/
 *.pyc
 backend/.pytest_cache/
+backend/data/synthetic-pilot.json
+
 backend/*.egg-info/
 
 # Node / frontend
