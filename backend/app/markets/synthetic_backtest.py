@@ -9,7 +9,6 @@ from __future__ import annotations
 from datetime import date, timedelta
 from math import sqrt
 from statistics import mean
-from typing import Any
 
 from app.markets.calendars import CALENDARS
 from app.markets.data.synthetic import (
@@ -161,7 +160,6 @@ def run_factor_backtest(
     sessions = CALENDARS["XNSE"].sessions(start, end)
     if len(sessions) < 3:
         raise ValueError("date range must contain at least three market sessions")
-    session_set = set(sessions)
     rebalance_dates = []
     for idx, day in enumerate(sessions):
         next_day = sessions[idx + 1] if idx + 1 < len(sessions) else None
@@ -183,8 +181,6 @@ def run_factor_backtest(
     total_cost = 0.0
     eligible_counts = []
     rebalance_set = set(rebalance_dates)
-    current_strategy_returns: list[float] = []
-    current_benchmark_returns: list[float] = []
     previous_session = None
 
     for idx, day in enumerate(sessions):
@@ -274,9 +270,9 @@ def run_factor_backtest(
                 "benchmark_symbols": len(benchmark_holdings),
                 "statement_lag_days": STATEMENT_LAG_DAYS,
             })
-            if strategy_cost:
-                daily_strategy.append(-strategy_cost)
-                daily_benchmark.append(-benchmark_cost)
+            if strategy_cost and daily_strategy:
+                daily_strategy[-1] -= strategy_cost
+                daily_benchmark[-1] -= benchmark_cost
 
         previous_session = day
 
