@@ -74,3 +74,12 @@ def test_company_metadata_alone_does_not_mark_fundamental_or_risk_coverage_avail
     risk = research_agents.risk_agent({"company_name": "Example Ltd"}, {}, {})
     assert fundamental["status"] == "limited"
     assert risk["status"] == "limited"
+
+
+def test_news_agent_rejects_non_http_source_links():
+    result = research_agents.news_agent([
+        {"title": "Unsafe link", "url": "javascript:alert(1)"},
+        {"title": "Safe link", "url": "https://example.com/story"},
+    ])
+    assert result["evidence"]["headlines"][0]["url"] is None
+    assert result["evidence"]["headlines"][1]["url"] == "https://example.com/story"
