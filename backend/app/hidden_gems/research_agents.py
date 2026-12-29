@@ -1,0 +1,89 @@
+"""Deterministic specialist research agents and evidence-first synthesis.
+
+Each agent emits a separate finding, evidence references and explicit data
+gaps. Narrative text is templated from observed inputs; no unsupported LLM
+claims or trade recommendations are generated.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+
+def _pct(value):
+    return f"{value * 100:+.1f}%" if isinstance(value, (int, float)) else "unavailable"
+
+
+def _number(value):
+    return value if isinstance(value, (int, float)) else None
+
+
+def technical_agent(prices: dict) -> dict:
+    last, ma20 = _number(prices.get("last_close")), _number(prices.get("ma20"))
+    ret1m, ret3m, ret1y = (_number(prices.get(k)) for k in ("return_1m", "return_3m", "return_1y"))
+    trend = "mixed / insufficient data"
+    if last is not None and ma20 is not None:
+        trend = "above 20-session average" if last > ma20 else "below 20-session average"
+    positives = sum(v is not None and v > 0 for v in (ret1m, ret3m))
+    negatives = sum(v is not None and v < 0 for v in (ret1m, ret3m))
+    stance = "positive" if positives == 2 else "negative" if negatives == 2 else "mixed"
+    return {"agent":"technical","status":"available" if last is not None else "limited",
+            "stance":stance,"finding":f"Price is {trend}; 1m return {_pct(ret1m)}, 3m {_pct(ret3m)}, 1y {_pct(ret1y)}.",
+            "evidence":{"last_close":last,"ma20":ma20,"return_1m":ret1m,"return_3m":ret3m,"return_1y":ret1y,"atr_pct":prices.get("atr_pct"),"volume_ratio":prices.get("volume_ratio")}}
+
+
+def fundamental_agent(info: dict, statements: dict) -> dict:
+    roe, growth, margin = (_number(info.get(k)) for k in ("roe","revenue_growth","profit_margin"))
+    fcf = _number(info.get("free_cash_flow"))
+    positives = sum(v is not None and v > 0 for v in (roe,growth,margin,fcf))
+    negatives = sum(v is not None and v < 0 for v in (roe,growth,margin,fcf))
+    stance = "positive" if positives >= 3 else "cautious" if negatives >= 2 else "mixed"
+    return {"agent":"fundamental","status":"available" if info else "limited","stance":stance,
+            "finding":f"ROE {_pct(roe)}, revenue growth {_pct(growth)}, profit margin {_pct(margin)}, free cash flow {fcf if fcf is not None else 'unavailable'}.",
+            "evidence":{"roe":roe,"revenue_growth":growth,"profit_margin":margin,"free_cash_flow":fcf,**statements}}
+
+
+def news_agent(items: list[dict]) -> dict:
+    headlines=[{"title":x.get("title"),"publisher":x.get("publisher"),"published_at":x.get("published_at"),"url":x.get("url")} for x in items[:10]]
+    return {"agent":"news_sentiment","status":"available" if headlines else "limited",
+            "stance":"unclassified","finding":f"{len(headlines)} recent linked headlines retrieved. Sentiment is not inferred without validated classification.",
+            "evidence":{"headlines":headlines}}
+
+
+def macro_agent(market_prices: dict) -> dict:
+    ret=_number(market_prices.get("return_1m"))
+    regime="unknown / insufficient benchmark history"
+    if ret is not None:
+        regime="positive benchmark momentum" if ret > 0.02 else "negative benchmark momentum" if ret < -0.02 else "range-bound benchmark momentum"
+    return {"agent":"macro_regime","status":"available" if ret is not None else "limited","stance":regime,
+            "finding":f"SPY benchmark 1m return {_pct(ret)}; this is a simple price-regime proxy, not a full macro model.",
+            "evidence":{"benchmark":"SPY","return_1m":ret}}
+
+
+def risk_agent(info: dict, prices: dict, statements: dict) -> dict:
+    risks=[]
+    beta=_number(info.get("beta")); debt=_number(info.get("debt_to_equity"))
+    atr=_number(prices.get("atr_pct")); fcf=_number(info.get("free_cash_flow"))
+    if beta is not None and beta > 1.5: risks.append("Elevated market beta")
+    if debt is not None and debt > 150: risks.append("High debt/equity (provider percentage-style metric)")
+    if atr is not None and atr > 0.05: risks.append("High recent average true range")
+    if fcf is not None and fcf < 0: risks.append("Negative reported free cash flow")
+    if statements.get("statement_years",0) < 3: risks.append("Limited annual statement history")
+    if not risks: risks.append("No threshold breach identified in the available risk fields; this is not evidence of low risk")
+    return {"agent":"risk","status":"available" if info or prices else "limited","stance":"elevated" if len(risks)>1 else "watch",
+            "finding":"; ".join(risks)+".","evidence":{"beta":beta,"debt_to_equity":debt,"atr_pct":atr,"free_cash_flow":fcf,"statement_years":statements.get("statement_years")}}
+
+
+def synthesize(symbol: str, company_name: str, agents: list[dict], as_of: str | None=None) -> dict:
+    stances=[a["stance"] for a in agents if a["agent"] in {"technical","fundamental"} and a["status"]=="available"]
+    alignment="aligned" if len(stances)>=2 and stances[0]==stances[1] else "divergent / incomplete"
+    limitations=[f"{a['agent']} data is limited" for a in agents if a["status"]!="available"]
+    positive=[a["agent"] for a in agents if a["stance"]=="positive"]
+    risk=next((a for a in agents if a["agent"]=="risk"),None)
+    thesis=(f"{company_name} ({symbol}) has evidence worth further investigation: supportive signals from {', '.join(positive)}."
+            if positive else f"{company_name} ({symbol}) has a mixed or incomplete evidence set; no clear positive thesis is established.")
+    return {"symbol":symbol,"company_name":company_name,"as_of":as_of or datetime.now(timezone.utc).isoformat(),
+            "overall_view":"research_candidate" if positive and alignment=="aligned" else "watch_for_more_evidence",
+            "signal_alignment":alignment,"narrative_thesis":thesis,
+            "key_risks":risk["finding"] if risk else "Risk assessment unavailable.",
+            "limitations":limitations,"agents":agents,
+            "disclaimer":"Research discovery only. Not a recommendation or calibrated probability of returns. Verify source data and disclosures before relying on this analysis."}
