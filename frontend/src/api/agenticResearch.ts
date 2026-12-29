@@ -17,7 +17,7 @@ export interface AgenticResearchBriefing {
   key_risks: string;
   limitations: string[];
   agents: ResearchAgentFinding[];
-  sources: { news: Array<{title: string; publisher?: string; published_at?: string; url: string}>; [key: string]: unknown };
+  sources: { news: Array<{title: string; publisher?: string; published_at?: string; url?: string | null}>; [key: string]: unknown };
   disclaimer: string;
 }
 export const agenticResearchApi = {
