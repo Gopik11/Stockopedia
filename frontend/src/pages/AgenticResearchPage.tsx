@@ -100,7 +100,7 @@ export function AgenticResearchPage() {
           {sourceLoading && <span className="text-xs text-slate-500">Loading saved stocks…</span>}
           {sourceLabel && <span className="text-xs text-slate-500">Source: {sourceLabel}</span>}
         </div>
-        <p className="mt-2 text-xs text-slate-500">On-demand provider data. Holdings and watchlists are loaded through your authenticated workspace; peer comparison and earnings-call transcript coverage are not yet included.</p>
+        <p className="mt-2 text-xs text-slate-500">On-demand provider data. Holdings and watchlists are loaded through your authenticated workspace; peer comparison and earnings-call transcript coverage are not yet included; the next earnings calendar date is shown when available.</p>
       </Card>
       {error && <ErrorBanner message={error}/>}
       {brief && <>
@@ -108,6 +108,7 @@ export function AgenticResearchPage() {
           <p className="text-sm font-medium text-slate-900">{brief.narrative_thesis}</p>
           <p className="mt-3 text-sm text-slate-600">Overall view: <strong>{brief.overall_view.replace(/_/g," ")}</strong> · Evidence alignment: {brief.signal_alignment}</p>
           <p className="mt-2 text-sm text-slate-600">Key risks: {brief.key_risks}</p>
+          <p className="mt-2 text-sm text-slate-600">Next reported earnings date: <strong>{brief.earnings?.next_report_date ? new Date(`${brief.earnings.next_report_date}T00:00:00`).toLocaleDateString() : "Not available from provider"}</strong></p>
           {brief.limitations.length>0 && <p className="mt-2 text-xs text-amber-700">Data limitations: {brief.limitations.join("; ")}</p>}
           <p className="mt-3 text-xs text-slate-400">Briefing generated {new Date(brief.as_of).toLocaleString()}</p>
         </Card>
