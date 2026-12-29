@@ -42,7 +42,7 @@ export function AgenticResearchPage() {
       {brief && <>
         <Card title={`${brief.company_name} (${brief.symbol}) — Research synthesis`}>
           <p className="text-sm font-medium text-slate-900">{brief.narrative_thesis}</p>
-          <p className="mt-3 text-sm text-slate-600">Overall view: <strong>{brief.overall_view.replaceAll("_"," ")}</strong> · Evidence alignment: {brief.signal_alignment}</p>
+          <p className="mt-3 text-sm text-slate-600">Overall view: <strong>{brief.overall_view.replace(/_/g," ")}</strong> · Evidence alignment: {brief.signal_alignment}</p>
           <p className="mt-2 text-sm text-slate-600">Key risks: {brief.key_risks}</p>
           {brief.limitations.length>0 && <p className="mt-2 text-xs text-amber-700">Data limitations: {brief.limitations.join("; ")}</p>}
           <p className="mt-3 text-xs text-slate-400">As of {new Date(brief.as_of).toLocaleString()}</p>
