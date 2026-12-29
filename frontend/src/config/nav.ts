@@ -31,6 +31,7 @@ export const MINI_NAV: NavItem[] = [
 export const LAB_NAV: NavItem[] = [
   { to: "/synthetic-screener", label: "Synthetic Screener" },
   { to: "/synthetic-research", label: "Synthetic Research" },
+  { to: "/synthetic-factors", label: "Synthetic Factor Rankings" },
   { to: "/attribution", label: "Attribution Calculator" },
   { to: "/analytics", label: "Analytics" },
   { to: "/scenarios", label: "Scenario Simulator" },
