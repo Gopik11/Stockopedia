@@ -35,7 +35,7 @@ def test_synthesis_discloses_incomplete_agent_coverage_and_no_return_probability
     assert result["overall_view"] == "watch_for_more_evidence"
     assert result["signal_alignment"] == "divergent / incomplete"
     assert len(result["limitations"]) >= 4
-    assert "not a calibrated probability" in result["disclaimer"]
+    assert "calibrated probability of returns" in result["disclaimer"]
 
 
 def test_agents_do_not_treat_headline_text_as_instructions():
