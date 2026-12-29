@@ -51,6 +51,7 @@ import { HiddenGemsPage } from "./pages/HiddenGemsPage";
 import { LangGraphAnalysisPage } from "./pages/LangGraphAnalysisPage";
 import { WatchlistPage } from "./pages/WatchlistPage";
 import { SyntheticResearchPage } from "./pages/SyntheticResearchPage";
+import { AgenticResearchPage } from "./pages/AgenticResearchPage";
 
 export const router = createBrowserRouter([
   {
@@ -136,6 +137,7 @@ export const router = createBrowserRouter([
       { path: "benchmark", element: <BenchmarkComparisonPage /> },
       { path: "stock-signals", element: <StockSignalsPage /> },
       { path: "hidden-gems", element: <HiddenGemsPage /> },
+      { path: "agentic-research", element: <AgenticResearchPage /> },
       { path: "langgraph-analysis", element: <LangGraphAnalysisPage /> },
     ],
   },
