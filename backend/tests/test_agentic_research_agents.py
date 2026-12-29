@@ -43,3 +43,12 @@ def test_agents_do_not_treat_headline_text_as_instructions():
     result = research_agents.news_agent([headline])
     assert result["stance"] == "unclassified"
     assert result["evidence"]["headlines"][0]["title"] == headline["title"]
+
+
+def test_research_symbol_validation_supports_us_and_india_exchange_symbols():
+    assert research_agents.is_valid_research_symbol("AAPL")
+    assert research_agents.is_valid_research_symbol("NSE:RELIANCE")
+    assert research_agents.is_valid_research_symbol("BSE:TCS")
+    assert not research_agents.is_valid_research_symbol("NSE:")
+    assert not research_agents.is_valid_research_symbol("AAPL/BUY")
+    assert not research_agents.is_valid_research_symbol("NSE:RELIANCE:EXTRA")
