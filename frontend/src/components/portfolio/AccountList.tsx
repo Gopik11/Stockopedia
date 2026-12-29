@@ -12,12 +12,14 @@ interface AccountListProps {
 /** Rename / delete portfolio books — closes P0.7 gap for account mutability. */
 export function AccountList({ accounts, selectedId, onDeletedSelected, onChanged }: AccountListProps) {
   const { submit: updateAccount, submitting: renaming } = useUpdateAccount();
-  const { submit: removeAccount, submitting: removing } = useDeleteAccount();
+  const { submit: removeAccount, submitting: removing, error: deleteError } = useDeleteAccount();
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
 
   return (
-    <ul className="mb-4 space-y-2 text-sm text-slate-700">
+    <>
+      {deleteError && <p className="mb-2 text-sm text-red-600" role="alert">{deleteError.message}</p>}
+      <ul className="mb-4 space-y-2 text-sm text-slate-700">
       {accounts.map((account) => (
         <li key={account.id} className="flex flex-wrap items-center gap-2">
           {renamingId === account.id ? (
@@ -67,7 +69,7 @@ export function AccountList({ accounts, selectedId, onDeletedSelected, onChanged
                 onClick={async () => {
                   if (
                     !window.confirm(
-                      `Delete account "${account.name}"? Positions and trades for this book will be removed.`,
+                      `Delete empty account "${account.name}"? Accounts with any trade or position history cannot be deleted.`,
                     )
                   ) {
                     return;
@@ -83,6 +85,7 @@ export function AccountList({ accounts, selectedId, onDeletedSelected, onChanged
           )}
         </li>
       ))}
-    </ul>
+      </ul>
+    </>
   );
 }
