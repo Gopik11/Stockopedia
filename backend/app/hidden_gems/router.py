@@ -225,7 +225,7 @@ def run_agentic_stock_research(
     from app.live_data.fetch_news import get_news
 
     ticker = symbol.strip().upper()
-    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.\\-]{0,19}", ticker):
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,19}", ticker):
         raise HTTPException(status_code=422, detail="Invalid symbol")
 
     info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
@@ -258,8 +258,8 @@ def run_agentic_stock_research(
     result = research_agents.synthesize(ticker, company_name, agents)
     result["limitations"] = sorted(set(result["limitations"] + limitations))
     result["sources"] = {
-        "fundamentals": {"provider": "Yahoo Finance via existing adapter", "retrieved_at": result["as_of"] if info else None},
-        "price_history": {"provider": "existing market-data adapter", "retrieved_at": result["as_of"] if prices else None},
+        "fundamentals": {"provider": "Yahoo Finance via existing adapter", "availability": "returned" if info else "unavailable"},
+        "price_history": {"provider": "existing market-data adapter", "availability": "returned" if prices else "unavailable"},
         "news": [{"title": item.get("title"), "publisher": item.get("publisher"), "published_at": item.get("published_at"), "url": item.get("url")} for item in headlines[:10]],
         "benchmark": "SPY price history via existing market-data adapter",
     }
