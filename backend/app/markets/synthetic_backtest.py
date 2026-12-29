@@ -7,7 +7,7 @@ Annual statements become eligible 90 calendar days after fiscal year-end.
 from __future__ import annotations
 
 from datetime import date, timedelta
-from math import sqrt
+from math import isfinite, sqrt
 from statistics import mean
 
 from app.markets.calendars import CALENDARS
@@ -26,6 +26,8 @@ FACTOR_METRICS = {
 }
 STATEMENT_LAG_DAYS = 90
 TRADING_DAYS_PER_YEAR = 252
+FACTOR_WEIGHT_SCHEMA_VERSION = 1
+DEFAULT_FACTOR_WEIGHTS = {name: 1.0 for name in FACTOR_METRICS}
 
 
 def _safe_div(numerator: float | None, denominator: float | None) -> float | None:
@@ -61,8 +63,26 @@ def _statement_metrics(current: dict, previous: dict | None, price: float) -> di
     }
 
 
-def _score_cross_section(rows: list[dict]) -> list[dict]:
+def _normalise_factor_weights(weights: dict[str, float] | None = None) -> dict[str, float]:
+    """Validate schema-v1 factor weights and normalize them to a unit sum."""
+    supplied = DEFAULT_FACTOR_WEIGHTS if weights is None else weights
+    if not isinstance(supplied, dict) or set(supplied) != set(FACTOR_METRICS):
+        raise ValueError("factor_weights must contain exactly the five supported factor names")
+    values = {}
+    for name in FACTOR_METRICS:
+        value = supplied[name]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value < 0:
+            raise ValueError(f"factor weight {name} must be a finite non-negative number")
+        values[name] = float(value)
+    total = sum(values.values())
+    if total <= 0:
+        raise ValueError("at least one factor weight must be greater than zero")
+    return {name: value / total for name, value in values.items()}
+
+
+def _score_cross_section(rows: list[dict], factor_weights: dict[str, float] | None = None) -> list[dict]:
     """Cross-sectional mid-rank percentiles; no future observations are used."""
+    weights = _normalise_factor_weights(factor_weights)
     scored = [dict(row, factor_scores={name: None for name in FACTOR_METRICS}) for row in rows]
     for factor, metrics in FACTOR_METRICS.items():
         metric_scores: list[list[float]] = [[] for _ in scored]
@@ -81,9 +101,11 @@ def _score_cross_section(rows: list[dict]) -> list[dict]:
         for idx, values in enumerate(metric_scores):
             scored[idx]["factor_scores"][factor] = round(mean(values), 4) if values else None
     for row in scored:
-        available = [v for v in row["factor_scores"].values() if v is not None]
-        row["factor_coverage"] = len(available)
-        row["score"] = mean(available) if len(available) >= 3 else None
+        available = [(name, value) for name, value in row["factor_scores"].items() if value is not None and weights[name] > 0]
+        row["factor_coverage"] = sum(value is not None for value in row["factor_scores"].values())
+        weight_total = sum(weights[name] for name, _ in available)
+        row["score"] = (sum(value * weights[name] for name, value in available) / weight_total
+                        if len(available) >= 3 and weight_total > 0 else None)
     return scored
 
 
@@ -127,6 +149,7 @@ def run_factor_backtest(
     slippage_bps: float = 5.0,
     min_median_daily_turnover: float = 0.0,
     seed: int = 20261228,
+    factor_weights: dict[str, float] | None = None,
 ) -> dict:
     """Run a quarterly/monthly long-only top-factor portfolio vs equal-weight benchmark.
 
@@ -146,6 +169,7 @@ def run_factor_backtest(
         raise ValueError("cost and slippage must be between 0 and 500 bps")
     if min_median_daily_turnover < 0:
         raise ValueError("min_median_daily_turnover cannot be negative")
+    normalized_weights = _normalise_factor_weights(factor_weights)
 
     companies = generate_companies(company_count, seed)
     price_rows: dict[str, list[dict]] = {}
@@ -240,7 +264,7 @@ def run_factor_backtest(
                     "statement_available_date": date(current["year"] + 1, 3, 31).isoformat(),
                 })
             eligible_counts.append(len(candidates))
-            scored = _score_cross_section(candidates)
+            scored = _score_cross_section(candidates, normalized_weights)
             ranked = sorted((r for r in scored if r["score"] is not None),
                             key=lambda r: (-r["score"], -r["factor_coverage"], r["symbol"]))
             chosen = ranked[:top_n]
@@ -282,7 +306,8 @@ def run_factor_backtest(
         "simulated_data": True,
         "data_source": "SYNTHETIC",
         "methodology": {
-            "strategy": f"Top {top_n} companies by equal-weight average of available cross-sectional factor percentiles",
+            "strategy": f"Top {top_n} companies by schema-v{FACTOR_WEIGHT_SCHEMA_VERSION} weighted average of available cross-sectional factor percentiles",
+            "factor_weight_schema_version": FACTOR_WEIGHT_SCHEMA_VERSION,
             "benchmark": "Equal-weight eligible synthetic universe, reset on the same rebalance dates",
             "rebalance_months": rebalance_months,
             "statement_lag_days": STATEMENT_LAG_DAYS,
@@ -302,6 +327,8 @@ def run_factor_backtest(
         "period": {"start": start.isoformat(), "end": end.isoformat(), "sessions": len(sessions)},
         "parameters": {
             "company_count": company_count, "top_n": top_n,
+            "factor_weight_schema_version": FACTOR_WEIGHT_SCHEMA_VERSION,
+            "factor_weights": normalized_weights,
             "transaction_cost_bps": transaction_cost_bps, "slippage_bps": slippage_bps,
             "min_median_daily_turnover": min_median_daily_turnover, "seed": seed,
         },

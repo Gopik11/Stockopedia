@@ -50,13 +50,13 @@ The development-only API exposes:
 
 `GET /market/simulated/factor-backtest`
 
-Required query parameters: `start`, `end` (inclusive ISO dates). Optional parameters include `company_count` (20–100), `top_n`, `rebalance_months` (1, 3, 6, or 12), transaction-cost basis points, slippage basis points, and a trailing median daily traded-value liquidity floor.
+Required query parameters: `start`, `end` (inclusive ISO dates). Optional parameters include `company_count` (20–100), `top_n`, `rebalance_months` (1, 3, 6, or 12), transaction-cost basis points, slippage basis points, and a trailing median daily traded-value liquidity floor. Factor emphasis can be set with `value_weight`, `quality_weight`, `growth_weight`, `financial_strength_weight`, and `cash_generation_weight` (each 0–100; all-zero weights are rejected). Defaults are equal weights. The API normalizes the supplied values to sum to one and returns the normalized configuration and `factor_weight_schema_version=1` with each result.
 
 The endpoint requires an authenticated workspace, the explicit synthetic feature flag, and a non-staging/non-production environment. It is read-only and computes results in memory.
 
 Methodology safeguards:
 - Annual statements become eligible only from 31 March after the fiscal year-end (a 90-day reporting-lag approximation).
-- Factor percentiles are recalculated cross-sectionally from information available at each rebalance.
+- Factor percentiles are recalculated cross-sectionally from information available at each rebalance; the overall score applies the versioned, normalized factor weights only to available factor groups (at least three groups are required).
 - Portfolio weights are set at the rebalance close; returns begin on the next market session.
 - The benchmark is the equal-weight eligible synthetic universe, reset on the same rebalance dates.
 - Transaction costs and slippage are charged on one-way traded notional; trailing median traded value can constrain liquidity.
@@ -64,3 +64,10 @@ Methodology safeguards:
 - Output includes CAGR, volatility, Sharpe, Sortino, maximum drawdown, win rate, profit factor, turnover and estimated costs.
 
 These controls reduce common backtest errors but do not make the generated dataset representative of real markets. The fixed synthetic universe, simplified filing dates, adjusted-price model and delisting treatment are research-engine test fixtures only. Results must not be marketed as evidence of predictive performance or investment recommendations.
+
+
+## Versioned factor weights
+
+Schema version 1 supports five factor groups: value, quality, growth, financial strength, and cash generation. Each group is independently percentile-scored; its configured weight is applied only when that group has valid observations for a company, and available weights are renormalized for that company. A zero-weight group does not contribute to the overall score. The default configuration assigns equal weights. Every backtest response records the schema version and normalized weights so results can be reproduced.
+
+Changing factor definitions or score semantics requires a new schema version rather than silently changing version 1. Weight tuning against the same evaluation period can overfit; use a separate development period, then lock the configuration before out-of-sample evaluation. The synthetic engine is a software test fixture, not a source of real-market parameter calibration.

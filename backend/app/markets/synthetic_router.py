@@ -81,6 +81,11 @@ def simulate_synthetic_factor_portfolio(
     transaction_cost_bps: float = Query(default=10.0, ge=0, le=500),
     slippage_bps: float = Query(default=5.0, ge=0, le=500),
     min_median_daily_turnover: float = Query(default=0.0, ge=0),
+    value_weight: float = Query(default=1.0, ge=0, le=100),
+    quality_weight: float = Query(default=1.0, ge=0, le=100),
+    growth_weight: float = Query(default=1.0, ge=0, le=100),
+    financial_strength_weight: float = Query(default=1.0, ge=0, le=100),
+    cash_generation_weight: float = Query(default=1.0, ge=0, le=100),
     _org_id=Depends(get_current_org_id),
 ) -> dict:
     """Run a point-in-time, cost-aware synthetic factor portfolio simulation."""
@@ -99,6 +104,13 @@ def simulate_synthetic_factor_portfolio(
             transaction_cost_bps=transaction_cost_bps,
             slippage_bps=slippage_bps,
             min_median_daily_turnover=min_median_daily_turnover,
+            factor_weights={
+                "value": value_weight,
+                "quality": quality_weight,
+                "growth": growth_weight,
+                "financial_strength": financial_strength_weight,
+                "cash_generation": cash_generation_weight,
+            },
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

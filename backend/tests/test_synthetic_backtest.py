@@ -3,7 +3,12 @@ from datetime import date
 import pytest
 
 from app.core.config import settings
-from app.markets.synthetic_backtest import run_factor_backtest
+from app.markets.synthetic_backtest import (
+    DEFAULT_FACTOR_WEIGHTS,
+    FACTOR_WEIGHT_SCHEMA_VERSION,
+    _normalise_factor_weights,
+    run_factor_backtest,
+)
 
 
 def _run(**overrides):
@@ -83,3 +88,36 @@ def test_synthetic_backtest_route_requires_auth_and_is_environment_gated(client,
         params={"start": "2023-04-01", "end": "2023-12-31"},
     )
     assert blocked.status_code == 404
+
+
+
+def test_factor_weights_are_versioned_normalized_and_returned():
+    weights = {
+        "value": 5,
+        "quality": 3,
+        "growth": 1,
+        "financial_strength": 1,
+        "cash_generation": 0,
+    }
+    normalized = _normalise_factor_weights(weights)
+    assert sum(normalized.values()) == pytest.approx(1.0)
+    assert normalized["value"] == pytest.approx(0.5)
+    result = _run(factor_weights=weights)
+    assert result["parameters"]["factor_weight_schema_version"] == FACTOR_WEIGHT_SCHEMA_VERSION
+    assert result["parameters"]["factor_weights"] == normalized
+
+
+def test_default_factor_weights_preserve_equal_weight_methodology():
+    normalized = _normalise_factor_weights()
+    assert normalized == {name: pytest.approx(0.2) for name in DEFAULT_FACTOR_WEIGHTS}
+
+
+@pytest.mark.parametrize("weights", [
+    {"value": 1},
+    {"value": 1, "quality": 1, "growth": 1, "financial_strength": 1, "cash_generation": -1},
+    {"value": 0, "quality": 0, "growth": 0, "financial_strength": 0, "cash_generation": 0},
+    {"value": float("nan"), "quality": 1, "growth": 1, "financial_strength": 1, "cash_generation": 1},
+])
+def test_invalid_factor_weights_are_rejected(weights):
+    with pytest.raises(ValueError, match="factor"):
+        _normalise_factor_weights(weights)
