@@ -220,12 +220,11 @@ def run_agentic_stock_research(
     _ent: Entitlements = Depends(require_feature("labs")),
 ) -> dict:
     """On-demand multi-agent evidence briefing for a single listed symbol."""
-    import re
     from fastapi import HTTPException
     from app.live_data.fetch_news import get_news
 
     ticker = symbol.strip().upper()
-    if not re.fullmatch(r"(?:[A-Z0-9][A-Z0-9.-]{0,19}|(?:NSE|BSE):[A-Z0-9][A-Z0-9.-]{0,19})", ticker):
+    if not research_agents.is_valid_research_symbol(ticker):
         raise HTTPException(status_code=422, detail="Invalid symbol")
 
     info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
