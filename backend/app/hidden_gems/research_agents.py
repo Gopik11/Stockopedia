@@ -57,14 +57,14 @@ def news_agent(items: list[dict]) -> dict:
             "evidence":{"headlines":headlines}}
 
 
-def macro_agent(market_prices: dict) -> dict:
+def macro_agent(market_prices: dict, benchmark: str = "SPY") -> dict:
     ret=_number(market_prices.get("return_1m"))
     regime="unknown / insufficient benchmark history"
     if ret is not None:
         regime="positive benchmark momentum" if ret > 0.02 else "negative benchmark momentum" if ret < -0.02 else "range-bound benchmark momentum"
     return {"agent":"macro_regime","status":"available" if ret is not None else "limited","stance":regime,
-            "finding":f"SPY benchmark 1m return {_pct(ret)}; this is a simple price-regime proxy, not a full macro model.",
-            "evidence":{"benchmark":"SPY","return_1m":ret}}
+            "finding":f"{benchmark} benchmark 1m return {_pct(ret)}; this is a simple price-regime proxy, not a full macro model.",
+            "evidence":{"benchmark":benchmark,"return_1m":ret}}
 
 
 def risk_agent(info: dict, prices: dict, statements: dict) -> dict:
