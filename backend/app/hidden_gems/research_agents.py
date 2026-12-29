@@ -45,7 +45,11 @@ def fundamental_agent(info: dict, statements: dict) -> dict:
     positives = sum(v is not None and v > 0 for v in (roe,growth,margin,fcf))
     negatives = sum(v is not None and v < 0 for v in (roe,growth,margin,fcf))
     stance = "positive" if positives >= 3 else "cautious" if negatives >= 2 else "mixed"
-    return {"agent":"fundamental","status":"available" if info else "limited","stance":stance,
+    statement_metrics = ("revenue_cagr_3y", "eps_change_3y", "fcf_growth", "roce")
+    has_evidence = any(v is not None for v in (roe, growth, margin, fcf)) or any(
+        _number(statements.get(key)) is not None for key in statement_metrics
+    )
+    return {"agent":"fundamental","status":"available" if has_evidence else "limited","stance":stance,
             "finding":f"ROE {_pct(roe)}, revenue growth {_pct(growth)}, profit margin {_pct(margin)}, free cash flow {fcf if fcf is not None else 'unavailable'}.",
             "evidence":{"roe":roe,"revenue_growth":growth,"profit_margin":margin,"free_cash_flow":fcf,**statements}}
 
@@ -76,8 +80,9 @@ def risk_agent(info: dict, prices: dict, statements: dict) -> dict:
     if atr is not None and atr > 0.05: risks.append("High recent average true range")
     if fcf is not None and fcf < 0: risks.append("Negative reported free cash flow")
     if statements.get("statement_years",0) < 3: risks.append("Limited annual statement history")
+    has_evidence = any(value is not None for value in (beta, debt, atr, fcf)) or statements.get("statement_years", 0) > 0
     if not risks: risks.append("No threshold breach identified in the available risk fields; this is not evidence of low risk")
-    return {"agent":"risk","status":"available" if info or prices else "limited","stance":"elevated" if len(risks)>1 else "watch",
+    return {"agent":"risk","status":"available" if has_evidence else "limited","stance":"elevated" if len(risks)>1 else "watch",
             "finding":"; ".join(risks)+".","evidence":{"beta":beta,"debt_to_equity":debt,"atr_pct":atr,"free_cash_flow":fcf,"statement_years":statements.get("statement_years")}}
 
 
