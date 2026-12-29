@@ -68,11 +68,18 @@ def _safe_http_url(value) -> str | None:
     return value.strip()
 
 
-def news_agent(items: list[dict]) -> dict:
+def news_agent(items: list[dict], classification: dict | None = None) -> dict:
     headlines=[{"title":x.get("title"),"publisher":x.get("publisher"),"published_at":x.get("published_at"),"url":_safe_http_url(x.get("url"))} for x in items[:10]]
-    return {"agent":"news_sentiment","status":"available" if headlines else "limited",
-            "stance":"unclassified","finding":f"{len(headlines)} recent linked headlines retrieved. Sentiment is not inferred without validated classification.",
-            "evidence":{"headlines":headlines}}
+    score = _number(classification.get("score")) if classification else None
+    rationale = classification.get("rationale") if classification else None
+    flags = classification.get("flags", []) if classification else []
+    stance = "positive" if score is not None and score >= 0.2 else "negative" if score is not None and score <= -0.2 else "neutral / mixed" if score is not None else "unclassified"
+    finding = (f"{len(headlines)} headlines classified by the existing headline model (score {score:+.2f}): {rationale or 'No rationale returned.'}"
+               if score is not None else f"{len(headlines)} recent headlines retrieved. Sentiment remains unclassified because validated model output is unavailable.")
+    return {"agent":"news_sentiment","status":"available" if headlines and score is not None else "limited",
+            "stance":stance,"finding":finding,
+            "evidence":{"headlines":headlines,"sentiment_score":score,"sentiment_rationale":rationale,"event_flags":flags,
+                        "classification_method":"existing Hidden Gems headline classifier" if score is not None else None}}
 
 
 def macro_agent(market_prices: dict, benchmark: str = "SPY") -> dict:
