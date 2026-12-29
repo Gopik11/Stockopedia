@@ -95,3 +95,22 @@ def synthesize(symbol: str, company_name: str, agents: list[dict], as_of: str | 
             "key_risks":risk["finding"] if risk else "Risk assessment unavailable.",
             "limitations":limitations,"agents":agents,
             "disclaimer":"Research discovery only. Not a recommendation or calibrated probability of returns. Verify source data and disclosures before relying on this analysis."}
+
+
+def provider_symbol(symbol: str) -> str:
+    """Translate the platform's exchange-qualified India symbols to Yahoo format."""
+    normalized = symbol.strip().upper()
+    if normalized.startswith("NSE:"):
+        return f"{normalized[4:]}.NS"
+    if normalized.startswith("BSE:"):
+        return f"{normalized[4:]}.BO"
+    return normalized
+
+
+def benchmark_symbol(symbol: str) -> str:
+    normalized = symbol.strip().upper()
+    if normalized.startswith("NSE:"):
+        return "^NSEI"
+    if normalized.startswith("BSE:"):
+        return "^BSESN"
+    return "SPY"
