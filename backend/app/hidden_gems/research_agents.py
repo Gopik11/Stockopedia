@@ -7,6 +7,14 @@ claims or trade recommendations are generated.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
+
+
+_RESEARCH_SYMBOL = re.compile(r"(?:[A-Z0-9][A-Z0-9.-]{0,19}|(?:NSE|BSE):[A-Z0-9][A-Z0-9.-]{0,19})")
+
+
+def is_valid_research_symbol(symbol: str) -> bool:
+    return bool(_RESEARCH_SYMBOL.fullmatch(symbol.strip().upper()))
 
 
 def _pct(value):
