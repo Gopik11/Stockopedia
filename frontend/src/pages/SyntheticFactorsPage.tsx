@@ -21,7 +21,7 @@ export function SyntheticFactorsPage() {
   const [busy, setBusy] = useState(false);
   const load = (next = weights) => {
     setLoading(true); setError("");
-    getSyntheticFactorRankings(500, next).then(r => {
+    getSyntheticFactorRankings(next, 500).then(r => {
       if (r.simulated_data && r.data_source === "SYNTHETIC") setRows(r.companies);
       else setError("Synthetic provenance validation failed.");
     }).catch(e => setError(e instanceof ApiError && e.status === 401 ? "Sign in to access synthetic research." : e instanceof Error ? e.message : "Unable to load rankings."))
