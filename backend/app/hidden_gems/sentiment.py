@@ -9,6 +9,7 @@ from a data vendor.
 """
 
 import json
+import math
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -67,7 +68,12 @@ def parse_response(raw: str) -> dict[str, HeadlineRead]:
         if not isinstance(entry, dict) or not entry.get("symbol"):
             continue
         try:
-            score = max(-1.0, min(1.0, float(entry["score"])))
+            if isinstance(entry.get("score"), bool):
+                continue
+            score = float(entry["score"])
+            if not math.isfinite(score):
+                continue
+            score = max(-1.0, min(1.0, score))
         except (KeyError, TypeError, ValueError):
             continue
         raw_flags = entry.get("flags") if isinstance(entry.get("flags"), list) else []
