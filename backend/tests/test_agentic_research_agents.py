@@ -83,3 +83,10 @@ def test_news_agent_rejects_non_http_source_links():
     ])
     assert result["evidence"]["headlines"][0]["url"] is None
     assert result["evidence"]["headlines"][1]["url"] == "https://example.com/story"
+
+
+def test_numeric_evidence_rejects_boolean_nan_and_infinity():
+    assert research_agents._number(True) is None
+    assert research_agents._number(float("nan")) is None
+    assert research_agents._number(float("inf")) is None
+    assert research_agents._number(1.25) == 1.25
