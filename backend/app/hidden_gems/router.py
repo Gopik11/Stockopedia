@@ -234,7 +234,7 @@ def run_agentic_stock_research(
     for label, operation in (
         ("fundamentals", lambda: research_fetch.fetch_info(provider_ticker, "on-demand")),
         ("technical", lambda: research_fetch.fetch_price_metrics(provider_ticker)),
-        ("financial statements", lambda: research_fetch.fetch_statements(ticker)),
+        ("financial statements", lambda: research_fetch.fetch_statements(provider_ticker)),
         ("news", lambda: get_news(provider_ticker, limit=10)),
         ("benchmark", lambda: research_fetch.fetch_price_metrics(benchmark_ticker)),
     ):
