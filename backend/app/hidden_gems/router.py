@@ -261,7 +261,7 @@ def run_agentic_stock_research(
     result["sources"] = {
         "fundamentals": {"provider": "Yahoo Finance via existing adapter", "availability": "returned" if info else "unavailable"},
         "price_history": {"provider": "existing market-data adapter", "availability": "returned" if prices else "unavailable"},
-        "news": [{"title": item.get("title"), "publisher": item.get("publisher"), "published_at": item.get("published_at"), "url": item.get("url")} for item in headlines[:10]],
+        "news": agents[2]["evidence"]["headlines"],
         "benchmark": f"{benchmark_ticker} price history via existing market-data adapter",
     }
     result["data_source"] = "PROVIDER_DATA"
