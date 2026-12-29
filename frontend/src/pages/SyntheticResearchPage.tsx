@@ -176,7 +176,7 @@ export function SyntheticResearchPage() {
                       <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">SIMULATED</span>
                     </div>
                     <p className="mt-1 text-sm text-slate-500">{profile.company.symbol} · {profile.company.sector} / {profile.company.industry}</p>
-                    <p className="mt-1 text-xs text-slate-400">Scenario: {profile.company.scenario.replaceAll("_", " ")} · Status: {profile.company.trading_status}</p>
+                    <p className="mt-1 text-xs text-slate-400">Scenario: {profile.company.scenario.replace(/_/g, " ")} · Status: {profile.company.trading_status}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-xs text-slate-500">Latest generated close</p>
@@ -190,7 +190,7 @@ export function SyntheticResearchPage() {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                   {Object.entries(profile.ratios).map(([key, value]) => (
                     <div key={key} className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs capitalize text-slate-500">{key.replaceAll("_", " ")}</p>
+                      <p className="text-xs capitalize text-slate-500">{key.replace(/_/g, " ")}</p>
                       <p className="mt-1 text-lg font-semibold text-slate-900">{key.includes("margin") || key.includes("yield") || key === "roe" ? pct(value) : number(value)}</p>
                     </div>
                   ))}
@@ -227,7 +227,7 @@ export function SyntheticResearchPage() {
                   <Table
                     columns={[
                       { key: "date", header: "Effective date", render: (row) => row.effective_date },
-                      { key: "type", header: "Action", render: (row) => row.action_type.replaceAll("_", " ") },
+                      { key: "type", header: "Action", render: (row) => row.action_type.replace(/_/g, " ") },
                       { key: "cash", header: "Cash amount", render: (row) => row.cash_amount == null ? "—" : money(row.cash_amount, currency) },
                       { key: "ratio", header: "Ratio", render: (row) => row.split_ratio == null ? "—" : `${row.split_ratio}:1` },
                       { key: "symbol", header: "New symbol", render: (row) => row.new_symbol ?? "—" },
