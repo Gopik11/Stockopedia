@@ -21,7 +21,7 @@ from app.db.models.hidden_gem import HiddenGem, HiddenGemScan
 from app.db.models.user import User
 from app.db.session import get_db
 from app.entitlements import Entitlements
-from app.hidden_gems import scheduler
+from app.hidden_gems import scheduler, fetch as research_fetch, research_agents
 from app.hidden_gems.pipeline import UNIVERSE_LABEL
 from app.hidden_gems.schemas import (
     FacetCount,
@@ -212,3 +212,57 @@ def get_status(db: Session = Depends(get_db), _admin: User = Depends(require_sup
         started_at=last.started_at if last else None,
         finished_at=last.finished_at if last else None,
     )
+
+
+@router.get("/research/{symbol}")
+def run_agentic_stock_research(
+    symbol: str,
+    _ent: Entitlements = Depends(require_feature("labs")),
+) -> dict:
+    """On-demand multi-agent evidence briefing for a single listed symbol."""
+    import re
+    from fastapi import HTTPException
+    from app.live_data.fetch_news import get_news
+
+    ticker = symbol.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.\\-]{0,19}", ticker):
+        raise HTTPException(status_code=422, detail="Invalid symbol")
+
+    info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
+    limitations = []
+    for label, operation in (
+        ("fundamentals", lambda: research_fetch.fetch_info(ticker, "on-demand")),
+        ("technical", lambda: research_fetch.fetch_price_metrics(ticker)),
+        ("financial statements", lambda: research_fetch.fetch_statements(ticker)),
+        ("news", lambda: get_news(ticker, limit=10)),
+        ("benchmark", lambda: research_fetch.fetch_price_metrics("SPY")),
+    ):
+        try:
+            result = operation()
+            if label == "fundamentals": info = result
+            elif label == "technical": prices = result
+            elif label == "financial statements": statements = result
+            elif label == "news": headlines = result
+            else: benchmark = result
+        except Exception:
+            limitations.append(f"{label} source unavailable")
+
+    agents = [
+        research_agents.technical_agent(prices),
+        research_agents.fundamental_agent(info, statements),
+        research_agents.news_agent(headlines),
+        research_agents.macro_agent(benchmark),
+        research_agents.risk_agent(info, prices, statements),
+    ]
+    company_name = info.get("company_name") or info.get("short_name") or ticker
+    result = research_agents.synthesize(ticker, company_name, agents)
+    result["limitations"] = sorted(set(result["limitations"] + limitations))
+    result["sources"] = {
+        "fundamentals": {"provider": "Yahoo Finance via existing adapter", "retrieved_at": result["as_of"] if info else None},
+        "price_history": {"provider": "existing market-data adapter", "retrieved_at": result["as_of"] if prices else None},
+        "news": [{"title": item.get("title"), "publisher": item.get("publisher"), "published_at": item.get("published_at"), "url": item.get("url")} for item in headlines[:10]],
+        "benchmark": "SPY price history via existing market-data adapter",
+    }
+    result["data_source"] = "PROVIDER_DATA"
+    result["research_mode"] = "multi_agent_evidence_synthesis"
+    return result
