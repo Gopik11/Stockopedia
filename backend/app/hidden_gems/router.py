@@ -222,6 +222,8 @@ def run_agentic_stock_research(
     """On-demand multi-agent evidence briefing for a single listed symbol."""
     from fastapi import HTTPException
     from app.live_data.fetch_news import get_news
+    from app.predictive.forecast.earnings import next_earnings_date
+    from datetime import date
 
     ticker = symbol.strip().upper()
     if not research_agents.is_valid_research_symbol(ticker):
@@ -231,6 +233,7 @@ def run_agentic_stock_research(
     benchmark_ticker = research_agents.benchmark_symbol(ticker)
     info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
     limitations = []
+    upcoming_earnings = None
     for label, operation in (
         ("fundamentals", lambda: research_fetch.fetch_info(provider_ticker, "on-demand")),
         ("technical", lambda: research_fetch.fetch_price_metrics(provider_ticker)),
@@ -248,6 +251,12 @@ def run_agentic_stock_research(
         except Exception:
             limitations.append(f"{label} source unavailable")
 
+    try:
+        earnings_date = next_earnings_date(provider_ticker, date.today())
+        upcoming_earnings = earnings_date.isoformat() if earnings_date else None
+    except Exception:
+        limitations.append("earnings calendar unavailable")
+
     agents = [
         research_agents.technical_agent(prices),
         research_agents.fundamental_agent(info, statements),
@@ -264,6 +273,7 @@ def run_agentic_stock_research(
         "news": agents[2]["evidence"]["headlines"],
         "benchmark": f"{benchmark_ticker} price history via existing market-data adapter",
     }
+    result["earnings"] = {"next_report_date": upcoming_earnings, "availability": "returned" if upcoming_earnings else "unavailable", "provider": "Yahoo Finance earnings calendar via existing forecast adapter"}
     result["data_source"] = "PROVIDER_DATA"
     result["research_mode"] = "multi_agent_evidence_synthesis"
     return result
