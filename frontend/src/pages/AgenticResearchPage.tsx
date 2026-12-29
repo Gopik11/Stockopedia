@@ -109,7 +109,7 @@ export function AgenticResearchPage() {
           <p className="mt-3 text-sm text-slate-600">Overall view: <strong>{brief.overall_view.replace(/_/g," ")}</strong> · Evidence alignment: {brief.signal_alignment}</p>
           <p className="mt-2 text-sm text-slate-600">Key risks: {brief.key_risks}</p>
           {brief.limitations.length>0 && <p className="mt-2 text-xs text-amber-700">Data limitations: {brief.limitations.join("; ")}</p>}
-          <p className="mt-3 text-xs text-slate-400">As of {new Date(brief.as_of).toLocaleString()}</p>
+          <p className="mt-3 text-xs text-slate-400">Briefing generated {new Date(brief.as_of).toLocaleString()}</p>
         </Card>
         <section className="grid gap-4 md:grid-cols-2">
           {brief.agents.map(agent=><Card key={agent.agent} title={LABELS[agent.agent] ?? agent.agent}>
