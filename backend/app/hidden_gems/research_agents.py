@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import re
+from urllib.parse import urlparse
 
 
 _RESEARCH_SYMBOL = re.compile(r"(?:[A-Z0-9][A-Z0-9.-]{0,19}|(?:NSE|BSE):[A-Z0-9][A-Z0-9.-]{0,19})")
@@ -54,8 +55,17 @@ def fundamental_agent(info: dict, statements: dict) -> dict:
             "evidence":{"roe":roe,"revenue_growth":growth,"profit_margin":margin,"free_cash_flow":fcf,**statements}}
 
 
+def _safe_http_url(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    parsed = urlparse(value.strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    return value.strip()
+
+
 def news_agent(items: list[dict]) -> dict:
-    headlines=[{"title":x.get("title"),"publisher":x.get("publisher"),"published_at":x.get("published_at"),"url":x.get("url")} for x in items[:10]]
+    headlines=[{"title":x.get("title"),"publisher":x.get("publisher"),"published_at":x.get("published_at"),"url":_safe_http_url(x.get("url"))} for x in items[:10]]
     return {"agent":"news_sentiment","status":"available" if headlines else "limited",
             "stance":"unclassified","finding":f"{len(headlines)} recent linked headlines retrieved. Sentiment is not inferred without validated classification.",
             "evidence":{"headlines":headlines}}
