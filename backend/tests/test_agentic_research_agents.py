@@ -67,3 +67,10 @@ def test_macro_agent_preserves_selected_benchmark_name():
     result = research_agents.macro_agent({"return_1m": 0.03}, "^NSEI")
     assert result["evidence"]["benchmark"] == "^NSEI"
     assert "^NSEI benchmark" in result["finding"]
+
+
+def test_company_metadata_alone_does_not_mark_fundamental_or_risk_coverage_available():
+    fundamental = research_agents.fundamental_agent({"company_name": "Example Ltd"}, {})
+    risk = research_agents.risk_agent({"company_name": "Example Ltd"}, {}, {})
+    assert fundamental["status"] == "limited"
+    assert risk["status"] == "limited"
