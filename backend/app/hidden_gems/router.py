@@ -225,7 +225,7 @@ def run_agentic_stock_research(
     from app.live_data.fetch_news import get_news
 
     ticker = symbol.strip().upper()
-    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,19}", ticker):
+    if not re.fullmatch(r"(?:[A-Z0-9][A-Z0-9.-]{0,19}|(?:NSE|BSE):[A-Z0-9][A-Z0-9.-]{0,19})", ticker):
         raise HTTPException(status_code=422, detail="Invalid symbol")
 
     info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
