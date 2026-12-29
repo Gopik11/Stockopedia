@@ -114,3 +114,59 @@ def simulate_synthetic_factor_portfolio(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/screener")
+def screen_simulated_companies(
+    sector: str | None = Query(default=None, max_length=80),
+    max_pe: float | None = Query(default=None, gt=0, le=500),
+    min_roe: float | None = Query(default=None, ge=-1, le=5),
+    min_revenue_growth: float | None = Query(default=None, ge=-1, le=5),
+    max_debt_equity: float | None = Query(default=None, ge=0, le=100),
+    min_fcf_yield: float | None = Query(default=None, ge=-1, le=5),
+    limit: int = Query(default=100, ge=1, le=500),
+    _org_id=Depends(get_current_org_id),
+) -> dict:
+    """Screen fictional companies using generated fundamentals and reference prices."""
+    _guard()
+    rows = []
+    for company in generate_companies(500):
+        if sector and company["sector"].casefold() != sector.strip().casefold():
+            continue
+        statements = generate_statements(company)
+        annual = statements["annual"]
+        latest = annual[-1]
+        previous = annual[-2] if len(annual) > 1 else None
+        ratios = calculate_ratios(latest, company["initial_price"], previous)
+        row = {
+            "symbol": company["symbol"], "name": company["name"],
+            "sector": company["sector"], "industry": company["industry"],
+            "scenario": company["scenario"],
+            "reference_price": round(company["initial_price"], 2),
+            "revenue": latest.get("revenue"), "net_profit": latest.get("net_profit"),
+            "operating_cash_flow": latest.get("operating_cash_flow"),
+            "free_cash_flow": latest.get("free_cash_flow"),
+            "debt": latest.get("debt"), "equity": latest.get("equity"),
+            "disclosure_complete": latest.get("disclosure_complete", False),
+            "ratios": ratios,
+        }
+        if max_pe is not None and (ratios.get("pe") is None or ratios["pe"] > max_pe):
+            continue
+        if min_roe is not None and (ratios.get("roe") is None or ratios["roe"] < min_roe):
+            continue
+        if min_revenue_growth is not None and (ratios.get("revenue_growth") is None or ratios["revenue_growth"] < min_revenue_growth):
+            continue
+        if max_debt_equity is not None and (ratios.get("debt_equity") is None or ratios["debt_equity"] > max_debt_equity):
+            continue
+        if min_fcf_yield is not None and (ratios.get("free_cash_flow_yield") is None or ratios["free_cash_flow_yield"] < min_fcf_yield):
+            continue
+        rows.append(row)
+    return {
+        "simulated_data": True, "data_source": "SYNTHETIC",
+        "total": len(rows), "companies": rows[:limit],
+        "filters": {"sector": sector, "max_pe": max_pe, "min_roe": min_roe,
+                    "min_revenue_growth": min_revenue_growth,
+                    "max_debt_equity": max_debt_equity, "min_fcf_yield": min_fcf_yield},
+        "metric_units": "ratios are decimals; e.g. 0.15 = 15%",
+        "valuation_note": "P/E and FCF yield use deterministic reference prices, not live quotes.",
+    }
