@@ -7,6 +7,7 @@ claims or trade recommendations are generated.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 import re
 from urllib.parse import urlparse
 
@@ -23,7 +24,10 @@ def _pct(value):
 
 
 def _number(value):
-    return value if isinstance(value, (int, float)) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
 
 
 def technical_agent(prices: dict) -> dict:
