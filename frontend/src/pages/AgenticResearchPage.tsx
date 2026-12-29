@@ -119,7 +119,7 @@ export function AgenticResearchPage() {
           </Card>)}
         </section>
         <Card title="Source links">
-          {brief.sources.news.length ? <ul className="list-disc space-y-2 pl-5 text-sm">{brief.sources.news.map((item,i)=><li key={item.url+i}><a className="text-brand-700 hover:underline" href={item.url} target="_blank" rel="noreferrer">{item.title}</a><span className="ml-2 text-xs text-slate-400">{item.publisher ?? ""} {item.published_at ?? ""}</span></li>)}</ul> : <p className="text-sm text-slate-500">No linked news headlines returned by the provider.</p>}
+          {brief.sources.news.length ? <ul className="list-disc space-y-2 pl-5 text-sm">{brief.sources.news.map((item,i)=><li key={(item.url ?? item.title)+i}>{item.url ? <a className="text-brand-700 hover:underline" href={item.url} target="_blank" rel="noreferrer">{item.title}</a> : <span>{item.title}</span>}<span className="ml-2 text-xs text-slate-400">{item.publisher ?? ""} {item.published_at ?? ""}</span></li>)}</ul> : <p className="text-sm text-slate-500">No linked news headlines returned by the provider.</p>}
         </Card>
         <p className="text-xs text-slate-500">{brief.disclaimer}</p>
       </>}
