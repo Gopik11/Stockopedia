@@ -61,3 +61,9 @@ def test_india_symbols_map_to_provider_listing_and_local_benchmark():
     assert research_agents.benchmark_symbol("NSE:RELIANCE") == "^NSEI"
     assert research_agents.benchmark_symbol("BSE:TCS") == "^BSESN"
     assert research_agents.benchmark_symbol("AAPL") == "SPY"
+
+
+def test_macro_agent_preserves_selected_benchmark_name():
+    result = research_agents.macro_agent({"return_1m": 0.03}, "^NSEI")
+    assert result["evidence"]["benchmark"] == "^NSEI"
+    assert "^NSEI benchmark" in result["finding"]
