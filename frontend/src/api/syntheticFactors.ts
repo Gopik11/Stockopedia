@@ -18,7 +18,7 @@ const queryWeights = (weights: SyntheticFactorWeights) => ({
   value_weight: weights.value, quality_weight: weights.quality, growth_weight: weights.growth,
   financial_strength_weight: weights.financial_strength, cash_generation_weight: weights.cash_generation,
 });
-export function getSyntheticFactorRankings(limit = 500, weights: SyntheticFactorWeights) {
+export function getSyntheticFactorRankings(weights: SyntheticFactorWeights, limit = 500) {
   return apiRequest<SyntheticFactorResponse>("/market/simulated/factor-rankings", { query: { limit, ...queryWeights(weights) } });
 }
 export function compareSyntheticCompanies(symbols: string[], weights: SyntheticFactorWeights) {
