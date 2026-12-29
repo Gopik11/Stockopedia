@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { agenticResearchApi, type AgenticResearchBriefing } from "../api/agenticResearch";
+import { portfolioApi } from "../api/portfolio";
+import { listWatchlist, listWatchlists, type WatchlistMeta } from "../api/watchlist";
+import type { Position } from "../api/types";
 import { Card } from "../components/ui/Card";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 
@@ -16,6 +19,12 @@ export function AgenticResearchPage() {
   const [brief, setBrief] = useState<AgenticResearchBriefing | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [sourceLoading, setSourceLoading] = useState(false);
+  const [watchlists, setWatchlists] = useState<WatchlistMeta[]>([]);
+  const [watchlistId, setWatchlistId] = useState("");
+  const [savedSymbols, setSavedSymbols] = useState<string[]>([]);
+  const [sourceLabel, setSourceLabel] = useState("");
+
   async function run() {
     const ticker = symbol.trim().toUpperCase();
     if (!ticker) return;
@@ -24,6 +33,49 @@ export function AgenticResearchPage() {
     catch (e) { setError(e instanceof Error ? e.message : "Research could not be completed."); }
     finally { setLoading(false); }
   }
+
+  async function loadHoldings() {
+    setSourceLoading(true); setError("");
+    try {
+      const positions: Position[] = await portfolioApi.listPositions();
+      const symbols = Array.from(new Set(positions.map(p => p.instrument.symbol).filter(Boolean)));
+      setSavedSymbols(symbols); setSourceLabel("Your holdings");
+      if (symbols.length) setSymbol(symbols[0]);
+      else setError("No holdings were found in your accessible portfolio accounts.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load holdings.");
+    } finally { setSourceLoading(false); }
+  }
+
+  async function loadWatchlistItems(id: string) {
+    if (!id) return;
+    setSourceLoading(true); setError("");
+    try {
+      const items = await listWatchlist(id);
+      const symbols = Array.from(new Set(items.map(item => item.symbol).filter(Boolean)));
+      setSavedSymbols(symbols); setSourceLabel("Selected watchlist");
+      if (symbols.length) setSymbol(symbols[0]);
+      else setError("This watchlist has no symbols yet.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load watchlist.");
+    } finally { setSourceLoading(false); }
+  }
+
+  async function prepareWatchlists() {
+    setSourceLoading(true); setError("");
+    try {
+      const data = await listWatchlists();
+      setWatchlists(data);
+      const id = data[0]?.id ?? "";
+      setWatchlistId(id);
+      if (id) await loadWatchlistItems(id);
+      else setError("No watchlists are available.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load watchlists.");
+      setSourceLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <header>
@@ -33,10 +85,22 @@ export function AgenticResearchPage() {
       <Card>
         <div className="flex flex-wrap gap-3">
           <label className="sr-only" htmlFor="research-symbol">Stock symbol</label>
-          <input id="research-symbol" value={symbol} onChange={e=>setSymbol(e.target.value)} onKeyDown={e=>{if(e.key==="Enter") void run();}} placeholder="Enter ticker, e.g. AAPL" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"/>
+          <input id="research-symbol" value={symbol} onChange={e=>setSymbol(e.target.value)} onKeyDown={e=>{if(e.key==="Enter") void run();}} placeholder="Enter ticker, e.g. AAPL or NSE:RELIANCE" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"/>
           <button type="button" disabled={loading || !symbol.trim()} onClick={()=>void run()} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{loading ? "Researching…" : "Run deep research"}</button>
         </div>
-        <p className="mt-2 text-xs text-slate-500">On-demand provider data. Results disclose missing sources; peer comparison and earnings-call transcript coverage are not yet included.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={sourceLoading} onClick={()=>void loadHoldings()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 disabled:opacity-50">Load my holdings</button>
+          <button type="button" disabled={sourceLoading} onClick={()=>void prepareWatchlists()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 disabled:opacity-50">Load my watchlists</button>
+          {watchlists.length>0 && <select aria-label="Watchlist" value={watchlistId} onChange={e=>{setWatchlistId(e.target.value); void loadWatchlistItems(e.target.value);}} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
+            {watchlists.map(list=><option key={list.id} value={list.id}>{list.name}</option>)}
+          </select>}
+          {savedSymbols.length>0 && <select aria-label="Saved stock symbol" value={savedSymbols.includes(symbol)?symbol:savedSymbols[0]} onChange={e=>setSymbol(e.target.value)} className="max-w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+            {savedSymbols.map(item=><option key={item} value={item}>{item}</option>)}
+          </select>}
+          {sourceLoading && <span className="text-xs text-slate-500">Loading saved stocks…</span>}
+          {sourceLabel && <span className="text-xs text-slate-500">Source: {sourceLabel}</span>}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">On-demand provider data. Holdings and watchlists are loaded through your authenticated workspace; peer comparison and earnings-call transcript coverage are not yet included.</p>
       </Card>
       {error && <ErrorBanner message={error}/>}
       {brief && <>
