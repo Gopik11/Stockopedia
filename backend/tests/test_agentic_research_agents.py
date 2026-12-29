@@ -52,3 +52,12 @@ def test_research_symbol_validation_supports_us_and_india_exchange_symbols():
     assert not research_agents.is_valid_research_symbol("NSE:")
     assert not research_agents.is_valid_research_symbol("AAPL/BUY")
     assert not research_agents.is_valid_research_symbol("NSE:RELIANCE:EXTRA")
+
+
+def test_india_symbols_map_to_provider_listing_and_local_benchmark():
+    assert research_agents.provider_symbol("NSE:RELIANCE") == "RELIANCE.NS"
+    assert research_agents.provider_symbol("BSE:TCS") == "TCS.BO"
+    assert research_agents.provider_symbol("AAPL") == "AAPL"
+    assert research_agents.benchmark_symbol("NSE:RELIANCE") == "^NSEI"
+    assert research_agents.benchmark_symbol("BSE:TCS") == "^BSESN"
+    assert research_agents.benchmark_symbol("AAPL") == "SPY"
