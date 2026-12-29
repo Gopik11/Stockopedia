@@ -18,6 +18,7 @@ export interface AgenticResearchBriefing {
   limitations: string[];
   agents: ResearchAgentFinding[];
   sources: { news: Array<{title: string; publisher?: string; published_at?: string; url?: string | null}>; [key: string]: unknown };
+  earnings?: { next_report_date: string | null; availability: string; provider: string };
   disclaimer: string;
 }
 export const agenticResearchApi = {
