@@ -34,5 +34,15 @@ export interface SyntheticScreenerFilters {
   limit?: number;
 }
 export function screenSyntheticCompanies(filters: SyntheticScreenerFilters = {}): Promise<SyntheticScreenerResponse> {
-  return apiRequest<SyntheticScreenerResponse>("/market/simulated/screener", { query: filters });
+  return apiRequest<SyntheticScreenerResponse>("/market/simulated/screener", {
+    query: {
+      sector: filters.sector,
+      max_pe: filters.max_pe,
+      min_roe: filters.min_roe,
+      min_revenue_growth: filters.min_revenue_growth,
+      max_debt_equity: filters.max_debt_equity,
+      min_fcf_yield: filters.min_fcf_yield,
+      limit: filters.limit,
+    },
+  });
 }
