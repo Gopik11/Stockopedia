@@ -21,7 +21,7 @@ from app.db.models.hidden_gem import HiddenGem, HiddenGemScan
 from app.db.models.user import User
 from app.db.session import get_db
 from app.entitlements import Entitlements
-from app.hidden_gems import scheduler
+from app.hidden_gems import scheduler, fetch as research_fetch, research_agents
 from app.hidden_gems.pipeline import UNIVERSE_LABEL
 from app.hidden_gems.schemas import (
     FacetCount,
@@ -212,3 +212,85 @@ def get_status(db: Session = Depends(get_db), _admin: User = Depends(require_sup
         started_at=last.started_at if last else None,
         finished_at=last.finished_at if last else None,
     )
+
+
+@router.get("/research/{symbol}")
+def run_agentic_stock_research(
+    symbol: str,
+    _ent: Entitlements = Depends(require_feature("labs")),
+) -> dict:
+    """On-demand multi-agent evidence briefing for a single listed symbol."""
+    from fastapi import HTTPException
+    from app.live_data.fetch_news import get_news
+    from app.hidden_gems import sentiment as headline_sentiment
+    from app.predictive.forecast.earnings import next_earnings_date
+    from datetime import date
+
+    ticker = symbol.strip().upper()
+    if not research_agents.is_valid_research_symbol(ticker):
+        raise HTTPException(status_code=422, detail="Invalid symbol")
+
+    provider_ticker = research_agents.provider_symbol(ticker)
+    benchmark_ticker = research_agents.benchmark_symbol(ticker)
+    info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
+    limitations = []
+    upcoming_earnings = None
+    sentiment_result = None
+    for label, operation in (
+        ("fundamentals", lambda: research_fetch.fetch_info(provider_ticker, "on-demand")),
+        ("technical", lambda: research_fetch.fetch_price_metrics(provider_ticker)),
+        ("financial statements", lambda: research_fetch.fetch_statements(provider_ticker)),
+        ("news", lambda: get_news(provider_ticker, limit=10)),
+        ("benchmark", lambda: research_fetch.fetch_price_metrics(benchmark_ticker)),
+    ):
+        try:
+            result = operation()
+            if label == "fundamentals": info = result
+            elif label == "technical": prices = result
+            elif label == "financial statements": statements = result
+            elif label == "news": headlines = result
+            else: benchmark = result
+        except Exception:
+            limitations.append(f"{label} source unavailable")
+
+    try:
+        earnings_date = next_earnings_date(provider_ticker, date.today())
+        upcoming_earnings = earnings_date.isoformat() if earnings_date else None
+    except Exception:
+        limitations.append("earnings calendar unavailable")
+
+    if headlines:
+        try:
+            scored, sentiment_notes = headline_sentiment.score_headlines(
+                {ticker: [item.get("title", "") for item in headlines if item.get("title")]},
+                date.today(),
+            )
+            sentiment_result = scored.get(ticker)
+            limitations.extend(sentiment_notes)
+        except Exception:
+            limitations.append("headline sentiment classification unavailable")
+
+    sentiment_payload = (
+        {"score": sentiment_result.score, "rationale": sentiment_result.rationale, "flags": sentiment_result.flags}
+        if sentiment_result else None
+    )
+    agents = [
+        research_agents.technical_agent(prices),
+        research_agents.fundamental_agent(info, statements),
+        research_agents.news_agent(headlines, sentiment_payload),
+        research_agents.macro_agent(benchmark, benchmark_ticker),
+        research_agents.risk_agent(info, prices, statements),
+    ]
+    company_name = info.get("company_name") or info.get("short_name") or ticker
+    result = research_agents.synthesize(ticker, company_name, agents)
+    result["limitations"] = sorted(set(result["limitations"] + limitations))
+    result["sources"] = {
+        "fundamentals": {"provider": "Yahoo Finance via existing adapter", "availability": "returned" if info else "unavailable"},
+        "price_history": {"provider": "existing market-data adapter", "availability": "returned" if prices else "unavailable"},
+        "news": agents[2]["evidence"]["headlines"],
+        "benchmark": f"{benchmark_ticker} price history via existing market-data adapter",
+    }
+    result["earnings"] = {"next_report_date": upcoming_earnings, "availability": "returned" if upcoming_earnings else "unavailable", "provider": "Yahoo Finance earnings calendar via existing forecast adapter"}
+    result["data_source"] = "PROVIDER_DATA"
+    result["research_mode"] = "multi_agent_evidence_synthesis"
+    return result
