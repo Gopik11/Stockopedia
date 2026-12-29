@@ -252,7 +252,7 @@ def run_agentic_stock_research(
         research_agents.technical_agent(prices),
         research_agents.fundamental_agent(info, statements),
         research_agents.news_agent(headlines),
-        research_agents.macro_agent(benchmark),
+        research_agents.macro_agent(benchmark, benchmark_ticker),
         research_agents.risk_agent(info, prices, statements),
     ]
     company_name = info.get("company_name") or info.get("short_name") or ticker
