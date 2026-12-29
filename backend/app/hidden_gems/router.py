@@ -222,6 +222,7 @@ def run_agentic_stock_research(
     """On-demand multi-agent evidence briefing for a single listed symbol."""
     from fastapi import HTTPException
     from app.live_data.fetch_news import get_news
+    from app.hidden_gems import sentiment as headline_sentiment
     from app.predictive.forecast.earnings import next_earnings_date
     from datetime import date
 
@@ -234,6 +235,7 @@ def run_agentic_stock_research(
     info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
     limitations = []
     upcoming_earnings = None
+    sentiment_result = None
     for label, operation in (
         ("fundamentals", lambda: research_fetch.fetch_info(provider_ticker, "on-demand")),
         ("technical", lambda: research_fetch.fetch_price_metrics(provider_ticker)),
@@ -257,10 +259,25 @@ def run_agentic_stock_research(
     except Exception:
         limitations.append("earnings calendar unavailable")
 
+    if headlines:
+        try:
+            scored, sentiment_notes = headline_sentiment.score_headlines(
+                {ticker: [item.get("title", "") for item in headlines if item.get("title")]},
+                date.today(),
+            )
+            sentiment_result = scored.get(ticker)
+            limitations.extend(sentiment_notes)
+        except Exception:
+            limitations.append("headline sentiment classification unavailable")
+
+    sentiment_payload = (
+        {"score": sentiment_result.score, "rationale": sentiment_result.rationale, "flags": sentiment_result.flags}
+        if sentiment_result else None
+    )
     agents = [
         research_agents.technical_agent(prices),
         research_agents.fundamental_agent(info, statements),
-        research_agents.news_agent(headlines),
+        research_agents.news_agent(headlines, sentiment_payload),
         research_agents.macro_agent(benchmark, benchmark_ticker),
         research_agents.risk_agent(info, prices, statements),
     ]
