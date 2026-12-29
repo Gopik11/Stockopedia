@@ -227,14 +227,16 @@ def run_agentic_stock_research(
     if not research_agents.is_valid_research_symbol(ticker):
         raise HTTPException(status_code=422, detail="Invalid symbol")
 
+    provider_ticker = research_agents.provider_symbol(ticker)
+    benchmark_ticker = research_agents.benchmark_symbol(ticker)
     info, prices, statements, headlines, benchmark = {}, {}, {}, [], {}
     limitations = []
     for label, operation in (
-        ("fundamentals", lambda: research_fetch.fetch_info(ticker, "on-demand")),
-        ("technical", lambda: research_fetch.fetch_price_metrics(ticker)),
+        ("fundamentals", lambda: research_fetch.fetch_info(provider_ticker, "on-demand")),
+        ("technical", lambda: research_fetch.fetch_price_metrics(provider_ticker)),
         ("financial statements", lambda: research_fetch.fetch_statements(ticker)),
-        ("news", lambda: get_news(ticker, limit=10)),
-        ("benchmark", lambda: research_fetch.fetch_price_metrics("SPY")),
+        ("news", lambda: get_news(provider_ticker, limit=10)),
+        ("benchmark", lambda: research_fetch.fetch_price_metrics(benchmark_ticker)),
     ):
         try:
             result = operation()
@@ -260,7 +262,7 @@ def run_agentic_stock_research(
         "fundamentals": {"provider": "Yahoo Finance via existing adapter", "availability": "returned" if info else "unavailable"},
         "price_history": {"provider": "existing market-data adapter", "availability": "returned" if prices else "unavailable"},
         "news": [{"title": item.get("title"), "publisher": item.get("publisher"), "published_at": item.get("published_at"), "url": item.get("url")} for item in headlines[:10]],
-        "benchmark": "SPY price history via existing market-data adapter",
+        "benchmark": f"{benchmark_ticker} price history via existing market-data adapter",
     }
     result["data_source"] = "PROVIDER_DATA"
     result["research_mode"] = "multi_agent_evidence_synthesis"
