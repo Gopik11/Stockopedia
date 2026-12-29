@@ -5,6 +5,7 @@ price-history tables: they generate fictional data in memory and never write
 to the shared market database.
 """
 from datetime import date, timedelta
+from functools import lru_cache
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -19,6 +20,26 @@ from app.markets.data.synthetic import (
 
 router = APIRouter(prefix="/market/simulated", tags=["simulated-market-data"])
 
+
+
+@lru_cache(maxsize=1)
+def _company_master() -> tuple[dict, ...]:
+    return tuple(generate_companies(500))
+
+
+@lru_cache(maxsize=500)
+def _company_profile(symbol: str, end: date) -> dict:
+    company = next((c for c in _company_master() if c['symbol'] == symbol), None)
+    if company is None:
+        raise KeyError(symbol)
+    start = end - timedelta(days=1830)
+    prices = generate_prices(company, start, end)
+    statements = generate_statements(company)
+    actions = generate_corporate_actions(company, [date.fromisoformat(row['date']) for row in prices])
+    latest = statements['annual'][-1]
+    previous = statements['annual'][-2] if len(statements['annual']) > 1 else None
+    ratios = calculate_ratios(latest, prices[-1]['close'], previous) if prices else {}
+    return {'simulated_data': True, 'data_source': 'SYNTHETIC', 'company': {k: v for k, v in company.items() if k != 'initial_price'}, 'latest_price': prices[-1] if prices else None, 'prices': prices, 'financials': statements, 'ratios': ratios, 'corporate_actions': actions}
 
 def _guard() -> None:
     if settings.ENV.lower() in {"production", "staging"}:
@@ -36,7 +57,7 @@ def search_simulated_companies(
     """Search the fictional company master; no database writes or live data."""
     _guard()
     query = q.strip().casefold()
-    companies = generate_companies(500)
+    companies = _company_master()
     matches = [
         c for c in companies
         if not query or query in c["symbol"].casefold()
@@ -51,24 +72,13 @@ def search_simulated_companies(
 def get_simulated_company(symbol: str, _org_id=Depends(get_current_org_id)) -> dict:
     """Return a synthetic company profile, prices and statements."""
     _guard()
-    company = next((c for c in generate_companies(500)
-                    if c["symbol"] == symbol.upper()), None)
-    if company is None:
+    normalized_symbol = symbol.strip().upper()
+    if not normalized_symbol or len(normalized_symbol) > 16:
+        raise HTTPException(status_code=404, detail="Synthetic company not found")
+    if not any(c["symbol"] == normalized_symbol for c in _company_master()):
         raise HTTPException(status_code=404, detail="Synthetic company not found")
     end = CALENDARS["XNSE"].last_complete_session()
-    start = end - timedelta(days=1830)
-    prices = generate_prices(company, start, end)
-    statements = generate_statements(company)
-    actions = generate_corporate_actions(
-        company, [date.fromisoformat(row["date"]) for row in prices]
-    )
-    latest = statements["annual"][-1]
-    previous = statements["annual"][-2] if len(statements["annual"]) > 1 else None
-    ratios = calculate_ratios(latest, prices[-1]["close"], previous) if prices else {}
-    return {"simulated_data": True, "data_source": "SYNTHETIC",
-            "company": company, "latest_price": prices[-1] if prices else None,
-            "prices": prices, "financials": statements, "ratios": ratios,
-            "corporate_actions": actions}
+    return _company_profile(normalized_symbol, end)
 
 
 @router.get("/factor-backtest")
@@ -130,7 +140,7 @@ def screen_simulated_companies(
     """Screen fictional companies using generated fundamentals and reference prices."""
     _guard()
     rows = []
-    for company in generate_companies(500):
+    for company in _company_master():
         if sector and company["sector"].casefold() != sector.strip().casefold():
             continue
         statements = generate_statements(company)
