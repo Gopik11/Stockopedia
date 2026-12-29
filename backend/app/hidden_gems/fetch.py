@@ -66,7 +66,7 @@ def fetch_info(symbol: str, scan_key: str) -> dict:
         info = yf.Ticker(symbol).get_info()
     except Exception as exc:  # yfinance raises a mix of requests/JSON/internal errors
         raise ExternalServiceError(f"Fundamentals unavailable for {symbol}: {exc}") from exc
-    result: dict = {}
+    result: dict = {"company_name": info.get("longName") or info.get("shortName") or symbol}
     for source, target in INFO_FIELDS.items():
         value = info.get(source)
         if target in TEXT_FIELDS:

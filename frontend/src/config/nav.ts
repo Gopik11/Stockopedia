@@ -52,6 +52,7 @@ export const LAB_NAV: NavItem[] = [
   { to: "/model-portfolio", label: "Model Portfolio Builder" },
   { to: "/stock-signals", label: "Stock Signals", requires: "research" },
   { to: "/hidden-gems", label: "Hidden Gems", requires: "research" },
+  { to: "/agentic-research", label: "Agentic Research", requires: "research" },
   { to: "/classic-dashboard", label: "Classic Dashboard" },
   { to: "/langgraph-analysis", label: "LangGraph Analysis", requires: "langgraph" },
 ];
