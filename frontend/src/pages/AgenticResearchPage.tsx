@@ -116,11 +116,14 @@ export function AgenticResearchPage() {
           {brief.agents.map(agent=><Card key={agent.agent} title={LABELS[agent.agent] ?? agent.agent}>
             <div className="mb-2 flex items-center gap-2 text-xs text-slate-500"><span>{agent.status}</span><span>·</span><span>{agent.stance}</span></div>
             <p className="text-sm text-slate-700">{agent.finding}</p>
+            {agent.evidence_source_ids && agent.evidence_source_ids.length>0 && <p className="mt-2 text-xs text-slate-500">Evidence sources: {agent.evidence_source_ids.join(", ")}</p>}
             <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-brand-700">Evidence details</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap text-xs text-slate-500">{JSON.stringify(agent.evidence,null,2)}</pre></details>
           </Card>)}
         </section>
-        <Card title="Source links">
-          {brief.sources.news.length ? <ul className="list-disc space-y-2 pl-5 text-sm">{brief.sources.news.map((item,i)=><li key={(item.url ?? item.title)+i}>{item.url ? <a className="text-brand-700 hover:underline" href={item.url} target="_blank" rel="noreferrer">{item.title}</a> : <span>{item.title}</span>}<span className="ml-2 text-xs text-slate-400">{item.publisher ?? ""} {item.published_at ?? ""}</span></li>)}</ul> : <p className="text-sm text-slate-500">No linked news headlines returned by the provider.</p>}
+        <Card title="Evidence sources & freshness">
+          <p className="mb-3 text-xs text-slate-500">Retrieved {brief.sources.retrieved_at ? new Date(brief.sources.retrieved_at).toLocaleString() : "time unavailable"}. Unknown timestamps are not treated as fresh.</p>
+          {brief.sources.items?.map(item=><div key={item.source_id} className="border-b border-slate-100 py-2 text-sm last:border-0"><div className="font-medium text-slate-800">{item.source_type.replace(/_/g," ")}</div><div className="text-xs text-slate-500">{item.provider} · {item.availability} · freshness: {item.freshness}</div></div>)}
+          {brief.sources.news.length ? <ul className="mt-2 list-disc space-y-2 pl-5 text-sm">{brief.sources.news.map((item,i)=><li key={item.source_id ?? (item.url ?? item.title)+i}>{item.url ? <a className="text-brand-700 hover:underline" href={item.url} target="_blank" rel="noreferrer">{item.title}</a> : <span>{item.title}</span>}<span className="ml-2 text-xs text-slate-400">{item.provider ?? ""} · {item.observed_at ?? "publication time unknown"} · {item.freshness ?? "unknown"}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No linked news headlines returned by the provider.</p>}
         </Card>
         <p className="text-xs text-slate-500">{brief.disclaimer}</p>
       </>}

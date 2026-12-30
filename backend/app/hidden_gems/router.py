@@ -284,12 +284,29 @@ def run_agentic_stock_research(
     company_name = info.get("company_name") or info.get("short_name") or ticker
     result = research_agents.synthesize(ticker, company_name, agents)
     result["limitations"] = sorted(set(result["limitations"] + limitations))
-    result["sources"] = {
-        "fundamentals": {"provider": "Yahoo Finance via existing adapter", "availability": "returned" if info else "unavailable"},
-        "price_history": {"provider": "existing market-data adapter", "availability": "returned" if prices else "unavailable"},
-        "news": agents[2]["evidence"]["headlines"],
-        "benchmark": f"{benchmark_ticker} price history via existing market-data adapter",
+    from app.hidden_gems.evidence import build_source_manifest
+
+    manifest = build_source_manifest(
+        ticker=ticker,
+        retrieved_at=result["as_of"],
+        sources=[
+            {"source_id": "fundamentals", "source_type": "company_fundamentals", "provider": "Yahoo Finance via existing adapter", "availability": "returned" if info else "unavailable"},
+            {"source_id": "price_history", "source_type": "market_price_history", "provider": "existing market-data adapter", "availability": "returned" if prices else "unavailable"},
+            {"source_id": "financial_statements", "source_type": "financial_statements", "provider": "Yahoo Finance via existing adapter", "availability": "returned" if statements else "unavailable"},
+            {"source_id": "benchmark", "source_type": "benchmark_price_history", "provider": "existing market-data adapter", "availability": "returned" if benchmark else "unavailable", "instrument": benchmark_ticker},
+        ],
+        news=agents[2]["evidence"]["headlines"],
+    )
+    source_ids = {
+        "technical": ["price_history"],
+        "fundamental": ["fundamentals", "financial_statements"],
+        "news_sentiment": [item["source_id"] for item in manifest["news"]],
+        "macro_regime": ["benchmark"],
+        "risk": ["fundamentals", "price_history", "financial_statements"],
     }
+    for agent in result["agents"]:
+        agent["evidence_source_ids"] = source_ids.get(agent["agent"], [])
+    result["sources"] = manifest
     result["earnings"] = {"next_report_date": upcoming_earnings, "availability": "returned" if upcoming_earnings else "unavailable", "provider": "Yahoo Finance earnings calendar via existing forecast adapter"}
     result["data_source"] = "PROVIDER_DATA"
     result["research_mode"] = "multi_agent_evidence_synthesis"
