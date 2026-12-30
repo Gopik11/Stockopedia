@@ -153,3 +153,26 @@ def test_evidence_manifest_never_marks_missing_publication_time_fresh():
     assert freshness_status(None, "2026-12-30T12:00:00Z") == "unknown"
     assert freshness_status("not-a-date", "2026-12-30T12:00:00Z") == "unknown"
     assert freshness_status("2026-12-01T12:00:00Z", "2026-12-30T12:00:00Z") == "aging"
+
+
+def test_evidence_manifest_rejects_malformed_and_credential_bearing_urls():
+    from app.hidden_gems.evidence import build_source_manifest
+
+    manifest = build_source_manifest(
+        ticker="AAPL",
+        retrieved_at="2026-12-30T12:00:00Z",
+        sources=[],
+        news=[
+            {"title": "Malformed host", "url": "https://[invalid"},
+            {"title": "Credentials", "url": "https://user:pass@example.com/story"},
+            {"title": "Invalid port", "url": "https://example.com:99999/story"},
+            {"title": "Valid", "url": "https://example.com/story"},
+        ],
+    )
+    assert [item["url"] for item in manifest["news"]] == [None, None, None, "https://example.com/story"]
+
+
+def test_future_news_publication_timestamp_is_unknown_not_fresh():
+    from app.hidden_gems.evidence import freshness_status
+
+    assert freshness_status("2026-12-31T12:00:00Z", "2026-12-30T12:00:00Z") == "unknown"
