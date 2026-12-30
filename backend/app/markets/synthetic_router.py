@@ -5,6 +5,7 @@ price-history tables: they generate fictional data in memory and never write
 to the shared market database.
 """
 from datetime import date, timedelta
+from functools import lru_cache
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -19,6 +20,26 @@ from app.markets.data.synthetic import (
 
 router = APIRouter(prefix="/market/simulated", tags=["simulated-market-data"])
 
+
+
+@lru_cache(maxsize=1)
+def _company_master() -> tuple[dict, ...]:
+    return tuple(generate_companies(500))
+
+
+@lru_cache(maxsize=500)
+def _company_profile(symbol: str, end: date) -> dict:
+    company = next((c for c in _company_master() if c['symbol'] == symbol), None)
+    if company is None:
+        raise KeyError(symbol)
+    start = end - timedelta(days=1830)
+    prices = generate_prices(company, start, end)
+    statements = generate_statements(company)
+    actions = generate_corporate_actions(company, [date.fromisoformat(row['date']) for row in prices])
+    latest = statements['annual'][-1]
+    previous = statements['annual'][-2] if len(statements['annual']) > 1 else None
+    ratios = calculate_ratios(latest, prices[-1]['close'], previous) if prices else {}
+    return {'simulated_data': True, 'data_source': 'SYNTHETIC', 'company': {k: v for k, v in company.items() if k != 'initial_price'}, 'latest_price': prices[-1] if prices else None, 'prices': prices, 'financials': statements, 'ratios': ratios, 'corporate_actions': actions}
 
 def _guard() -> None:
     if settings.ENV.lower() in {"production", "staging"}:
@@ -36,7 +57,7 @@ def search_simulated_companies(
     """Search the fictional company master; no database writes or live data."""
     _guard()
     query = q.strip().casefold()
-    companies = generate_companies(500)
+    companies = _company_master()
     matches = [
         c for c in companies
         if not query or query in c["symbol"].casefold()
@@ -51,24 +72,13 @@ def search_simulated_companies(
 def get_simulated_company(symbol: str, _org_id=Depends(get_current_org_id)) -> dict:
     """Return a synthetic company profile, prices and statements."""
     _guard()
-    company = next((c for c in generate_companies(500)
-                    if c["symbol"] == symbol.upper()), None)
-    if company is None:
+    normalized_symbol = symbol.strip().upper()
+    if not normalized_symbol or len(normalized_symbol) > 16:
+        raise HTTPException(status_code=404, detail="Synthetic company not found")
+    if not any(c["symbol"] == normalized_symbol for c in _company_master()):
         raise HTTPException(status_code=404, detail="Synthetic company not found")
     end = CALENDARS["XNSE"].last_complete_session()
-    start = end - timedelta(days=1830)
-    prices = generate_prices(company, start, end)
-    statements = generate_statements(company)
-    actions = generate_corporate_actions(
-        company, [date.fromisoformat(row["date"]) for row in prices]
-    )
-    latest = statements["annual"][-1]
-    previous = statements["annual"][-2] if len(statements["annual"]) > 1 else None
-    ratios = calculate_ratios(latest, prices[-1]["close"], previous) if prices else {}
-    return {"simulated_data": True, "data_source": "SYNTHETIC",
-            "company": company, "latest_price": prices[-1] if prices else None,
-            "prices": prices, "financials": statements, "ratios": ratios,
-            "corporate_actions": actions}
+    return _company_profile(normalized_symbol, end)
 
 
 @router.get("/factor-backtest")
@@ -130,7 +140,7 @@ def screen_simulated_companies(
     """Screen fictional companies using generated fundamentals and reference prices."""
     _guard()
     rows = []
-    for company in generate_companies(500):
+    for company in _company_master():
         if sector and company["sector"].casefold() != sector.strip().casefold():
             continue
         statements = generate_statements(company)
@@ -169,4 +179,132 @@ def screen_simulated_companies(
                     "max_debt_equity": max_debt_equity, "min_fcf_yield": min_fcf_yield},
         "metric_units": "ratios are decimals; e.g. 0.15 = 15%",
         "valuation_note": "P/E and FCF yield use deterministic reference prices, not live quotes.",
+    }
+
+
+
+@router.get("/factor-rankings")
+def get_synthetic_factor_rankings(
+    sector: str | None = Query(default=None, max_length=80),
+    limit: int = Query(default=100, ge=1, le=500),
+    value_weight: float = Query(default=1.0, ge=0, le=100),
+    quality_weight: float = Query(default=1.0, ge=0, le=100),
+    growth_weight: float = Query(default=1.0, ge=0, le=100),
+    financial_strength_weight: float = Query(default=1.0, ge=0, le=100),
+    cash_generation_weight: float = Query(default=1.0, ge=0, le=100),
+    _org_id=Depends(get_current_org_id),
+) -> dict:
+    """Rank fictional companies using the backtest's canonical factor scoring."""
+    _guard()
+    from app.markets.synthetic_backtest import (
+        FACTOR_METRICS, FACTOR_WEIGHT_SCHEMA_VERSION,
+        _normalise_factor_weights, _score_cross_section, _statement_metrics,
+    )
+    try:
+        weights = _normalise_factor_weights({
+            "value": value_weight, "quality": quality_weight, "growth": growth_weight,
+            "financial_strength": financial_strength_weight, "cash_generation": cash_generation_weight,
+        })
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rows = []
+    for company in generate_companies(500):
+        annual = generate_statements(company)["annual"]
+        current = annual[-1]
+        previous = annual[-2] if len(annual) > 1 else None
+        metrics = _statement_metrics(current, previous, company["initial_price"])
+        rows.append({
+            "symbol": company["symbol"], "name": company["name"], "sector": company["sector"],
+            "industry": company["industry"], "scenario": company["scenario"],
+            "reference_price": round(company["initial_price"], 2),
+            "financials": {k: current.get(k) for k in ("revenue", "net_profit", "operating_cash_flow", "free_cash_flow", "debt", "equity")},
+            "ratios": metrics, "metrics": metrics,
+        })
+    scored = _score_cross_section(rows, weights)
+    ranked = sorted(scored, key=lambda r: (r["score"] is None, -(r["score"] or 0), r["symbol"]))
+    rank = 0
+    for row in ranked:
+        row["overall_score"] = row["score"]
+        row["rank"] = None
+        row["factor_explanations"] = {
+            "value": "Lower P/E and P/B; higher free-cash-flow yield.",
+            "quality": "Higher ROE, ROCE and operating margins.",
+            "growth": "Higher revenue and earnings growth.",
+            "financial_strength": "Lower debt/equity and higher current ratio.",
+            "cash_generation": "Higher free-cash-flow yield and operating-cash conversion.",
+        }
+        if row["score"] is not None:
+            rank += 1
+            row["rank"] = rank
+        row.pop("metrics", None)
+        row.pop("score", None)
+    if sector:
+        ranked = [r for r in ranked if r["sector"].casefold() == sector.strip().casefold()]
+    return {
+        "simulated_data": True, "data_source": "SYNTHETIC",
+        "method": "Canonical schema-v1 cross-sectional mid-rank percentiles; weighted average of available factors.",
+        "factor_weight_schema_version": FACTOR_WEIGHT_SCHEMA_VERSION,
+        "factor_weights": weights, "factor_definitions": FACTOR_METRICS,
+        "minimum_factor_coverage": 3, "total": len(ranked), "companies": ranked[:limit],
+        "warning": "Fictional synthetic research only; not forecasts, probabilities or investment recommendations.",
+    }
+
+
+@router.get("/compare")
+def compare_synthetic_companies(
+    symbols: str = Query(..., min_length=3, max_length=40),
+    value_weight: float = Query(default=1.0, ge=0, le=100),
+    quality_weight: float = Query(default=1.0, ge=0, le=100),
+    growth_weight: float = Query(default=1.0, ge=0, le=100),
+    financial_strength_weight: float = Query(default=1.0, ge=0, le=100),
+    cash_generation_weight: float = Query(default=1.0, ge=0, le=100),
+    _org_id=Depends(get_current_org_id),
+) -> dict:
+    """Compare selected fictional companies on full-universe factor percentiles."""
+    _guard()
+    requested = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))
+    if not 2 <= len(requested) <= 5:
+        raise HTTPException(status_code=422, detail="Select between two and five unique symbols")
+    from app.markets.synthetic_backtest import (
+        FACTOR_METRICS, FACTOR_WEIGHT_SCHEMA_VERSION,
+        _normalise_factor_weights, _score_cross_section, _statement_metrics,
+    )
+    try:
+        weights = _normalise_factor_weights({
+            "value": value_weight, "quality": quality_weight, "growth": growth_weight,
+            "financial_strength": financial_strength_weight, "cash_generation": cash_generation_weight,
+        })
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rows = []
+    for company in generate_companies(500):
+        annual = generate_statements(company)["annual"]
+        current = annual[-1]
+        previous = annual[-2] if len(annual) > 1 else None
+        metrics = _statement_metrics(current, previous, company["initial_price"])
+        rows.append({
+            "symbol": company["symbol"], "name": company["name"], "sector": company["sector"],
+            "industry": company["industry"], "scenario": company["scenario"],
+            "reference_price": round(company["initial_price"], 2),
+            "financials": {k: current.get(k) for k in ("revenue", "net_profit", "operating_cash_flow", "free_cash_flow", "debt", "equity")},
+            "ratios": metrics, "metrics": metrics,
+        })
+    scored = _score_cross_section(rows, weights)
+    by_symbol = {r["symbol"]: r for r in scored}
+    unknown = [s for s in requested if s not in by_symbol]
+    if unknown:
+        raise HTTPException(status_code=404, detail="Unknown synthetic symbol: " + ", ".join(unknown))
+    ordered = sorted((r for r in scored if r["score"] is not None), key=lambda r: (-r["score"], r["symbol"]))
+    ranks = {r["symbol"]: i for i, r in enumerate(ordered, 1)}
+    companies = []
+    for symbol in requested:
+        row = dict(by_symbol[symbol])
+        row["overall_score"] = row.pop("score")
+        row["rank"] = ranks.get(symbol)
+        row.pop("metrics", None)
+        companies.append(row)
+    return {
+        "simulated_data": True, "data_source": "SYNTHETIC", "companies": companies,
+        "factor_weight_schema_version": FACTOR_WEIGHT_SCHEMA_VERSION, "factor_weights": weights,
+        "method": "Full-universe canonical schema-v1 cross-sectional mid-rank percentiles.",
     }

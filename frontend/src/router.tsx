@@ -53,6 +53,7 @@ import { WatchlistPage } from "./pages/WatchlistPage";
 import { SyntheticResearchPage } from "./pages/SyntheticResearchPage";
 import { AgenticResearchPage } from "./pages/AgenticResearchPage";
 import { SyntheticScreenerPage } from "./pages/SyntheticScreenerPage";
+import { SyntheticFactorsPage } from "./pages/SyntheticFactorsPage";
 
 export const router = createBrowserRouter([
   {
@@ -111,6 +112,7 @@ export const router = createBrowserRouter([
       { path: "market", element: <MarketOverviewPage /> },
       { path: "synthetic-research", element: <SyntheticResearchPage /> },
       { path: "synthetic-screener", element: <SyntheticScreenerPage /> },
+      { path: "synthetic-factors", element: <SyntheticFactorsPage /> },
       { path: "analytics", element: <AnalyticsPage /> },
       { path: "scenarios", element: <ScenarioSimulatorPage /> },
       { path: "ai", element: <AiConsolePage /> },
