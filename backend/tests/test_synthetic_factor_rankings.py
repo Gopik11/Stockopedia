@@ -13,6 +13,15 @@ def test_factor_rankings_are_authenticated_and_use_schema_v1(client, raw_client,
     assert data["total"] == 500
     assert any(row["rank"] == 1 for row in data["companies"])
     assert all(row["factor_coverage"] >= 3 for row in data["companies"] if row["rank"] is not None)
+    evidence = data["companies"][0]["factor_evidence"]
+    assert evidence["data_source"] == "SYNTHETIC"
+    assert evidence["simulated_data"] is True
+    assert evidence["evidence_version"] == 1
+    assert set(evidence["factor_details"]) == {"value", "quality", "growth", "financial_strength", "cash_generation"}
+    metric = evidence["factor_details"]["quality"]["metrics"][0]
+    assert {"metric", "value", "higher_is_better", "peer_percentile", "availability", "peer_count"} <= set(metric)
+    assert 1 <= metric["peer_count"] <= 500
+    assert isinstance(evidence["risk_flags"], list)
 
 
 def test_factor_rankings_reject_all_zero_weights_and_sector_preserves_baseline(client, monkeypatch):
@@ -35,5 +44,7 @@ def test_factor_comparison_requires_two_to_five_known_symbols(client, monkeypatc
     assert result.status_code == 200
     assert result.json()["data_source"] == "SYNTHETIC"
     assert [r["symbol"] for r in result.json()["companies"]] == ["NXQ001", "NXQ002"]
+    assert all(r["factor_evidence"]["data_source"] == "SYNTHETIC" for r in result.json()["companies"])
+    assert all("risk_flags" in r["factor_evidence"] for r in result.json()["companies"])
     assert client.get("/market/simulated/compare?symbols=NXQ001").status_code == 422
     assert client.get("/market/simulated/compare?symbols=NXQ001,UNKNOWN").status_code == 404
