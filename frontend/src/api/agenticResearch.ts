@@ -6,6 +6,7 @@ export interface ResearchAgentFinding {
   stance: string;
   finding: string;
   evidence: Record<string, unknown>;
+  evidence_source_ids?: string[];
 }
 export interface AgenticResearchBriefing {
   symbol: string;
@@ -17,7 +18,7 @@ export interface AgenticResearchBriefing {
   key_risks: string;
   limitations: string[];
   agents: ResearchAgentFinding[];
-  sources: { news: Array<{title: string; publisher?: string; published_at?: string; url?: string | null}>; [key: string]: unknown };
+  sources: { manifest_version?: number; retrieved_at?: string; items?: Array<{source_id: string; source_type: string; provider: string; availability: string; freshness: string; retrieved_at: string; observed_at?: string | null}>; news: Array<{source_id: string; title: string; provider?: string; observed_at?: string | null; retrieved_at?: string; freshness?: string; url?: string | null}>; [key: string]: unknown };
   earnings?: { next_report_date: string | null; availability: string; provider: string };
   disclaimer: string;
 }
