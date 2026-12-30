@@ -20,8 +20,17 @@ def _parse_timestamp(value):
 def _safe_url(value):
     if not isinstance(value, str):
         return None
-    parsed = urlparse(value.strip())
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    try:
+        parsed = urlparse(value.strip())
+        # Reject malformed hosts and credential-bearing links. Evidence links
+        # are opened in a browser, so they must not smuggle userinfo or invalid
+        # authority syntax into the client.
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return None
+        if parsed.username is not None or parsed.password is not None:
+            return None
+        _ = parsed.port  # Access validates malformed/out-of-range port values.
+    except (TypeError, ValueError):
         return None
     return value.strip()
 
@@ -31,7 +40,10 @@ def freshness_status(published_at, retrieved_at):
     retrieved = _parse_timestamp(retrieved_at)
     if published is None or retrieved is None:
         return "unknown"
-    age_seconds = max(0.0, (retrieved - published).total_seconds())
+    age_seconds = (retrieved - published).total_seconds()
+    # Future publication timestamps are data-quality anomalies, not fresh news.
+    if age_seconds < 0:
+        return "unknown"
     if age_seconds <= 7 * 86400:
         return "fresh"
     if age_seconds <= 30 * 86400:
