@@ -123,3 +123,33 @@ def test_sentiment_parser_rejects_boolean_and_non_finite_scores():
     assert "BAD1" not in parsed
     assert "BAD2" not in parsed
     assert parsed["GOOD"].score == 1.0
+
+
+def test_evidence_manifest_tracks_news_freshness_and_safe_source_links():
+    from app.hidden_gems.evidence import build_source_manifest
+
+    manifest = build_source_manifest(
+        ticker="AAPL",
+        retrieved_at="2026-12-30T12:00:00Z",
+        sources=[{"source_id": "price_history", "source_type": "market_price_history",
+                  "provider": "test adapter", "availability": "returned"}],
+        news=[
+            {"title": "Recent", "publisher": "Example", "published_at": "2026-12-29T12:00:00Z",
+             "url": "https://example.com/recent"},
+            {"title": "Old", "published_at": "2026-10-01T12:00:00Z", "url": "javascript:alert(1)"},
+            {"title": "Unknown date", "url": "https://example.com/unknown"},
+        ],
+    )
+    assert manifest["items"][0]["freshness"] == "unknown"
+    assert [item["freshness"] for item in manifest["news"]] == ["fresh", "stale", "unknown"]
+    assert manifest["news"][0]["url"] == "https://example.com/recent"
+    assert manifest["news"][1]["url"] is None
+    assert manifest["news"][2]["retrieved_at"] == "2026-12-30T12:00:00Z"
+
+
+def test_evidence_manifest_never_marks_missing_publication_time_fresh():
+    from app.hidden_gems.evidence import freshness_status
+
+    assert freshness_status(None, "2026-12-30T12:00:00Z") == "unknown"
+    assert freshness_status("not-a-date", "2026-12-30T12:00:00Z") == "unknown"
+    assert freshness_status("2026-12-01T12:00:00Z", "2026-12-30T12:00:00Z") == "aging"
