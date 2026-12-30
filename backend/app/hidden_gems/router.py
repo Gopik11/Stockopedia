@@ -286,14 +286,28 @@ def run_agentic_stock_research(
     result["limitations"] = sorted(set(result["limitations"] + limitations))
     from app.hidden_gems.evidence import build_source_manifest
 
+    exchange_prefix = ticker.split(":", 1)[0] if ":" in ticker else None
+    market = "IN" if exchange_prefix in {"NSE", "BSE"} else "unknown"
+    instrument_identity = {
+        "requested_symbol": ticker,
+        "provider_symbol": provider_ticker,
+        "canonical_instrument_id": None,
+        "identity_status": "exchange_qualified_symbol" if exchange_prefix else "provider_listing_symbol_only",
+        "market": market,
+        "exchange": info.get("exchange") or exchange_prefix,
+        "currency": info.get("currency"),
+        "quote_type": info.get("quote_type"),
+        "provider": info.get("provider") or "Yahoo Finance via yfinance adapter",
+    }
     manifest = build_source_manifest(
         ticker=ticker,
         retrieved_at=result["as_of"],
+        instrument=instrument_identity,
         sources=[
-            {"source_id": "fundamentals", "source_type": "company_fundamentals", "provider": "Yahoo Finance via existing adapter", "availability": "returned" if info else "unavailable"},
-            {"source_id": "price_history", "source_type": "market_price_history", "provider": "existing market-data adapter", "availability": "returned" if prices else "unavailable"},
-            {"source_id": "financial_statements", "source_type": "financial_statements", "provider": "Yahoo Finance via existing adapter", "availability": "returned" if statements else "unavailable"},
-            {"source_id": "benchmark", "source_type": "benchmark_price_history", "provider": "existing market-data adapter", "availability": "returned" if benchmark else "unavailable", "instrument": benchmark_ticker},
+            {"source_id": "fundamentals", "source_type": "company_fundamentals", "provider": info.get("provider") or "Yahoo Finance via yfinance adapter", "availability": "returned" if info else "unavailable", "missing_reason": None if info else "provider returned no fundamental profile"},
+            {"source_id": "price_history", "source_type": "market_price_history", "provider": "Yahoo Finance chart adapter", "availability": "returned" if prices else "unavailable", "observed_at": prices.get("observed_at"), "missing_reason": None if prices else "price history unavailable"},
+            {"source_id": "financial_statements", "source_type": "financial_statements", "provider": "Yahoo Finance via yfinance adapter", "availability": "returned" if statements else "unavailable", "period_end_dates": statements.get("financial_period_ends", []), "missing_reason": None if statements else "financial statements unavailable; filing dates not exposed"},
+            {"source_id": "benchmark", "source_type": "benchmark_price_history", "provider": "Yahoo Finance chart adapter", "availability": "returned" if benchmark else "unavailable", "instrument": benchmark_ticker, "observed_at": benchmark.get("observed_at"), "missing_reason": None if benchmark else "benchmark history unavailable"},
         ],
         news=agents[2]["evidence"]["headlines"],
     )
