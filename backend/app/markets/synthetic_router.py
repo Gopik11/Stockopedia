@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.auth.dependencies import get_current_org_id
 from app.core.config import settings
 from app.markets.synthetic_backtest import run_factor_backtest
+from app.markets.synthetic_factor_evidence import build_factor_evidence
 from app.markets.calendars import CALENDARS
 from app.markets.data.synthetic import (
     generate_companies, generate_corporate_actions, generate_prices,
@@ -218,12 +219,16 @@ def get_synthetic_factor_rankings(
             "industry": company["industry"], "scenario": company["scenario"],
             "reference_price": round(company["initial_price"], 2),
             "financials": {k: current.get(k) for k in ("revenue", "net_profit", "operating_cash_flow", "free_cash_flow", "debt", "equity")},
+            "financial_year": current.get("year"),
+            "disclosure_complete": current.get("disclosure_complete", False),
             "ratios": metrics, "metrics": metrics,
         })
     scored = _score_cross_section(rows, weights)
+    evidence_by_symbol = build_factor_evidence(rows, scored)
     ranked = sorted(scored, key=lambda r: (r["score"] is None, -(r["score"] or 0), r["symbol"]))
     rank = 0
     for row in ranked:
+        row["factor_evidence"] = evidence_by_symbol[row["symbol"]]
         row["overall_score"] = row["score"]
         row["rank"] = None
         row["factor_explanations"] = {
@@ -287,9 +292,12 @@ def compare_synthetic_companies(
             "industry": company["industry"], "scenario": company["scenario"],
             "reference_price": round(company["initial_price"], 2),
             "financials": {k: current.get(k) for k in ("revenue", "net_profit", "operating_cash_flow", "free_cash_flow", "debt", "equity")},
+            "financial_year": current.get("year"),
+            "disclosure_complete": current.get("disclosure_complete", False),
             "ratios": metrics, "metrics": metrics,
         })
     scored = _score_cross_section(rows, weights)
+    evidence_by_symbol = build_factor_evidence(rows, scored)
     by_symbol = {r["symbol"]: r for r in scored}
     unknown = [s for s in requested if s not in by_symbol]
     if unknown:
@@ -301,6 +309,7 @@ def compare_synthetic_companies(
         row = dict(by_symbol[symbol])
         row["overall_score"] = row.pop("score")
         row["rank"] = ranks.get(symbol)
+        row["factor_evidence"] = evidence_by_symbol[symbol]
         row.pop("metrics", None)
         companies.append(row)
     return {
