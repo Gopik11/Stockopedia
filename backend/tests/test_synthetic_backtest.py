@@ -121,3 +121,36 @@ def test_default_factor_weights_preserve_equal_weight_methodology():
 def test_invalid_factor_weights_are_rejected(weights):
     with pytest.raises(ValueError, match="factor"):
         _normalise_factor_weights(weights)
+
+
+
+def test_cross_section_ignores_boolean_non_finite_and_malformed_metrics():
+    from app.markets.synthetic_backtest import _score_cross_section
+
+    rows = [
+        {"symbol": "A", "metrics": {"pe": 10, "roe": 0.1, "roce": 0.1, "ebitda_margin": 0.1}},
+        {"symbol": "B", "metrics": {"pe": float("nan"), "roe": float("inf"), "roce": True}},
+        {"symbol": "C", "metrics": None},
+        {"symbol": "D"},
+    ]
+    scored = _score_cross_section(rows)
+    assert scored[0]["factor_scores"]["value"] is not None
+    assert scored[1]["factor_scores"]["value"] is None
+    assert scored[1]["factor_scores"]["quality"] is None
+    assert scored[2]["factor_scores"]["quality"] is None
+    assert scored[3]["score"] is None
+    assert all(row["factor_coverage"] <= 5 for row in scored)
+
+
+def test_cross_section_preserves_midrank_ties_and_requires_three_factors():
+    from app.markets.synthetic_backtest import _score_cross_section
+
+    rows = [
+        {"metrics": {"pe": 10, "pb": 1, "free_cash_flow_yield": 0.1,
+                     "roe": 0.1, "roce": 0.1, "ebitda_margin": 0.1}},
+        {"metrics": {"pe": 10, "pb": 1, "free_cash_flow_yield": 0.1,
+                     "roe": 0.1, "roce": 0.1, "ebitda_margin": 0.1}},
+    ]
+    scored = _score_cross_section(rows)
+    assert scored[0]["factor_scores"] == scored[1]["factor_scores"]
+    assert scored[0]["score"] == scored[1]["score"]
