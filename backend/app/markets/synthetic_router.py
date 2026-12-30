@@ -208,7 +208,7 @@ def get_synthetic_factor_rankings(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     rows = []
-    for company in generate_companies(500):
+    for company in _company_master():
         annual = generate_statements(company)["annual"]
         current = annual[-1]
         previous = annual[-2] if len(annual) > 1 else None
@@ -277,7 +277,7 @@ def compare_synthetic_companies(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     rows = []
-    for company in generate_companies(500):
+    for company in _company_master():
         annual = generate_statements(company)["annual"]
         current = annual[-1]
         previous = annual[-2] if len(annual) > 1 else None
