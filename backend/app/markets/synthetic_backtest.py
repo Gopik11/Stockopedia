@@ -81,14 +81,23 @@ def _normalise_factor_weights(weights: dict[str, float] | None = None) -> dict[s
 
 
 def _score_cross_section(rows: list[dict], factor_weights: dict[str, float] | None = None) -> list[dict]:
-    """Cross-sectional mid-rank percentiles; no future observations are used."""
+    """Cross-sectional mid-rank percentiles over finite numeric observations only."""
     weights = _normalise_factor_weights(factor_weights)
-    scored = [dict(row, factor_scores={name: None for name in FACTOR_METRICS}) for row in rows]
+    scored = []
+    for row in rows:
+        clean = dict(row)
+        metrics = row.get("metrics")
+        clean["metrics"] = metrics if isinstance(metrics, dict) else {}
+        clean["factor_scores"] = {name: None for name in FACTOR_METRICS}
+        scored.append(clean)
     for factor, metrics in FACTOR_METRICS.items():
         metric_scores: list[list[float]] = [[] for _ in scored]
         for metric, higher_is_better in metrics.items():
-            valid = [(i, r["metrics"].get(metric)) for i, r in enumerate(scored)
-                     if isinstance(r["metrics"].get(metric), (int, float))]
+            valid = []
+            for idx, row in enumerate(scored):
+                value = row["metrics"].get(metric)
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value):
+                    valid.append((idx, float(value)))
             ordered = sorted(value for _, value in valid)
             n = len(ordered)
             if not n:
@@ -101,7 +110,8 @@ def _score_cross_section(rows: list[dict], factor_weights: dict[str, float] | No
         for idx, values in enumerate(metric_scores):
             scored[idx]["factor_scores"][factor] = round(mean(values), 4) if values else None
     for row in scored:
-        available = [(name, value) for name, value in row["factor_scores"].items() if value is not None and weights[name] > 0]
+        available = [(name, value) for name, value in row["factor_scores"].items()
+                     if value is not None and weights[name] > 0]
         row["factor_coverage"] = sum(value is not None for value in row["factor_scores"].values())
         weight_total = sum(weights[name] for name, _ in available)
         row["score"] = (sum(value * weights[name] for name, value in available) / weight_total
