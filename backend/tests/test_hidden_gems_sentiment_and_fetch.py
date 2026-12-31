@@ -154,9 +154,14 @@ def test_fetch_info_turns_text_numbers_into_none_and_keeps_text_fields(monkeypat
     assert info["beta"] is None
     assert info["institutional_pct"] is None
     assert info["market_cap"] == 1_500_000_000
+    # Listing provenance is intentionally textual; numeric research fields
+    # must still reject provider strings such as "Infinity" and "N/A".
+    metadata_fields = {"provider_symbol", "exchange", "currency", "quote_type", "provider"}
+    assert info["provider_symbol"] == "TXT"
+    assert info["provider"] == "Yahoo Finance via yfinance adapter"
     assert not any(
         isinstance(value, str) for key, value in info.items()
-        if key not in ("sector", "industry", "company_name")
+        if key not in {"sector", "industry", "company_name"} | metadata_fields
     )
 
 
