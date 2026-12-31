@@ -289,8 +289,9 @@ def run_agentic_stock_research(
     from app.hidden_gems.evidence import build_source_manifest
 
     identity_filters = [Instrument.symbol == ticker]
-    if info.get("isin"):
-        identity_filters.append(Instrument.isin == info["isin"])
+    provider_isin = info.get("isin")
+    if isinstance(provider_isin, str) and provider_isin.strip():
+        identity_filters.append(Instrument.isin == provider_isin.strip().upper())
     identity_candidates = list(db.scalars(select(Instrument).where(or_(*identity_filters))))
     instrument_identity = resolve_instrument_identity(ticker, info, identity_candidates)
     instrument_identity["quote_type"] = info.get("quote_type")
