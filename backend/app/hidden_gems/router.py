@@ -9,7 +9,7 @@ replaces what users see."""
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from starlette import status
 
@@ -18,8 +18,10 @@ from app.auth.dependencies import require_feature, require_superadmin
 from app.core.config import settings
 from app.core.exceptions import ConflictError
 from app.db.models.hidden_gem import HiddenGem, HiddenGemScan
+from app.db.models.instrument import Instrument
 from app.db.models.user import User
 from app.db.session import get_db
+from app.markets.instrument_identity import resolve_instrument_identity
 from app.entitlements import Entitlements
 from app.hidden_gems import scheduler, fetch as research_fetch, research_agents
 from app.hidden_gems.pipeline import UNIVERSE_LABEL
@@ -286,19 +288,14 @@ def run_agentic_stock_research(
     result["limitations"] = sorted(set(result["limitations"] + limitations))
     from app.hidden_gems.evidence import build_source_manifest
 
-    exchange_prefix = ticker.split(":", 1)[0] if ":" in ticker else None
-    market = "IN" if exchange_prefix in {"NSE", "BSE"} else "unknown"
-    instrument_identity = {
-        "requested_symbol": ticker,
-        "provider_symbol": provider_ticker,
-        "canonical_instrument_id": None,
-        "identity_status": "exchange_qualified_symbol" if exchange_prefix else "provider_listing_symbol_only",
-        "market": market,
-        "exchange": info.get("exchange") or exchange_prefix,
-        "currency": info.get("currency"),
-        "quote_type": info.get("quote_type"),
-        "provider": info.get("provider") or "Yahoo Finance via yfinance adapter",
-    }
+    identity_filters = [Instrument.symbol == ticker]
+    provider_isin = info.get("isin")
+    if isinstance(provider_isin, str) and provider_isin.strip():
+        identity_filters.append(Instrument.isin == provider_isin.strip().upper())
+    identity_candidates = list(db.scalars(select(Instrument).where(or_(*identity_filters))))
+    instrument_identity = resolve_instrument_identity(ticker, info, identity_candidates)
+    instrument_identity["quote_type"] = info.get("quote_type")
+    instrument_identity["provider"] = info.get("provider") or "Yahoo Finance via yfinance adapter"
     manifest = build_source_manifest(
         ticker=ticker,
         retrieved_at=result["as_of"],
