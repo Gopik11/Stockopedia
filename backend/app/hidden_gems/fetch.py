@@ -66,7 +66,15 @@ def fetch_info(symbol: str, scan_key: str) -> dict:
         info = yf.Ticker(symbol).get_info()
     except Exception as exc:  # yfinance raises a mix of requests/JSON/internal errors
         raise ExternalServiceError(f"Fundamentals unavailable for {symbol}: {exc}") from exc
-    result: dict = {"company_name": info.get("longName") or info.get("shortName") or symbol}
+    result: dict = {
+        "company_name": info.get("longName") or info.get("shortName") or symbol,
+        # Provider-reported listing metadata; absence remains explicit.
+        "provider_symbol": info.get("symbol") or symbol,
+        "exchange": info.get("fullExchangeName") or info.get("exchange"),
+        "currency": info.get("currency"),
+        "quote_type": info.get("quoteType"),
+        "provider": "Yahoo Finance via yfinance adapter",
+    }
     for source, target in INFO_FIELDS.items():
         value = info.get(source)
         if target in TEXT_FIELDS:
@@ -115,7 +123,11 @@ def price_metrics(rows: list[dict]) -> dict:
 
 
 def fetch_price_metrics(symbol: str) -> dict:
-    return price_metrics(fetch_ohlcv(symbol, range_="1y"))
+    rows = fetch_ohlcv(symbol, range_="1y")
+    metrics = price_metrics(rows)
+    metrics["observed_at"] = rows[-1]["date"].isoformat() if rows else None
+    metrics["first_observed_at"] = rows[0]["date"].isoformat() if rows else None
+    return metrics
 
 
 def _row(frame, name: str) -> list[float | None]:

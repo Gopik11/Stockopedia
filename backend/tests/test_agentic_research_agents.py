@@ -176,3 +176,61 @@ def test_future_news_publication_timestamp_is_unknown_not_fresh():
     from app.hidden_gems.evidence import freshness_status
 
     assert freshness_status("2026-12-31T12:00:00Z", "2026-12-30T12:00:00Z") == "unknown"
+
+
+def test_live_evidence_manifest_preserves_identity_periods_and_missing_reasons():
+    from app.hidden_gems.evidence import build_source_manifest
+
+    manifest = build_source_manifest(
+        ticker="NSE:RELIANCE",
+        retrieved_at="2026-12-30T12:00:00Z",
+        instrument={
+            "requested_symbol": "NSE:RELIANCE",
+            "provider_symbol": "RELIANCE.NS",
+            "canonical_instrument_id": None,
+            "identity_status": "exchange_qualified_symbol",
+            "market": "IN",
+            "exchange": "NSE",
+            "currency": "INR",
+            "quote_type": "EQUITY",
+            "provider": "Yahoo Finance via yfinance adapter",
+        },
+        sources=[
+            {"source_id": "price_history", "source_type": "market_price_history",
+             "provider": "Yahoo Finance chart adapter", "availability": "returned",
+             "observed_at": "2026-12-29"},
+            {"source_id": "financial_statements", "source_type": "financial_statements",
+             "provider": "Yahoo Finance via yfinance adapter", "availability": "returned",
+             "period_end_dates": ["2026-03-31"], "missing_reason": None},
+            {"source_id": "news", "source_type": "news_headline",
+             "provider": "Yahoo Finance", "availability": "unavailable",
+             "missing_reason": "provider returned no news"},
+        ],
+        news=[{"title": "Undated item", "publisher": "Example", "url": "https://example.com/story"}],
+    )
+    identity = manifest["instrument_identity"]
+    assert identity["market"] == "IN"
+    assert identity["exchange"] == "NSE"
+    assert identity["currency"] == "INR"
+    assert identity["provider_symbol"] == "RELIANCE.NS"
+    assert identity["canonical_instrument_id"] is None
+    assert manifest["items"][0]["freshness"] == "fresh"
+    assert manifest["items"][1]["period_end_dates"] == ["2026-03-31"]
+    assert manifest["items"][2]["missing_reason"] == "provider returned no news"
+    assert manifest["news"][0]["freshness"] == "unknown"
+    assert manifest["news"][0]["missing_reason"] == "publication timestamp not supplied"
+
+
+def test_provider_statement_period_dates_are_not_mislabelled_as_publication_dates():
+    from app.hidden_gems.evidence import build_source_manifest
+
+    manifest = build_source_manifest(
+        ticker="ABC",
+        retrieved_at="2026-12-30T12:00:00Z",
+        sources=[{"source_id": "financial_statements", "source_type": "financial_statements",
+                  "provider": "test", "availability": "returned",
+                  "period_end_dates": ["2026-03-31"]}],
+        news=[],
+    )
+    assert manifest["items"][0]["period_end_dates"] == ["2026-03-31"]
+    assert manifest["items"][0]["publication_date"] is None
