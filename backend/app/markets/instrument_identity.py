@@ -52,7 +52,7 @@ def resolve_instrument_identity(
             "identity_match_method": method,
             "requested_symbol": requested,
             "provider_symbol": provider_symbol,
-            "market": "IN" if explicit_exchange else ("US" if not separator else "unknown"),
+            "market": "IN" if explicit_exchange else "unknown",
             "exchange": explicit_exchange or provider_exchange,
             "currency": provider_currency,
             "provider_isin": provider_isin,
@@ -60,6 +60,12 @@ def resolve_instrument_identity(
 
     if provider_isin:
         isin_matches = [row for row in rows if _valid_isin(_field(row, "isin")) == provider_isin]
+        if len(isin_matches) > 1 and explicit_exchange:
+            isin_matches = [
+                row for row in isin_matches
+                if _text(_field(row, "exchange")) == explicit_exchange
+                and (not provider_currency or _text(_field(row, "currency")) == provider_currency)
+            ]
         if len(isin_matches) > 1:
             return result("ambiguous", method="isin")
         if len(isin_matches) == 1:
