@@ -17,7 +17,7 @@ def test_unique_isin_resolves_even_when_provider_and_platform_symbols_differ():
     assert result["identity_match_method"] == "isin"
 
 
-def test_duplicate_isin_is_ambiguous_not_first_match_wins():
+def test_duplicate_isin_is_disambiguated_by_explicit_exchange():
     rows = [
         _instrument(7, "NSE:RELIANCE", "NSE", "INR", "INE002A01018"),
         _instrument(8, "BSE:RELIANCE", "BSE", "INR", "INE002A01018"),
@@ -25,8 +25,9 @@ def test_duplicate_isin_is_ambiguous_not_first_match_wins():
     result = resolve_instrument_identity(
         "NSE:RELIANCE", {"isin": "INE002A01018", "currency": "INR"}, rows
     )
-    assert result["canonical_instrument_id"] is None
-    assert result["identity_status"] == "ambiguous"
+    assert result["canonical_instrument_id"] == 7
+    assert result["identity_status"] == "resolved"
+    assert result["identity_match_method"] == "isin"
 
 
 def test_exact_listing_requires_symbol_exchange_and_currency():
