@@ -73,6 +73,7 @@ def fetch_info(symbol: str, scan_key: str) -> dict:
         "exchange": info.get("fullExchangeName") or info.get("exchange"),
         "currency": info.get("currency"),
         "quote_type": info.get("quoteType"),
+        "isin": info.get("isin"),
         "provider": "Yahoo Finance via yfinance adapter",
     }
     for source, target in INFO_FIELDS.items():
