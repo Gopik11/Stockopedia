@@ -119,15 +119,16 @@ def test_statement_period_dates_ignore_invalid_and_duplicate_columns(monkeypatch
     class PeriodTicker(_FakeTicker):
         def __init__(self, symbol):
             super().__init__(symbol)
-            self.income.columns = pd.to_datetime([
-                "2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31"
-            ]).tolist() + ["not-a-date"]
+            self.income.columns = [
+                pd.Timestamp("2025-12-31"),
+                pd.Timestamp("2024-12-31"),
+                pd.Timestamp("2025-12-31"),  # duplicate provider period
+                "not-a-date",  # malformed provider period
+            ]
 
     monkeypatch.setattr(fetch.yf, "Ticker", PeriodTicker)
     result = fetch.fetch_statements("ABC")
-    assert result["financial_period_ends"] == [
-        "2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31"
-    ]
+    assert result["financial_period_ends"] == ["2025-12-31", "2024-12-31"]
 
 
 def test_insider_activity_counts_open_market_trades_in_the_last_six_months(monkeypatch):
