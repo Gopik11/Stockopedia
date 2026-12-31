@@ -219,6 +219,7 @@ def get_status(db: Session = Depends(get_db), _admin: User = Depends(require_sup
 @router.get("/research/{symbol}")
 def run_agentic_stock_research(
     symbol: str,
+    db: Session = Depends(get_db),
     _ent: Entitlements = Depends(require_feature("labs")),
 ) -> dict:
     """On-demand multi-agent evidence briefing for a single listed symbol."""
