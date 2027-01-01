@@ -188,9 +188,9 @@ describe("HoldingsPage", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { name: "Market data coverage" })).toBeInTheDocument();
-    expect(screen.getByText("1", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText(/1\\s*\\/\\s*1/)).toBeInTheDocument();
     expect(screen.getByText("Latest position price")).toBeInTheDocument();
-    expect(screen.getByText("1/5/2026")).toBeInTheDocument();
+    expect(screen.getByText(new Date("2026-01-05T00:00:00").toLocaleDateString())).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Portfolio price coverage" })).toHaveAttribute("aria-valuenow", "100");
   });
 
