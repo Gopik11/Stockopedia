@@ -122,7 +122,10 @@ export function StockDetailPage() {
     return Number.isFinite(periodDays) ? dates.slice(-periodDays) : dates;
   }, [priceHistory, periodDays]);
 
-  const totalReturn = prices.length >= 2 ? prices[prices.length - 1] / prices[0] - 1 : null;
+  const periodReturn = chartPrices.length >= 2
+    ? chartPrices[chartPrices.length - 1] / chartPrices[0] - 1
+    : null;
+  const latestHistoryDate = chartDates[chartDates.length - 1] ?? null;
   const high52 = prices.length ? Math.max(...prices.slice(-252)) : null;
   const low52 = prices.length ? Math.min(...prices.slice(-252)) : null;
 
@@ -364,8 +367,11 @@ export function StockDetailPage() {
                 key={p.label}
                 type="button"
                 onClick={() => setPeriodDays(p.days)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                  periodDays === p.days ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-600"
+                aria-pressed={periodDays === p.days}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                  periodDays === p.days
+                    ? "border-brand-600 bg-brand-50 text-brand-700 shadow-sm"
+                    : "border-slate-300 text-slate-600 hover:border-slate-400 hover:bg-slate-50"
                 }`}
               >
                 {p.label}
@@ -379,14 +385,31 @@ export function StockDetailPage() {
           ) : (
             <>
               <ForecastLineChart series={chartPrices} labels={chartDates} valueFormatter={formatPrice} />
-              {totalReturn !== null && (
-                <p className="mt-2 text-sm text-slate-600">
-                  Total return over {prices.length} trading day{prices.length === 1 ? "" : "s"}:{" "}
-                  <span className={pnlClass(totalReturn)}>{formatPct(totalReturn, true)}</span>
-                </p>
-              )}
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    {PERIODS.find((p) => p.days === periodDays)?.label ?? "Selected"} return
+                  </p>
+                  <p className={`mt-1 text-lg font-semibold tabular-nums ${periodReturn === null ? "text-slate-400" : pnlClass(periodReturn)}`}>
+                    {periodReturn === null ? "—" : formatPct(periodReturn, true)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">First-to-last close in selected range</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Observations</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{chartPrices.length}</p>
+                  <p className="mt-1 text-xs text-slate-500">Available price points in range</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Latest history date</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
+                    {latestHistoryDate ? new Date(`${latestHistoryDate}T00:00:00`).toLocaleDateString() : "—"}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Last dated observation returned by provider</p>
+                </div>
+              </div>
               {high52 !== null && low52 !== null && (
-                <div className="mt-3 flex gap-6 text-sm text-slate-600">
+                <div className="mt-3 flex flex-wrap gap-3 text-sm text-slate-600">
                   <span>52-week high: <strong>{formatPrice(high52)}</strong></span>
                   <span>52-week low: <strong>{formatPrice(low52)}</strong></span>
                 </div>
