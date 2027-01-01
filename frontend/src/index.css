@@ -2,6 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --nx-ink: #101a33;
+  --nx-muted: #64748b;
+  --nx-line: #e4eaf3;
+  --nx-cyan: #06b6d4;
+  --nx-blue: #4568e8;
+}
+
+html { background: #f4f7fb; }
 body {
-  @apply bg-slate-50 text-slate-900;
+  @apply bg-slate-50 text-slate-900 antialiased;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-image: radial-gradient(ellipse at 80% 0%, rgba(99, 102, 241, .055), transparent 34rem);
+}
+::selection { background: rgba(6, 182, 212, .18); color: #10213e; }
+:focus-visible { outline: 2px solid #06b6d4; outline-offset: 3px; }
+* { scrollbar-color: #cbd5e1 transparent; scrollbar-width: thin; }
+
+@layer components {
+  .nx-panel {
+    @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm;
+    box-shadow: 0 8px 28px rgba(25, 43, 77, .045), 0 1px 2px rgba(25, 43, 77, .04);
+  }
+  .nx-section-title {
+    @apply text-sm font-semibold tracking-tight text-slate-800;
+  }
+  .nx-eyebrow {
+    @apply text-[10px] font-bold uppercase tracking-[.16em] text-slate-400;
+  }
 }
