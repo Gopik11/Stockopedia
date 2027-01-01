@@ -240,7 +240,10 @@ describe("StockDetailPage", () => {
     renderPage();
 
     await user.click(screen.getByRole("button", { name: "Historical" }));
-    expect(screen.getByText(/Total return over 60 trading days/)).toBeInTheDocument();
+    expect(screen.getByText(/return$/i)).toBeInTheDocument();
+    expect(screen.getByText("60")).toBeInTheDocument();
+    expect(screen.getByText("Latest history date")).toBeInTheDocument();
+    expect(screen.getByText("First-to-last close in selected range")).toBeInTheDocument();
   });
 
   it("shows fundamentals on the Financials tab", async () => {
