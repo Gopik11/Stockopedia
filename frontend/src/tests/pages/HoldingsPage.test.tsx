@@ -184,6 +184,16 @@ describe("HoldingsPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("shows market data coverage and the latest available position price date", () => {
+    renderPage();
+
+    expect(screen.getByRole("heading", { name: "Market data coverage" })).toBeInTheDocument();
+    expect(screen.getByText("1", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Latest position price")).toBeInTheDocument();
+    expect(screen.getByText("1/5/2026")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Portfolio price coverage" })).toHaveAttribute("aria-valuenow", "100");
+  });
+
   it("does not show the fetch-price-history banner when every position has real price data", () => {
     renderPage();
 
