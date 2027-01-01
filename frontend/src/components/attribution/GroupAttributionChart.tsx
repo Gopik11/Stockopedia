@@ -14,7 +14,7 @@ export function GroupAttributionChart({ data }: GroupAttributionChartProps) {
   const maxAbs = Math.max(...entries.map(([, value]) => Math.abs(value)), 0.0001);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {entries.map(([group, value]) => {
         const widthPercent = (Math.abs(value) / maxAbs) * 100;
         const isPositive = value >= 0;
@@ -31,9 +31,9 @@ export function GroupAttributionChart({ data }: GroupAttributionChartProps) {
             >
               {group}
             </span>
-            <div className="h-4 flex-1 cursor-crosshair rounded bg-slate-100">
+            <div className="h-5 flex-1 cursor-crosshair overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
               <div
-                className={`h-4 rounded ${isPositive ? "bg-brand-600" : "bg-red-500"} ${
+                className={`h-4 rounded ${isPositive ? "bg-gradient-to-r from-indigo-500 to-cyan-400" : "bg-gradient-to-r from-rose-400 to-red-500"} ${
                   isHovered ? "ring-2 ring-offset-1 ring-slate-400" : ""
                 }`}
                 style={{ width: `${widthPercent}%` }}
