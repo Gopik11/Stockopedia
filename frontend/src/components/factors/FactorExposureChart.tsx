@@ -14,7 +14,7 @@ export function FactorExposureChart({ exposures }: FactorExposureChartProps) {
   const maxAbs = Math.max(...entries.map(([, value]) => Math.abs(value)), 0.01);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {entries.map(([factor, value]) => {
         const widthPercent = (Math.abs(value) / maxAbs) * 50;
         const isPositive = value >= 0;
@@ -29,10 +29,10 @@ export function FactorExposureChart({ exposures }: FactorExposureChartProps) {
             <span className={`w-24 shrink-0 ${isHovered ? "font-medium text-slate-900" : "text-slate-600"}`}>
               {factor}
             </span>
-            <div className="relative h-4 flex-1 cursor-crosshair rounded bg-slate-100">
+            <div className="relative h-5 flex-1 cursor-crosshair overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
               <div className="absolute inset-y-0 left-1/2 w-px bg-slate-300" />
               <div
-                className={`absolute inset-y-0 rounded ${isPositive ? "bg-brand-600" : "bg-red-500"} ${
+                className={`absolute inset-y-0 rounded ${isPositive ? "bg-gradient-to-r from-indigo-500 to-cyan-400" : "bg-gradient-to-r from-rose-400 to-red-500"} ${
                   isHovered ? "ring-2 ring-offset-1 ring-slate-400" : ""
                 }`}
                 style={

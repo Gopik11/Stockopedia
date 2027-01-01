@@ -78,7 +78,7 @@ export function ForecastLineChart({
 
   return (
     <div className="relative">
-      <div className="mb-1 flex justify-between text-[11px] text-slate-400">
+      <div className="mb-3 flex justify-between text-[10px] font-medium tabular-nums text-slate-400">
         <span>Max: {valueFormatter(max)}</span>
         <span>Min: {valueFormatter(min)}</span>
       </div>
@@ -91,9 +91,10 @@ export function ForecastLineChart({
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
       >
-        <polyline points={historyPoints} fill="none" stroke={color} strokeWidth={2} />
+        {[25, 50, 75].map((level) => <line key={level} x1={0} y1={(level / 100) * height} x2={width} y2={(level / 100) * height} stroke="#e8edf5" strokeWidth={1} strokeDasharray="3 5" />)}
+        <polyline points={historyPoints} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
         {forecastPoints && (
-          <polyline points={forecastPoints} fill="none" stroke={color} strokeWidth={2} strokeDasharray="5 4" />
+          <polyline points={forecastPoints} fill="none" stroke={color} strokeWidth={2.5} strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round" />
         )}
         {hoverIndex !== null && (
           <g>
