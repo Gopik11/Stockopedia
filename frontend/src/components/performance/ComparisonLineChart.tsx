@@ -67,7 +67,7 @@ export function ComparisonLineChart({
 
   return (
     <div className="relative">
-      <div className="mb-1 flex items-center gap-4 text-[11px] text-slate-500">
+      <div className="mb-3 flex flex-wrap items-center gap-4 text-[10px] font-semibold text-slate-500">
         <span className="flex items-center gap-1">
           <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: colorA }} />
           {labelA}
@@ -86,8 +86,9 @@ export function ComparisonLineChart({
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
       >
-        <polyline points={toPolyline(seriesA)} fill="none" stroke={colorA} strokeWidth={2} />
-        <polyline points={toPolyline(seriesB)} fill="none" stroke={colorB} strokeWidth={2} />
+        {[25, 50, 75].map((level) => <line key={level} x1={0} y1={(level / 100) * height} x2={width} y2={(level / 100) * height} stroke="#e8edf5" strokeWidth={1} strokeDasharray="3 5" />)}
+        <polyline points={toPolyline(seriesA)} fill="none" stroke={colorA} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points={toPolyline(seriesB)} fill="none" stroke={colorB} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" />
         {hoverIndex !== null && (
           <g>
             <line
