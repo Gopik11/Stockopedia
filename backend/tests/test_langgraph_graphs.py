@@ -209,7 +209,7 @@ def test_weekly_report_narrates_the_accounts_real_numbers(client, db_session, ma
     _buy(client, account, "UPCO", 10, 100.0, "2026-01-05")
     _buy(client, account, "DOWNCO", 10, 300.0, "2026-01-05")
     _buy(client, account, "SOLD", 5, 50.0, "2026-01-05")
-    _sell(client, account, "SOLD", 5, 60.0, (date.today() - timedelta(days=3)).isoformat())  # +50 realized this year
+    _sell(client, account, "SOLD", 5, 60.0, date.today().isoformat())  # +50 realized this year
     _seed_prices(db_session, "UPCO", _uptrend())  # last close well above 100
     _seed_prices(db_session, "DOWNCO", [300.0 * 0.998 ** i for i in range(260)])
     _seed_prices(db_session, "SPY", _uptrend())
