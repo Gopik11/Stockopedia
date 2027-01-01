@@ -24,8 +24,9 @@ export function DrawdownChart({ series }: DrawdownChartProps) {
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="Drawdown over time">
-      <line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke="#cbd5e1" strokeDasharray="4 4" />
-      <polyline points={points} fill="none" stroke="#dc2626" strokeWidth={2} />
+      {[0.25, 0.5, 0.75].map((level) => <line key={level} x1={0} y1={height * level} x2={width} y2={height * level} stroke="#e8edf5" strokeDasharray="3 5" />)}
+      <line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke="#94a3b8" strokeWidth={1.2} strokeDasharray="5 4" />
+      <polyline points={points} fill="none" stroke="#e05b73" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
