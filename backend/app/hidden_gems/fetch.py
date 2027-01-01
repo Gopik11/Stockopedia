@@ -8,7 +8,7 @@ weekly scan of ~3,500 symbols.
 """
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from statistics import mean
 
 import yfinance as yf
@@ -138,6 +138,26 @@ def _row(frame, name: str) -> list[float | None]:
     return [_number(value) for value in frame.loc[name].tolist()]
 
 
+
+def _statement_period_ends(frame) -> list[str]:
+    """Return unique, valid provider statement period-end dates in descending order."""
+    if frame is None or getattr(frame, "empty", True):
+        return []
+    dates: set[date] = set()
+    for value in getattr(frame, "columns", []):
+        try:
+            if isinstance(value, datetime):
+                parsed = value.date()
+            elif isinstance(value, date):
+                parsed = value
+            else:
+                parsed = date.fromisoformat(str(value)[:10])
+            dates.add(parsed)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return [value.isoformat() for value in sorted(dates, reverse=True)]
+
+
 def _cagr(values: list[float | None], years: int) -> float | None:
     if len(values) <= years:
         return None
@@ -185,6 +205,8 @@ def fetch_statements(symbol: str) -> dict:
         "fcf_growth": fcf_growth,
         "roce": roce,
         "statement_years": len([value for value in revenue if value is not None]),
+        "financial_period_ends": _statement_period_ends(income),
+        "financial_period_basis": "provider_statement_period_end",
     }
 
 
