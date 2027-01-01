@@ -63,11 +63,11 @@ export function LiveLineChart({ symbol, points }: LiveLineChartProps) {
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-sm">
-        <span className="font-medium text-slate-700">{symbol}</span>
-        <span className={isUp ? "text-green-600" : "text-red-600"}>${latest.toFixed(2)}</span>
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Live instrument</p><span className="mt-1 block text-sm font-semibold tracking-tight text-[#15213d]">{symbol}</span></div>
+        <span className={`rounded-lg px-3 py-1.5 text-sm font-semibold tabular-nums ${isUp ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>${latest.toFixed(2)}</span>
       </div>
-      <div className="mb-1 flex justify-between text-[11px] text-slate-400">
+      <div className="mb-2 flex justify-between text-[10px] font-medium tabular-nums text-slate-400">
         <span>Max: ${max.toFixed(2)}</span>
         <span>Min: ${min.toFixed(2)}</span>
       </div>
@@ -81,7 +81,9 @@ export function LiveLineChart({ symbol, points }: LiveLineChartProps) {
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         >
-          <polyline points={polylinePoints} fill="none" stroke={lineColor} strokeWidth={2} />
+          {[25, 50, 75].map((level) => <line key={level} x1={0} y1={level} x2={width} y2={level} stroke="#e8edf5" strokeWidth={1} strokeDasharray="3 5" />)}
+          <polyline points={polylinePoints} fill="none" stroke={lineColor} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx={toX(points.length - 1)} cy={toY(latest)} r={3.5} fill={lineColor} stroke="white" strokeWidth={2} />
           {hoverIndex !== null && (
             <g>
               <line
@@ -114,7 +116,7 @@ export function LiveLineChart({ symbol, points }: LiveLineChartProps) {
           </div>
         )}
       </div>
-      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] font-medium text-slate-400">
         <span>Range: {rangePct.toFixed(2)}%</span>
         <span>As of {timeFormatter.format(new Date(points[points.length - 1].timestamp))}</span>
       </div>
