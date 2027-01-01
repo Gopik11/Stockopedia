@@ -49,8 +49,12 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-slate-900">Dashboard</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="mb-1 text-[10px] font-bold uppercase tracking-[.2em] text-indigo-500">Your investment command centre</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-[#15213d]">Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-500">A clear view of portfolio health, exposure and the signals that need attention.</p>
+        </div>
         {accountsLoading ? (
           <Spinner />
         ) : (
@@ -61,7 +65,7 @@ export function DashboardPage() {
       {accountsError && <ErrorBanner message={accountsError.message} />}
       {positionsError && <ErrorBanner message={positionsError.message} />}
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <StatTile label="Positions" value={String(summary.positions.length)} />
         <StatTile label="Distinct Symbols" value={String(distinctSymbols)} />
         <StatTile label="Invested Value" value={formatMoney(summary.invested_value)} />
@@ -96,8 +100,14 @@ export function DashboardPage() {
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Positions</h2>
+      <div className="nx-panel overflow-hidden p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="nx-eyebrow">Portfolio holdings</p>
+            <h2 className="mt-1 text-base font-semibold tracking-tight text-[#15213d]">Positions</h2>
+          </div>
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[10px] font-semibold text-slate-500">{summary.positions.length} holdings</span>
+        </div>
         {positionsLoading ? (
           <Spinner />
         ) : (
