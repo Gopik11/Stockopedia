@@ -13,7 +13,7 @@ function NavLinks({ items }: { items: NavItem[] }) {
           : "text-slate-400 hover:bg-white/[0.06] hover:text-slate-100"
       }`
     }>{link.label}</NavLink>
-  )}</>;
+  ))}</>;
 }
 
 export function Sidebar() {
