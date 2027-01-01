@@ -88,7 +88,16 @@ export function HoldingsPage() {
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [busyTradeId, setBusyTradeId] = useState<number | null>(null);
 
-  const missingPriceDataCount = summary.positions.filter((p) => !p.has_price_data).length;
+  const pricedPositionsCount = summary.positions.filter((p) => p.has_price_data).length;
+  const missingPriceDataCount = summary.positions.length - pricedPositionsCount;
+  const priceCoveragePct = summary.positions.length > 0
+    ? (pricedPositionsCount / summary.positions.length) * 100
+    : 0;
+  const latestPositionPriceDate = summary.positions
+    .map((position) => position.price_as_of)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1) ?? null;
 
   async function handleFetchPriceHistory() {
     const missing = summary.positions.filter((p) => !p.has_price_data).map((p) => p.symbol);
@@ -214,6 +223,43 @@ export function HoldingsPage() {
           }
         />
       </div>
+
+      <Card title="Market data coverage">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Priced positions</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+              {pricedPositionsCount} <span className="text-sm font-medium text-slate-400">/ {summary.positions.length}</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Positions with available market prices</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Coverage</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{priceCoveragePct.toFixed(0)}%</p>
+            <div
+              className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"
+              role="progressbar"
+              aria-label="Portfolio price coverage"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(priceCoveragePct)}
+            >
+              <div className="h-full rounded-full bg-cyan-600 transition-all" style={{ width: `${priceCoveragePct}%` }} />
+            </div>
+            <p className="mt-1 text-xs text-slate-500">{missingPriceDataCount} without price data</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Latest position price</p>
+            <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
+              {latestPositionPriceDate ? new Date(`${latestPositionPriceDate}T00:00:00`).toLocaleDateString() : "—"}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Latest reported position price date</p>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-slate-500">
+          Coverage reflects price availability, not intraday freshness. The portfolio summary is based on the latest ingested market data.
+        </p>
+      </Card>
 
       <Card title="Positions">
         {signals && (
