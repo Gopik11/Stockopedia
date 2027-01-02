@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
@@ -25,6 +25,13 @@ export function WeeklyReportPage() {
   const langGraph = useLangGraphAccess();
   const { accounts } = useAccounts();
   const [accountId, setAccountId] = useState<number | null>(null);
+  const didAutoSelectAccount = useRef(false);
+  useEffect(() => {
+    if (!didAutoSelectAccount.current && accounts.length > 0) {
+      setAccountId(accounts[0].id);
+      didAutoSelectAccount.current = true;
+    }
+  }, [accounts]);
   const { latest, history, analysis, loading, runningReport, error, connected, runNow } = useWeeklyReport(accountId);
 
   const report = latest?.report ?? null;
@@ -43,7 +50,7 @@ export function WeeklyReportPage() {
         <h1 className="text-2xl font-semibold text-slate-900">Weekly Report</h1>
         <div className="flex items-center gap-3">
           <span className={`text-xs font-medium ${connected ? "text-green-600" : "text-red-600"}`}>
-            {connected ? "● Live" : "○ Disconnected"}
+            {connected ? "● Live updates connected" : "○ Live updates unavailable"}
           </span>
           <AccountSelector accounts={accounts} selectedId={accountId} onChange={setAccountId} />
           <Button onClick={runNow} disabled={!accountId || runningReport}>
