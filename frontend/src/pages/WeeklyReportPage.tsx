@@ -72,6 +72,33 @@ export function WeeklyReportPage() {
 
       {langGraph.enabled && <WeeklyReportCard accountId={accountId} />}
 
+      {report && (
+        <Card title="Report Data Coverage">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <StatTile label="Open holdings" value={String(report.holdings.length)} />
+            <StatTile
+              label="Holdings with weekly prices"
+              value={String(report.holdings.filter((holding) => holding.weekly_return !== null).length)}
+            />
+            <StatTile label="Signal observations" value={String(report.signal_performance.sample_size)} />
+          </div>
+          {report.holdings.length === 0 ? (
+            <p className="mt-3 text-sm text-amber-700">
+              This account has no open holdings for the selected report period. Add or import holdings to calculate portfolio returns and contributors.
+            </p>
+          ) : report.holdings.every((holding) => holding.weekly_return === null) ? (
+            <p className="mt-3 text-sm text-amber-700">
+              Holdings exist, but weekly price history is missing or insufficient for this period. Import or ingest historical prices before regenerating the report.
+            </p>
+          ) : null}
+          {report.risk_and_regime.regime_history.length === 0 && report.signal_performance.sample_size === 0 && (
+            <p className="mt-2 text-sm text-amber-700">
+              No daily-intelligence signals or evaluated signal observations were stored for this week. Signal performance, regime and factor metrics cannot be calculated without them.
+            </p>
+          )}
+        </Card>
+      )}
+
       <Card title="Weekly Summary">
         {report ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
