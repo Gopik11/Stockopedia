@@ -3,7 +3,6 @@ import { readStoredAuth } from "../api/client";
 
 function getWebSocketBaseUrl(): string {
   if (configured) return configured.replace(/\/$/, "");
-  if (configured) return configured.replace(/\\/$/, "");
 
   // Production builds must never silently connect to localhost (the visitor's
   // own computer). Derive the backend origin from the configured API URL when
