@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { readStoredAuth } from "../api/client";
 
 function getWebSocketBaseUrl(): string {
-  if (configured) return configured.replace(/\/$/, "");
+  const configured = import.meta.env.VITE_WS_BASE_URL?.trim();
+  if (configured) return configured.replace(/\\/$/, "");
 
   // Production builds must never silently connect to localhost (the visitor's
   // own computer). Derive the backend origin from the configured API URL when
