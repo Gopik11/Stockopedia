@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { WeeklyReportPage } from "../../pages/WeeklyReportPage";
@@ -93,6 +93,7 @@ describe("WeeklyReportPage", () => {
     );
 
     expect(screen.getByText("Weekly Report")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveValue("1"));
     expect(screen.getByText("Weekly Summary")).toBeInTheDocument();
     expect(screen.getByText("Top Contributors")).toBeInTheDocument();
     expect(screen.getByText("Signal Performance")).toBeInTheDocument();
