@@ -3,7 +3,7 @@ import { readStoredAuth } from "../api/client";
 
 function getWebSocketBaseUrl(): string {
   const configured = import.meta.env.VITE_WS_BASE_URL?.trim();
-  if (configured) return configured.replace(/\\/$/, "");
+  if (configured) return configured.endsWith("/") ? configured.slice(0, -1) : configured;
 
   // Production builds must never silently connect to localhost (the visitor's
   // own computer). Derive the backend origin from the configured API URL when
