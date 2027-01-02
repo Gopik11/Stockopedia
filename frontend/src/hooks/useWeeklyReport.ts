@@ -24,16 +24,22 @@ export function useWeeklyReport(portfolioId: number | null) {
     setLoading(true);
     setError(null);
     try {
-      const [latestResult, historyResult, analysisResult] = await Promise.all([
+      // The core report and its optional AI narrative are independent. An AI
+      // endpoint/feature-gate failure must never hide an otherwise valid report.
+      const [latestResult, historyResult, analysisResult] = await Promise.allSettled([
         reportsApi.getLatest(portfolioId),
         reportsApi.getHistory(portfolioId),
         aiApi.getWeeklyReport(portfolioId),
       ]);
-      setLatest(latestResult.report);
-      setHistory(historyResult.reports);
-      setAnalysis(analysisResult);
-    } catch (err) {
-      setError(err as Error);
+      if (latestResult.status === "fulfilled") setLatest(latestResult.value.report);
+      if (historyResult.status === "fulfilled") setHistory(historyResult.value.reports);
+      if (analysisResult.status === "fulfilled") setAnalysis(analysisResult.value);
+      else setAnalysis(null);
+
+      const coreFailure = [latestResult, historyResult].find((result) => result.status === "rejected");
+      if (coreFailure?.status === "rejected") {
+        setError(coreFailure.reason instanceof Error ? coreFailure.reason : new Error("Weekly report could not be loaded"));
+      }
     } finally {
       setLoading(false);
     }
