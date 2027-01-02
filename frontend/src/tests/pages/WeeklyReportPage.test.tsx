@@ -85,7 +85,7 @@ vi.mock("../../hooks/useWeeklyReport", () => ({
 }));
 
 describe("WeeklyReportPage", () => {
-  it("renders all six panels with report and AI analysis data", () => {
+  it("renders all six panels with report and AI analysis data", async () => {
     render(
       <MemoryRouter>
         <WeeklyReportPage />
