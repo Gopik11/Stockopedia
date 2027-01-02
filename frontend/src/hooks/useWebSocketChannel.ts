@@ -1,7 +1,20 @@
 import { useEffect, useState } from "react";
 import { readStoredAuth } from "../api/client";
 
-const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? "ws://localhost:8000";
+function getWebSocketBaseUrl(): string {
+  const configured = import.meta.env.VITE_WS_BASE_URL?.trim();
+  if (configured) return configured.replace(/\\/$/, "");
+
+  // Production builds must never silently connect to localhost (the visitor's
+  // own computer). Derive the backend origin from the configured API URL when
+  // available, otherwise use the current HTTPS/HTTP host.
+  const apiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (apiBase) {
+    const origin = new URL(apiBase, window.location.origin).origin;
+    return origin.replace(/^http/, "ws");
+  }
+  return `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
+}
 
 export interface WebSocketChannelState<T> {
   messages: T[];
@@ -23,9 +36,10 @@ export function useWebSocketChannel<T>(path: string, maxMessages = 50): WebSocke
     // travels as a `?token=` query param instead of an Authorization header — the
     // backend's WebSocket routes read it the same way (see auth.dependencies.get_current_user_ws).
     const accessToken = readStoredAuth().access_token;
+    const wsBaseUrl = getWebSocketBaseUrl();
     const url = accessToken
-      ? `${WS_BASE_URL}${path}?token=${encodeURIComponent(accessToken)}`
-      : `${WS_BASE_URL}${path}`;
+      ? `${wsBaseUrl}${path}?token=${encodeURIComponent(accessToken)}`
+      : `${wsBaseUrl}${path}`;
     const socket = new WebSocket(url);
 
     socket.onopen = () => {
