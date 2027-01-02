@@ -95,6 +95,10 @@ describe("WeeklyReportPage", () => {
     expect(screen.getByText("Weekly Report")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("combobox")).toHaveValue("1"));
     expect(screen.getByText("Weekly Summary")).toBeInTheDocument();
+    expect(screen.getByText("Report Data Coverage")).toBeInTheDocument();
+    expect(screen.getByText("Open holdings")).toBeInTheDocument();
+    expect(screen.getByText("Holdings with weekly prices")).toBeInTheDocument();
+    expect(screen.getByText("Signal observations")).toBeInTheDocument();
     expect(screen.getByText("Top Contributors")).toBeInTheDocument();
     expect(screen.getByText("Signal Performance")).toBeInTheDocument();
     expect(screen.getByText("Risk & Regime")).toBeInTheDocument();
